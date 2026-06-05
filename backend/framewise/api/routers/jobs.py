@@ -9,7 +9,7 @@ from framewise.jobs import queue as q
 router = APIRouter()
 
 
-@router.post("/jobs/noop")
+@router.post("/jobs/noop", responses={400: {"description": "Malformed request body"}})
 def create_noop(echo: str = Body("ok", embed=True)):
     engine = get_engine()
     Session = make_session_factory(engine)
