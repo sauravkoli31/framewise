@@ -68,7 +68,10 @@ def contract_schema(tmp_path_factory):
     from framewise.api.app import create_app
     from framewise.db.models import Base
 
-    app = create_app()
+    # serve_spa=False: test the pure API surface; the SPA static catch-all
+    # (present once frontend/dist is built) would otherwise shadow disallowed-
+    # method handling on /api/* and strip the RFC-required Allow header.
+    app = create_app(serve_spa=False)
     engine = get_engine()
     Base.metadata.create_all(engine)
 

@@ -5,7 +5,7 @@ from framewise.api.security import HostOriginGuard
 from framewise.api.routers import jobs as jobs_router
 
 
-def create_app() -> FastAPI:
+def create_app(serve_spa: bool = True) -> FastAPI:
     settings = get_settings()
     app = FastAPI(title="Framewise API", version="0.0.0")
     app.add_middleware(
@@ -21,8 +21,10 @@ def create_app() -> FastAPI:
 
     # Serve the built SPA (history fallback) when present. Registered AFTER the
     # API routes so /api/* and /openapi.json take precedence over the catch-all.
+    # serve_spa=False is used by the API contract test so the static catch-all
+    # doesn't shadow Starlette's proper 405+Allow handling on /api/* paths.
     dist = Path(__file__).resolve().parents[3] / "frontend" / "dist"
-    if dist.exists():
+    if serve_spa and dist.exists():
         from fastapi.staticfiles import StaticFiles
         app.mount("/", StaticFiles(directory=dist, html=True), name="spa")
     return app
