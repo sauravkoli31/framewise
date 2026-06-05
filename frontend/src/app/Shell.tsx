@@ -1,4 +1,4 @@
-import { ReactNode } from "react";
+import { type ReactNode } from "react";
 import { JobsDrawerProvider, JobsDrawerSlot } from "../components/JobsDrawer";
 
 export function Shell({ children }: { children: ReactNode }) {

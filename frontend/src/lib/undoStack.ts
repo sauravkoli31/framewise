@@ -1,6 +1,7 @@
 export class UndoStack<T> {
   private items: T[] = [];
-  constructor(private capacity = 20) {}
+  private capacity: number;
+  constructor(capacity = 20) { this.capacity = capacity; }
   push(t: T) { this.items.push(t); if (this.items.length > this.capacity) this.items.shift(); }
   pop(): T | undefined { return this.items.pop(); }
   get size() { return this.items.length; }

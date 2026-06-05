@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, ReactNode } from "react";
+import { createContext, useContext, useState, type ReactNode } from "react";
 
 type Ctx = { content: ReactNode; setContent: (n: ReactNode) => void };
 const JobsDrawerCtx = createContext<Ctx | null>(null);
