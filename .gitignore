@@ -1,0 +1,34 @@
+# Brainstorm visual-companion artifacts
+.superpowers/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+
+# Node / frontend
+node_modules/
+dist/
+build/
+.vite/
+
+# Data volume, DB, caches (never commit the library index or biometric data)
+data/
+*.db
+*.sqlite
+*.sqlite3
+*-wal
+*-shm
+thumbnails/
+crops/
+preview_frames/
+
+# Env / secrets
+.env
+.env.*
+!.env.example
+
+# OS
+.DS_Store
