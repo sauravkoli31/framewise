@@ -1,0 +1,153 @@
+from datetime import datetime, timezone
+
+from sqlalchemy import (
+    Boolean, Float, ForeignKey, Index, Integer, LargeBinary, String, Text,
+)
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+
+def utcnow() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+class Source(Base):
+    __tablename__ = "sources"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    label: Mapped[str] = mapped_column(String)
+    root_path: Mapped[str] = mapped_column(String)
+    type: Mapped[str] = mapped_column(String, default="local")
+    status: Mapped[str] = mapped_column(String, default="idle")
+    last_scanned_at: Mapped[datetime | None] = mapped_column(default=None)
+
+
+class Video(Base):
+    __tablename__ = "videos"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    source_id: Mapped[int] = mapped_column(ForeignKey("sources.id"))
+    abs_path: Mapped[str] = mapped_column(String)
+    content_hash: Mapped[str] = mapped_column(String, index=True)
+    filename: Mapped[str] = mapped_column(String)
+    container: Mapped[str | None] = mapped_column(String, default=None)
+    video_codec: Mapped[str | None] = mapped_column(String, default=None)
+    audio_codec: Mapped[str | None] = mapped_column(String, default=None)
+    duration: Mapped[float | None] = mapped_column(Float, default=None)
+    width: Mapped[int | None] = mapped_column(Integer, default=None)
+    height: Mapped[int | None] = mapped_column(Integer, default=None)
+    fps: Mapped[float | None] = mapped_column(Float, default=None)
+    size: Mapped[int | None] = mapped_column(Integer, default=None)
+    fs_created: Mapped[datetime | None] = mapped_column(default=None)
+    fs_modified: Mapped[datetime | None] = mapped_column(default=None)
+    thumbnail_sha: Mapped[str | None] = mapped_column(String, default=None)
+    playable: Mapped[bool] = mapped_column(Boolean, default=False)
+    pipeline_version: Mapped[int] = mapped_column(Integer, default=1)
+    status: Mapped[str] = mapped_column(String, default="pending")
+    error: Mapped[str | None] = mapped_column(Text, default=None)
+    deleted: Mapped[bool] = mapped_column(Boolean, default=False)
+    added_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+    __table_args__ = (Index("ix_videos_source_status", "source_id", "status"),)
+
+
+class PreviewFrame(Base):
+    __tablename__ = "preview_frames"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    video_id: Mapped[int] = mapped_column(ForeignKey("videos.id"), index=True)
+    ts_seconds: Mapped[float] = mapped_column(Float)
+    image_sha: Mapped[str] = mapped_column(String)
+
+
+class DetectionFrame(Base):
+    __tablename__ = "detection_frames"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    video_id: Mapped[int] = mapped_column(ForeignKey("videos.id"), index=True)
+    ts_seconds: Mapped[float] = mapped_column(Float)
+    image_sha: Mapped[str] = mapped_column(String)
+
+
+class Person(Base):
+    __tablename__ = "people"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String)
+    cover_face_id: Mapped[int | None] = mapped_column(default=None)
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
+class FaceCluster(Base):
+    __tablename__ = "face_clusters"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    person_id: Mapped[int | None] = mapped_column(ForeignKey("people.id"), default=None)
+    centroid: Mapped[bytes | None] = mapped_column(LargeBinary, default=None)
+    medoid_face_ids: Mapped[str | None] = mapped_column(Text, default=None)
+    size: Mapped[int] = mapped_column(Integer, default=0)
+    status: Mapped[str] = mapped_column(String, default="unreviewed")
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    superseded_by: Mapped[int | None] = mapped_column(default=None)
+
+
+class Face(Base):
+    __tablename__ = "faces"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    video_id: Mapped[int] = mapped_column(ForeignKey("videos.id"), index=True)
+    frame_id: Mapped[int] = mapped_column(ForeignKey("detection_frames.id"))
+    det_index: Mapped[int] = mapped_column(Integer, default=0)
+    bbox: Mapped[str] = mapped_column(String)
+    det_score: Mapped[float] = mapped_column(Float)
+    crop_sha: Mapped[str] = mapped_column(String)
+    embedding: Mapped[bytes | None] = mapped_column(LargeBinary, default=None)
+    quality_flags: Mapped[int] = mapped_column(Integer, default=0)
+    aligned: Mapped[bool] = mapped_column(Boolean, default=False)
+    cluster_id: Mapped[int | None] = mapped_column(ForeignKey("face_clusters.id"), default=None, index=True)
+    person_id: Mapped[int | None] = mapped_column(ForeignKey("people.id"), default=None)
+    locked: Mapped[bool] = mapped_column(Boolean, default=False)
+
+    __table_args__ = (
+        Index("ix_faces_person_video", "person_id", "video_id"),
+        Index("uq_faces_natural", "video_id", "frame_id", "det_index", unique=True),
+    )
+
+
+class FaceConstraint(Base):
+    __tablename__ = "face_constraints"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    face_a: Mapped[int] = mapped_column(ForeignKey("faces.id"))
+    face_b: Mapped[int] = mapped_column(ForeignKey("faces.id"))
+    type: Mapped[str] = mapped_column(String)
+
+
+class Job(Base):
+    __tablename__ = "jobs"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    type: Mapped[str] = mapped_column(String)
+    payload: Mapped[str] = mapped_column(Text, default="{}")
+    status: Mapped[str] = mapped_column(String, default="queued")
+    priority: Mapped[int] = mapped_column(Integer, default=100)
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    max_attempts: Mapped[int] = mapped_column(Integer, default=3)
+    worker_id: Mapped[str | None] = mapped_column(String, default=None)
+    lease_until: Mapped[datetime | None] = mapped_column(default=None)
+    lease_epoch: Mapped[int] = mapped_column(Integer, default=0)
+    error: Mapped[str | None] = mapped_column(Text, default=None)
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+    started_at: Mapped[datetime | None] = mapped_column(default=None)
+    finished_at: Mapped[datetime | None] = mapped_column(default=None)
+
+    __table_args__ = (Index("ix_jobs_status_priority", "status", "priority"),)
+
+
+class WatchHistory(Base):
+    __tablename__ = "watch_history"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    video_id: Mapped[int] = mapped_column(ForeignKey("videos.id"), index=True)
+    position_s: Mapped[float] = mapped_column(Float, default=0.0)
+    completed: Mapped[bool] = mapped_column(Boolean, default=False)
+    watched_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
+class CacheVersion(Base):
+    __tablename__ = "cache_version"
+    id: Mapped[int] = mapped_column(primary_key=True, default=1)
+    version: Mapped[int] = mapped_column(Integer, default=0)
