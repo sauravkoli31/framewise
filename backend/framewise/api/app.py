@@ -1,0 +1,28 @@
+from pathlib import Path
+from fastapi import FastAPI
+from framewise.config import get_settings
+from framewise.api.security import HostOriginGuard
+from framewise.api.routers import jobs as jobs_router
+
+
+def create_app() -> FastAPI:
+    settings = get_settings()
+    app = FastAPI(title="Framewise API", version="0.0.0")
+    app.add_middleware(
+        HostOriginGuard,
+        allowed_origins={o.strip() for o in settings.allowed_origins.split(",")},
+    )
+
+    @app.get("/api/health")
+    def health():
+        return {"ok": True, "data": {"status": "up"}}
+
+    app.include_router(jobs_router.router, prefix="/api")
+
+    # Serve the built SPA (history fallback) when present. Registered AFTER the
+    # API routes so /api/* and /openapi.json take precedence over the catch-all.
+    dist = Path(__file__).resolve().parents[3] / "frontend" / "dist"
+    if dist.exists():
+        from fastapi.staticfiles import StaticFiles
+        app.mount("/", StaticFiles(directory=dist, html=True), name="spa")
+    return app
