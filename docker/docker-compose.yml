@@ -1,0 +1,71 @@
+services:
+  api:
+    image: framewise:latest
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    command:
+      - uvicorn
+      - framewise.api.app:create_app
+      - --factory
+      - --host
+      - "0.0.0.0"
+      - --port
+      - "8000"
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      FRAMEWISE_SOURCE_ROOTS: /media
+      FRAMEWISE_DATA_DIR: /data
+    volumes:
+      - "${MEDIA_DIR:-./sample-media}:/media:ro"
+      - framewise-data:/data
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - "no-new-privileges:true"
+    cap_drop:
+      - ALL
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - |
+          import urllib.request, sys
+          try:
+            urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=5)
+            sys.exit(0)
+          except Exception:
+            sys.exit(1)
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  worker:
+    image: framewise:latest
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    command:
+      - python
+      - -m
+      - framewise.worker
+    environment:
+      FRAMEWISE_SOURCE_ROOTS: /media
+      FRAMEWISE_DATA_DIR: /data
+    volumes:
+      - "${MEDIA_DIR:-./sample-media}:/media:ro"
+      - framewise-data:/data
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - "no-new-privileges:true"
+    cap_drop:
+      - ALL
+
+volumes:
+  framewise-data: {}

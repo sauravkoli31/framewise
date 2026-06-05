@@ -1,0 +1,11 @@
+**/node_modules
+**/.venv
+**/__pycache__
+data
+.superpowers
+frontend/dist
+.git
+**/.pytest_cache
+**/.hypothesis
+*.egg-info
+**/*.egg-info
