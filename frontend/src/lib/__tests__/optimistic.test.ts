@@ -1,9 +1,27 @@
-import { UndoStack } from "../undoStack";
+import { vi } from "vitest";
+import { optimistic } from "../optimistic";
 
-test("undo stack pops tokens LIFO", () => {
-  const s = new UndoStack<string>(2);
-  s.push("a"); s.push("b"); s.push("c"); // capacity 2 -> drops "a"
-  expect(s.pop()).toBe("c");
-  expect(s.pop()).toBe("b");
-  expect(s.pop()).toBeUndefined();
+test("success path: apply called, commit resolves, returns commit value, rollback NOT called", async () => {
+  const apply = vi.fn();
+  const rollback = vi.fn();
+  const commit = vi.fn().mockResolvedValue("committed");
+
+  const result = await optimistic({ apply, rollback, commit });
+
+  expect(apply).toHaveBeenCalledOnce();
+  expect(commit).toHaveBeenCalledOnce();
+  expect(rollback).not.toHaveBeenCalled();
+  expect(result).toBe("committed");
+});
+
+test("failure path: commit rejects, rollback IS called, error rethrows", async () => {
+  const apply = vi.fn();
+  const rollback = vi.fn();
+  const err = new Error("server error");
+  const commit = vi.fn().mockRejectedValue(err);
+
+  await expect(optimistic({ apply, rollback, commit })).rejects.toThrow("server error");
+
+  expect(apply).toHaveBeenCalledOnce();
+  expect(rollback).toHaveBeenCalledOnce();
 });

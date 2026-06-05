@@ -1,7 +1,15 @@
 import { createBrowserRouter, RouterProvider } from "react-router-dom";
+import { Shell } from "./Shell";
 
 export const router = createBrowserRouter([
-  { path: "/", element: <div data-testid="home">Framewise</div> },
+  {
+    path: "/",
+    element: (
+      <Shell>
+        <div data-testid="home">Framewise</div>
+      </Shell>
+    ),
+  },
 ]);
 
 export function AppRouter() {
