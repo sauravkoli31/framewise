@@ -128,11 +128,15 @@ for d in framewise framewise/db framewise/contracts framewise/jobs framewise/wor
 
 - [ ] **Step 3: Create venv and install**
 
+This environment has no `python3.12` on PATH but does have `uv`. Use `uv` to create a Python 3.12 virtualenv (it auto-provisions 3.12 if needed). The resulting `.venv/bin/activate` works exactly like a stdlib venv, so every later `. .venv/bin/activate` step is unchanged.
+
 Run:
 ```bash
-cd backend && python3.12 -m venv .venv && . .venv/bin/activate && pip install -e ".[dev]" && python -c "import sqlite3,sys; v=sqlite3.sqlite_version_info; print('sqlite', sqlite3.sqlite_version); assert v>=(3,35), 'need SQLite>=3.35'"
+cd backend && uv venv --python 3.12 .venv && . .venv/bin/activate && uv pip install -e ".[dev]" && python -c "import sqlite3,sys; v=sqlite3.sqlite_version_info; print('sqlite', sqlite3.sqlite_version); assert v>=(3,35), 'need SQLite>=3.35'"
 ```
 Expected: prints `sqlite 3.xx` with x≥35, no assertion error.
+
+Note for all later backend steps: where the plan says `pip install ...`, use `uv pip install ...` (the venv is already active).
 
 - [ ] **Step 4: Write smoke test** — `backend/tests/test_smoke.py`
 
