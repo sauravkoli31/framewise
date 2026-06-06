@@ -291,6 +291,30 @@ review judged the foundation **READY WITH CAVEATS**; these are the caveats.
   unused `JobsDrawerProvider/Slot` can be removed or repurposed for a details
   popover later.
 
+**Plan 5b delivered** (branch `framewise-face-review`) — the 5-screen MVP is complete:
+- **Face Review screen** (`/review`): head-of-queue cluster, selectable `FaceGrid`,
+  `NameCombobox` (existing person → `person_id`, novel name → create), **Not a
+  person**, **Remove selected** (eject), server-token **Undo** toast, and
+  `409 cluster_superseded` → reload queue + non-undo toast. All inputs disable
+  while any mutation (incl. undo) is in flight.
+- **`ApiError`** (code/status) added to the API client — both `apiGet`/`apiPost`
+  throw it; the Review screen special-cases `code === "cluster_superseded"`.
+- Components: `NameCombobox` (lightweight a11y combobox, no shadcn — options use
+  `onMouseDown` to beat input blur), `FaceGrid` (aria-pressed crop toggles),
+  `Toast` (message + optional Undo).
+- **Design choice (no separate Merge UI):** identity is person-centric, so naming
+  two clusters with the same existing person groups them. The Plan-2c
+  `merge_clusters`/`bulk_assign` endpoints remain available for a future
+  "select multiple groups" affordance.
+
+**Carry-forward (Plan 6 polish):**
+- Combobox keyboard arrow-nav + `aria-activedescendant` is basic (click/Enter only).
+- Toast has manual-dismiss only (no auto-dismiss timer); a single toast (no stack).
+- Eject-all-faces edge leaves an empty unreviewed cluster (cosmetic).
+- Review screen is not yet in the golden-path e2e (Plan 6).
+- `409` envelope still can't embed the fresh cluster (`{code,message}` only) — the
+  reload-on-conflict UX makes this acceptable for the MVP.
+
 ### Agent E + integration — the `409` conflict envelope needs extension
 - The re-cluster-under-the-user contract returns
   `409 {error:'cluster_superseded', current:Cluster}`. The current `error()`
