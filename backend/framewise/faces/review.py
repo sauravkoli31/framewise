@@ -186,3 +186,40 @@ def bulk_assign(session: Session, cluster_ids: list[int], versions: list[int],
     token = _log(session, "bulk_assign", snap)
     session.flush()
     return {"undo_token": token}
+
+
+def undo(session: Session, token: str) -> dict:
+    """Reverse a logged review action by restoring the snapshotted face state,
+    restoring snapshotted cluster state (version + status + person_id), and
+    removing any constraints the action created. Idempotent-guarded by `undone`."""
+    log = session.scalar(
+        select(ActionLog).where(ActionLog.snapshot.like(f'%"token": "{token}"%'),
+                                ActionLog.undone == False))  # noqa: E712
+    if log is None:
+        raise ReviewError("unknown or already-undone token")
+    snap = json.loads(log.snapshot)
+    # restore face state
+    for fs in snap.get("faces", []):
+        f = session.get(Face, fs["id"])
+        if f is not None:
+            f.person_id = fs["person_id"]
+            f.cluster_id = fs["cluster_id"]
+            f.locked = fs["locked"]
+            f.ignored = fs["ignored"]
+    # restore cluster state (version + status + person_id) from snapshot
+    for cs in snap.get("clusters", []):
+        c = session.get(FaceCluster, cs["id"])
+        if c is not None:
+            c.version = cs["version"]
+            c.status = cs["status"]
+            c.person_id = cs["person_id"]
+    # remove cannot-link constraints this action created (eject)
+    for a, b in snap.get("constraints", []):
+        for con in session.scalars(
+            select(FaceConstraint).where(FaceConstraint.face_a == a,
+                                         FaceConstraint.face_b == b,
+                                         FaceConstraint.type == "CANNOT")):
+            session.delete(con)
+    log.undone = True
+    session.flush()
+    return {"undone": snap.get("kind")}
