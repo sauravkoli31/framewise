@@ -1,40 +1,33 @@
 import { useQuery } from "@tanstack/react-query";
-import { apiGet, apiPost, queryKeys } from "../lib/api/client";
-
-interface JobsSummary {
-  totals: {
-    queued: number;
-    running: number;
-    done: number;
-    failed: number;
-  };
-  jobs: unknown[];
-}
+import { EmptyState } from "../components/EmptyState";
+import { VideoCard } from "../components/VideoCard";
+import { fetchFeed, qk } from "../lib/api/client";
 
 export function Home() {
-  const { data, refetch } = useQuery<JobsSummary>({
-    queryKey: queryKeys.jobsSummary,
-    queryFn: () => apiGet<JobsSummary>("/jobs/summary"),
-    refetchInterval: 1000,
-  });
+  const { data, isLoading, isError } = useQuery({ queryKey: qk.feed, queryFn: fetchFeed });
 
-  async function handleEnqueue() {
-    await apiPost("/jobs/noop", { echo: "e2e" });
-    await refetch();
+  if (isLoading) return <div data-testid="home" className="opacity-60">Loading…</div>;
+  if (isError) {
+    return <div data-testid="home"><EmptyState title="Couldn’t load your library"
+      hint="Is the Framewise server running?" /></div>;
   }
-
+  const rows = data?.rows ?? [];
+  if (rows.length === 0) {
+    return <div data-testid="home"><EmptyState title="Nothing here yet"
+      hint="Add a source in Settings and Framewise will start indexing." /></div>;
+  }
   return (
-    <div data-testid="home">
-      <h1 className="text-xl font-bold mb-4">Framewise</h1>
-      <button
-        onClick={handleEnqueue}
-        className="px-4 py-2 bg-accent text-white rounded hover:opacity-80"
-      >
-        Enqueue
-      </button>
-      <p className="mt-4 text-sm">
-        Done jobs: <span data-testid="done">{data?.totals.done ?? 0}</span>
-      </p>
+    <div data-testid="home" className="space-y-8">
+      {rows.map((row) => (
+        <section key={row.key}>
+          <h2 className="text-lg font-semibold mb-3">{row.title}</h2>
+          <div className="flex gap-3 overflow-x-auto pb-2">
+            {row.videos.map((c) => (
+              <div key={c.id} className="w-56 shrink-0"><VideoCard card={c} /></div>
+            ))}
+          </div>
+        </section>
+      ))}
     </div>
   );
 }

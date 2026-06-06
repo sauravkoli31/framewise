@@ -217,18 +217,53 @@ review judged the foundation **READY WITH CAVEATS**; these are the caveats.
   it. Plan 4 should not expect a feed cursor (the `/videos` list IS cursored).
 
 ### Agents D + E — frontend
-- **`VirtualGrid` is missing** (only `VirtualList` was delivered). Agent D needs
-  a grid virtualizer for the 30k-video Library grid.
-- **URL-state helpers missing:** router exists, but no `useSearchParams`
-  wrapper for the filter (`?people=&match=`) / deep links. Agent D adds them.
-- **shadcn/ui not installed** (only Tailwind v3 + custom tokens). Agent E needs
-  it for the Face Review type-ahead Combobox (`role=combobox`/
-  `aria-activedescendant`). Scaffold before Agent E.
-- **`queryKeys` convention:** only `jobsSummary` exists in `lib/api/client.ts`.
-  Agree a key naming scheme before adding `videos`/`people`/`clusters` keys.
-- **Polling interval:** the walking-skeleton `Home.tsx` uses 1s; production
-  rows should use the spec's 2–5s (and jobs-summary only — never the keyboard
-  loop).
+
+**Plan 4 (frontend core) delivered** (branch `framewise-frontend-core`):
+- Shell is now a **layout route** with `<Outlet/>` + active `NavLink`s; routes:
+  `/` (Home feed), `/library`, `/library/:id` (detail+player), `/people` (Plan-5
+  stub). `router.tsx` exports `routes` (array) + `router` + `AppRouter`.
+- **Typed API layer** (`lib/api/client.ts`): `fetchFeed/fetchPeople/fetchVideo/
+  fetchVideos/saveWatch` over the existing `apiGet/apiPost`; `qk.{feed,people,
+  video,videos,videosByIds}` query keys; `lib/api/models.ts` interfaces;
+  `lib/format.ts` (`artifactUrl/streamUrl/formatDuration`). MSW handlers cover
+  all of it.
+- **Components:** `VideoCard` (thumb via `/api/artifacts/thumbnails/{sha}`,
+  duration, StatusChip, links to detail), `VirtualGrid` (row-virtualized; the
+  all-rows fallback is **test-mode-only** — callers MUST wrap it in a
+  fixed-height box, Library uses `70vh`), `PeopleFilter` (chips + AND/OR toggle,
+  `aria-pressed`), `Player`, `EmptyState`.
+- **Home** = discovery feed (rows of cards, loading/empty/error states).
+- **Library** = grid + **URL-synced** people AND/OR filter (`?people=&match=`,
+  deep-linkable) + cursor "Load more".
+- **Video Detail** = `<video>` Range player (resume from `watch_position_s`,
+  throttled `saveWatch` every ≥5s + on pause + `completed:true` on ended, and
+  it no longer un-completes on unmount-after-ended) + metadata + people chips
+  (→ `/library?people=ID`) + related strips (same_folder/similar via
+  `/videos?ids=`).
+- **Dev proxy** (`vite.config.ts`): `npm run dev` (:5173) → backend (:8000),
+  `changeOrigin` + strip Origin so dev POSTs pass the host/origin guard.
+
+**Carry-forward for Plan 5/6:**
+- **"Load more" REPLACES the page** (doesn't append) — switch to
+  `useInfiniteQuery` for true infinite scroll.
+- **`VirtualGrid` uses fixed `columns={4}`** — make responsive (ResizeObserver)
+  in polish.
+- **shadcn/ui still not installed** (Tailwind v3 + tokens only). Agent E needs it
+  for the Face Review type-ahead Combobox.
+- **Jobs drawer is still the skeleton** — wire it to live `/jobs/summary`
+  (2–5s poll, jobs-summary only — never the keyboard loop). The old 1s
+  `Home.tsx` demo is gone (Home is the feed now).
+- **`queryKeys.jobsSummary`** (old) coexists with the new `qk.*`; consolidate.
+- People screen, **Face Review UI**, Settings/Sources → Plan 5.
+- Golden-path Playwright **e2e** (real backend + seeded data) → Plan 6;
+  current FE tests are component/integration with MSW.
+- **`npm run lint` is red (3 errors, pre-existing structural)** — NOT in the DoD
+  gate (`make phase0` runs vitest, not eslint). Errors are
+  `react-refresh/only-export-components` on `router.tsx` (exports `routes`/`router`
+  config beside `AppRouter`) and `JobsDrawer.tsx` (exports a hook beside
+  components). Fix by splitting config/hooks into their own files when convenient.
+  Also: no `<video>` caption track (jsx-a11y, not configured) and no `jsx-a11y`
+  eslint plugin — add a11y linting + captions affordance in Plan 6 polish.
 
 ### Agent E + integration — the `409` conflict envelope needs extension
 - The re-cluster-under-the-user contract returns
