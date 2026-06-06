@@ -54,3 +54,74 @@ def test_same_folder_and_same_people(tmp_path):
         assert [v.id for v in same_folder(s, a.id)] == [b.id]            # same source, not self
         assert c.id in [v.id for v in with_same_people(s, a.id)]         # shares Mom
         assert b.id not in [v.id for v in with_same_people(s, a.id)]     # no shared person
+
+
+# --- review-driven coverage (ordering, ranking, on_this_day, ignored, in-progress) ---
+from datetime import datetime, timezone, timedelta
+from framewise.discovery.rows import on_this_day
+
+
+def test_recently_added_orders_desc(tmp_path):
+    Session = _setup(tmp_path)
+    with Session() as s:
+        src = Source(label="m", root_path="/x"); s.add(src); s.flush()
+        base = datetime(2026, 1, 1, tzinfo=timezone.utc)
+        a = _video(s, src, "a.mp4"); a.added_at = base
+        b = _video(s, src, "b.mp4"); b.added_at = base + timedelta(days=1)
+        s.commit()
+        assert [v.id for v in recently_added(s)] == [b.id, a.id]   # newest first
+
+
+def test_unwatched_includes_in_progress(tmp_path):
+    Session = _setup(tmp_path)
+    with Session() as s:
+        src = Source(label="m", root_path="/x"); s.add(src); s.flush()
+        a = _video(s, src, "a.mp4")
+        s.add(WatchHistory(video_id=a.id, position_s=5, completed=False)); s.commit()
+        assert a.id in [v.id for v in unwatched(s)]   # started-but-not-finished still surfaces
+
+
+def test_on_this_day_matches_monthday_excludes_others_and_null(tmp_path):
+    Session = _setup(tmp_path)
+    with Session() as s:
+        src = Source(label="m", root_path="/x"); s.add(src); s.flush()
+        today = datetime(2026, 6, 6, 12, 0, tzinfo=timezone.utc)
+        hit = _video(s, src, "hit.mp4"); hit.fs_created = datetime(2020, 6, 6, 8, 0, tzinfo=timezone.utc)
+        miss = _video(s, src, "miss.mp4"); miss.fs_created = datetime(2020, 6, 7, 8, 0, tzinfo=timezone.utc)
+        nul = _video(s, src, "null.mp4")  # fs_created stays None
+        s.commit()
+        ids = [v.id for v in on_this_day(s, today=today)]
+        assert hit.id in ids                       # same month-day, prior year
+        assert miss.id not in ids and nul.id not in ids
+
+
+def test_with_same_people_ranks_by_shared_count(tmp_path):
+    Session = _setup(tmp_path)
+    with Session() as s:
+        src = Source(label="m", root_path="/x"); s.add(src); s.flush()
+        anchor = _video(s, src, "anchor.mp4"); more = _video(s, src, "more.mp4"); less = _video(s, src, "less.mp4")
+        p1 = Person(name="P1"); p2 = Person(name="P2"); s.add_all([p1, p2]); s.flush()
+        fr = DetectionFrame(video_id=anchor.id, ts_seconds=1, image_sha="z"*64); s.add(fr); s.flush()
+        def face(vid, pid, idx):
+            return Face(video_id=vid, frame_id=fr.id, det_index=idx, bbox="[]", det_score=0.9,
+                        crop_sha=f"{idx:064d}", quality_flags=0, aligned=True, person_id=pid)
+        s.add_all([face(anchor.id, p1.id, 1), face(anchor.id, p2.id, 2),
+                   face(more.id, p1.id, 3), face(more.id, p2.id, 4),   # shares 2
+                   face(less.id, p1.id, 5)])                            # shares 1
+        s.commit()
+        assert [v.id for v in with_same_people(s, anchor.id)] == [more.id, less.id]  # 2-shared ranked first
+
+
+def test_with_same_people_excludes_ignored_faces(tmp_path):
+    Session = _setup(tmp_path)
+    with Session() as s:
+        src = Source(label="m", root_path="/x"); s.add(src); s.flush()
+        anchor = _video(s, src, "a.mp4"); cand = _video(s, src, "c.mp4")
+        p = Person(name="P"); s.add(p); s.flush()
+        fr = DetectionFrame(video_id=anchor.id, ts_seconds=1, image_sha="z"*64); s.add(fr); s.flush()
+        s.add(Face(video_id=anchor.id, frame_id=fr.id, det_index=0, bbox="[]", det_score=0.9,
+                   crop_sha="0"*64, quality_flags=0, aligned=True, person_id=p.id))
+        s.add(Face(video_id=cand.id, frame_id=fr.id, det_index=1, bbox="[]", det_score=0.9,
+                   crop_sha="1"*64, quality_flags=0, aligned=True, person_id=p.id, ignored=True))
+        s.commit()
+        assert cand.id not in [v.id for v in with_same_people(s, anchor.id)]  # ignored face -> no match

@@ -42,3 +42,15 @@ def test_video_detail_404(monkeypatch, tmp_path):
         assert client.get("/api/videos/999").status_code == 404
     finally:
         get_engine.cache_clear()
+
+
+def test_video_detail_deleted_404(monkeypatch, tmp_path):
+    client, eng = _client(monkeypatch, tmp_path)
+    try:
+        with make_session_factory(eng)() as s:
+            src = Source(label="m", root_path="/x"); s.add(src); s.flush()
+            v = Video(source_id=src.id, abs_path="/x/a", content_hash="h", filename="a.mp4",
+                      status="ready", deleted=True); s.add(v); s.commit(); vid = v.id
+        assert client.get(f"/api/videos/{vid}").status_code == 404   # tombstoned -> not found
+    finally:
+        get_engine.cache_clear()
