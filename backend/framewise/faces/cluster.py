@@ -1,11 +1,15 @@
+import json
+
 import numpy as np
+from sklearn.cluster import HDBSCAN
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from framewise.db.models import Face
+from framewise.contracts.embeddings import l2_normalize, pack_embedding, unpack_embedding
+from framewise.db.models import Face, FaceCluster, Person
 from framewise.faces import cluster_config as cfg
 from framewise.faces.medoids import person_medoids
-from framewise.faces.similarity import cosine_to_refs
+from framewise.faces.similarity import cosine_to_refs, load_face_matrix
 
 
 def assign_online(session: Session, video_id: int,
@@ -22,7 +26,6 @@ def assign_online(session: Session, video_id: int,
         select(Face).where(Face.video_id == video_id, Face.person_id.is_(None),
                            Face.embedding.is_not(None), Face.quality_flags == 0)
     ).all()
-    from framewise.contracts.embeddings import unpack_embedding
     assigned = 0
     for f in faces:
         vec = unpack_embedding(f.embedding)
@@ -33,3 +36,45 @@ def assign_online(session: Session, video_id: int,
             assigned += 1
     session.flush()
     return assigned
+
+
+def recluster(session: Session, *,
+              min_cluster_size: int = cfg.HDBSCAN_MIN_CLUSTER_SIZE,
+              min_samples: int | None = cfg.HDBSCAN_MIN_SAMPLES) -> dict:
+    """Batch-cluster the currently-UNASSIGNED, quality-passing faces with HDBSCAN
+    into new provisional Person + FaceCluster rows. Already-assigned faces (a
+    person_id is authoritative) are untouched, so this is incremental and
+    churn-free. HDBSCAN noise (-1) is left unassigned (needs_review).
+
+    NOTE (Plan 2c): this does NOT yet honor face_constraints (must/cannot-link)
+    or locked-label inheritance — those land with the review operations that
+    create them. It already skips assigned faces, so 2c only adds constraints."""
+    ids, mat = load_face_matrix(session, Face.person_id.is_(None),
+                                Face.quality_flags == 0)
+    if len(ids) < min_cluster_size:
+        return {"clustered": 0, "noise": len(ids)}
+    # euclidean on unit vectors is monotonic with cosine; HDBSCAN's cosine path is slow/flaky
+    labels = HDBSCAN(min_cluster_size=min_cluster_size, min_samples=min_samples,
+                     metric="euclidean").fit_predict(mat)
+    clustered = 0
+    for label in sorted(set(int(x) for x in labels) - {-1}):
+        members = [i for i, lb in zip(ids, labels) if int(lb) == label]
+        rows = mat[[k for k, lb in enumerate(labels) if int(lb) == label]]
+        centroid = l2_normalize(np.mean(rows, axis=0))
+        # medoid face = member whose embedding is closest to the centroid
+        sims = rows @ centroid
+        medoid_face = members[int(np.argmax(sims))]
+        person = Person(name=f"Person {label + 1}")
+        session.add(person); session.flush()
+        cluster = FaceCluster(person_id=person.id, size=len(members), status="unreviewed",
+                              centroid=pack_embedding(centroid),
+                              medoid_face_ids=json.dumps([medoid_face]), version=1)
+        session.add(cluster); session.flush()
+        person.cover_face_id = medoid_face
+        session.execute(
+            Face.__table__.update().where(Face.id.in_(members))
+            .values(person_id=person.id, cluster_id=cluster.id))
+        clustered += len(members)
+    session.flush()
+    noise = len(ids) - clustered
+    return {"clustered": clustered, "noise": noise}
