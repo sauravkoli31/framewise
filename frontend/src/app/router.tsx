@@ -3,10 +3,7 @@ import { Shell } from "./Shell";
 import { Home } from "./Home";
 import { Library } from "./Library";
 import { VideoDetail } from "./VideoDetail";
-
-function PeopleStub() {
-  return <div data-testid="people-stub" className="opacity-70">People — coming in Plan 5.</div>;
-}
+import { People } from "./People";
 
 export const routes = [
   {
@@ -16,7 +13,7 @@ export const routes = [
       { index: true, element: <Home /> },
       { path: "library", element: <Library /> },
       { path: "library/:id", element: <VideoDetail /> },
-      { path: "people", element: <PeopleStub /> },
+      { path: "people", element: <People /> },
     ],
   },
 ];
