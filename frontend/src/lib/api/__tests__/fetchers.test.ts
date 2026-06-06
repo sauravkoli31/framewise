@@ -49,3 +49,26 @@ describe("format", () => {
     expect(artifactUrl("thumbnails", null)).toBeNull();
   });
 });
+
+describe("fetchers — edge cases", () => {
+  test("fetchVideos with no people omits the match param", async () => {
+    let seen = "";
+    server.use(http.get("/api/videos", ({ request }) => {
+      seen = new URL(request.url).search;
+      return HttpResponse.json({ ok: true, data: { items: [], next_cursor: null } });
+    }));
+    await fetchVideos({});
+    expect(seen).not.toContain("match");
+    expect(seen).not.toContain("people");
+  });
+
+  test("saveWatch defaults completed to false", async () => {
+    let body: unknown = null;
+    server.use(http.post("/api/videos/3/watch", async ({ request }) => {
+      body = await request.json();
+      return HttpResponse.json({ ok: true, data: { saved: true } });
+    }));
+    await saveWatch(3, 5);
+    expect(body).toEqual({ position_s: 5, completed: false });
+  });
+});

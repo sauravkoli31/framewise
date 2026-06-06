@@ -15,9 +15,12 @@ export function VirtualGrid<T>({ items, columns, rowHeight, gap = 12, renderItem
     overscan: 4,
   });
   const virtualItems = v.getVirtualItems();
-  // Fall back to rendering all rows when the virtualizer has no scroll height
-  // (e.g. jsdom zero-height container in tests).
-  const rowsToRender = virtualItems.length === 0 && rowCount > 0
+  // jsdom (tests) can't measure height, so the virtualizer returns nothing —
+  // render all rows there so tests can assert content. In a REAL browser we
+  // never do this: a zero-height result means the caller must give this grid a
+  // constrained-height parent (Library wraps it in a fixed-height box).
+  const isTest = import.meta.env.MODE === "test";
+  const rowsToRender = isTest && virtualItems.length === 0 && rowCount > 0
     ? Array.from({ length: rowCount }, (_, i) => ({ key: i, index: i, start: i * (rowHeight + gap) }))
     : virtualItems;
 

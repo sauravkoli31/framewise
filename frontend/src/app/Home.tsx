@@ -4,9 +4,13 @@ import { VideoCard } from "../components/VideoCard";
 import { fetchFeed, qk } from "../lib/api/client";
 
 export function Home() {
-  const { data, isLoading } = useQuery({ queryKey: qk.feed, queryFn: fetchFeed });
+  const { data, isLoading, isError } = useQuery({ queryKey: qk.feed, queryFn: fetchFeed });
 
   if (isLoading) return <div data-testid="home" className="opacity-60">Loading…</div>;
+  if (isError) {
+    return <div data-testid="home"><EmptyState title="Couldn’t load your library"
+      hint="Is the Framewise server running?" /></div>;
+  }
   const rows = data?.rows ?? [];
   if (rows.length === 0) {
     return <div data-testid="home"><EmptyState title="Nothing here yet"
