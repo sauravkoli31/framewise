@@ -1,4 +1,3 @@
-import os
 from dataclasses import dataclass
 from functools import lru_cache
 
@@ -6,7 +5,9 @@ import numpy as np
 
 from framewise.contracts.embeddings import l2_normalize
 
-_NUM_THREADS = max(1, (os.cpu_count() or 2))
+# CPU thread pinning for ONNX is configured via env vars at deploy time
+# (OMP_NUM_THREADS / ORT settings in the Docker image); insightface constructs
+# its ORT sessions internally and doesn't expose intra-op threads here.
 
 
 @dataclass

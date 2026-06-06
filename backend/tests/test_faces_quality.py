@@ -25,3 +25,12 @@ def test_low_det_small_and_blurry_flagged():
     assert f & QualityFlag.LOW_DET
     assert f & QualityFlag.SMALL
     assert f & QualityFlag.BLURRY
+
+
+def test_bad_pose_flagged_for_profile():
+    # nose well off the eye midpoint relative to a short eye distance => high yaw
+    bbox = np.array([0, 0, 120, 120], dtype=np.float32)
+    profile_lmk = np.array([[40, 51], [75, 51], [105, 71], [45, 92], [80, 92]],
+                           dtype=np.float32)  # nose_x=105 far from eye_mid=57.5
+    f = quality_flags(0.9, bbox, _sharp_crop(), profile_lmk)
+    assert f & QualityFlag.BAD_POSE
