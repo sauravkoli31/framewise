@@ -55,7 +55,7 @@ def create_app(serve_spa: bool = True) -> FastAPI:
                 try:
                     return await super().get_response(path, scope)
                 except StarletteHTTPException as exc:
-                    if exc.status_code == 404 and not path.startswith("api"):
+                    if exc.status_code == 404 and not (path == "api" or path.startswith("api/")):
                         return await super().get_response("index.html", scope)
                     raise
 

@@ -54,6 +54,9 @@ RUN chmod +x /usr/local/bin/entrypoint.sh
 WORKDIR /app/backend
 ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
 
+# /data is the runtime data volume; make it writable by the non-root user so the
+# entrypoint's `alembic upgrade head` can create framewise.db on a fresh volume.
+RUN mkdir -p /data && chown 10001:10001 /data
 USER appuser
 EXPOSE 8000
 CMD ["uvicorn", "framewise.api.app:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000"]
