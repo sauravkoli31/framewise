@@ -175,10 +175,411 @@
           }
         }
       }
+    },
+    "/api/clusters/review": {
+      "get": {
+        "summary": "Review List",
+        "operationId": "review_list_api_clusters_review_get",
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Paginated list of unreviewed clusters",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Request validation error"
+          }
+        }
+      }
+    },
+    "/api/clusters/{cid}/name": {
+      "post": {
+        "summary": "Name",
+        "operationId": "name_api_clusters__cid__name_post",
+        "parameters": [
+          {
+            "name": "cid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Cid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_name_api_clusters__cid__name_post"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Named successfully",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "Business validation error"
+          },
+          "404": {
+            "description": "Cluster or person not found"
+          },
+          "409": {
+            "description": "Stale cluster version (cluster_superseded)"
+          },
+          "422": {
+            "description": "Request validation error"
+          }
+        }
+      }
+    },
+    "/api/clusters/merge": {
+      "post": {
+        "summary": "Merge",
+        "operationId": "merge_api_clusters_merge_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_merge_api_clusters_merge_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Merged successfully",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "Business validation error"
+          },
+          "404": {
+            "description": "Cluster or person not found"
+          },
+          "409": {
+            "description": "Stale cluster version (cluster_superseded)"
+          },
+          "422": {
+            "description": "Request validation error"
+          }
+        }
+      }
+    },
+    "/api/clusters/{cid}/eject": {
+      "post": {
+        "summary": "Eject",
+        "operationId": "eject_api_clusters__cid__eject_post",
+        "parameters": [
+          {
+            "name": "cid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Cid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_eject_api_clusters__cid__eject_post"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Faces ejected",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "Business validation error"
+          },
+          "404": {
+            "description": "Cluster or person not found"
+          },
+          "409": {
+            "description": "Stale cluster version (cluster_superseded)"
+          },
+          "422": {
+            "description": "Request validation error"
+          }
+        }
+      }
+    },
+    "/api/clusters/{cid}/not-a-person": {
+      "post": {
+        "summary": "Not A Person",
+        "operationId": "not_a_person_api_clusters__cid__not_a_person_post",
+        "parameters": [
+          {
+            "name": "cid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Cid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "integer",
+                "title": "Version"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Cluster marked as not-a-person",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "Business validation error"
+          },
+          "404": {
+            "description": "Cluster or person not found"
+          },
+          "409": {
+            "description": "Stale cluster version (cluster_superseded)"
+          },
+          "422": {
+            "description": "Request validation error"
+          }
+        }
+      }
+    },
+    "/api/clusters/bulk-assign": {
+      "post": {
+        "summary": "Bulk Assign",
+        "operationId": "bulk_assign_api_clusters_bulk_assign_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_bulk_assign_api_clusters_bulk_assign_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Bulk assign successful",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "Business validation error"
+          },
+          "404": {
+            "description": "Cluster or person not found"
+          },
+          "409": {
+            "description": "Stale cluster version (cluster_superseded)"
+          },
+          "422": {
+            "description": "Request validation error"
+          }
+        }
+      }
+    },
+    "/api/actions/undo": {
+      "post": {
+        "summary": "Undo",
+        "operationId": "undo_api_actions_undo_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_undo_api_actions_undo_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Undo successful",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "Unknown or already-undone token"
+          },
+          "422": {
+            "description": "Request validation error"
+          }
+        }
+      }
+    },
+    "/api/people": {
+      "get": {
+        "summary": "List People",
+        "operationId": "list_people_api_people_get",
+        "responses": {
+          "200": {
+            "description": "People who have non-ignored faces, ordered by face count",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/videos": {
+      "get": {
+        "summary": "List Videos",
+        "operationId": "list_videos_api_videos_get",
+        "parameters": [
+          {
+            "name": "people",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "People"
+            }
+          },
+          {
+            "name": "match",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "AND",
+              "title": "Match"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Videos, optionally filtered by people",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Request validation error"
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
+      "Body_bulk_assign_api_clusters_bulk_assign_post": {
+        "properties": {
+          "cluster_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Cluster Ids"
+          },
+          "versions": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Versions"
+          },
+          "person_id": {
+            "type": "integer",
+            "title": "Person Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "cluster_ids",
+          "versions",
+          "person_id"
+        ],
+        "title": "Body_bulk_assign_api_clusters_bulk_assign_post"
+      },
       "Body_create_noop_api_jobs_noop_post": {
         "properties": {
           "echo": {
@@ -189,6 +590,108 @@
         },
         "type": "object",
         "title": "Body_create_noop_api_jobs_noop_post"
+      },
+      "Body_eject_api_clusters__cid__eject_post": {
+        "properties": {
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "face_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Face Ids"
+          }
+        },
+        "type": "object",
+        "required": [
+          "version",
+          "face_ids"
+        ],
+        "title": "Body_eject_api_clusters__cid__eject_post"
+      },
+      "Body_merge_api_clusters_merge_post": {
+        "properties": {
+          "cluster_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Cluster Ids"
+          },
+          "versions": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Versions"
+          },
+          "target_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Name"
+          },
+          "target_person_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Person Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "cluster_ids",
+          "versions"
+        ],
+        "title": "Body_merge_api_clusters_merge_post"
+      },
+      "Body_name_api_clusters__cid__name_post": {
+        "properties": {
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "person_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Person Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "version"
+        ],
+        "title": "Body_name_api_clusters__cid__name_post"
       },
       "Body_post_source_api_sources_post": {
         "properties": {
@@ -207,6 +710,19 @@
           "label"
         ],
         "title": "Body_post_source_api_sources_post"
+      },
+      "Body_undo_api_actions_undo_post": {
+        "properties": {
+          "undo_token": {
+            "type": "string",
+            "title": "Undo Token"
+          }
+        },
+        "type": "object",
+        "required": [
+          "undo_token"
+        ],
+        "title": "Body_undo_api_actions_undo_post"
       },
       "HTTPValidationError": {
         "properties": {
