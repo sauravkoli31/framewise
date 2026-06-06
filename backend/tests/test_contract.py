@@ -20,7 +20,7 @@ import schemathesis
 import schemathesis.openapi as st_openapi
 from schemathesis import Config
 from schemathesis.config import ProjectConfig, ProjectsConfig, ChecksConfig
-from schemathesis.config._checks import NegativeDataRejectionConfig
+from schemathesis.config._checks import NegativeDataRejectionConfig, PositiveDataAcceptanceConfig
 
 # ---------------------------------------------------------------------------
 # Constants
@@ -31,13 +31,18 @@ _ALLOWED_ORIGIN = "http://127.0.0.1:8000"
 # mutating requests additionally need Origin to pass the cross-origin check.
 _GUARD_HEADERS = {"Host": "127.0.0.1", "Origin": _ALLOWED_ORIGIN}
 
-# Build a schemathesis Config that disables negative_data_rejection.
-# Rationale: POST /api/jobs/noop accepts null body (all fields have defaults),
-# which is correct behaviour — but schemathesis would flag it as the API
-# "accepting schema-violating data". Disabling this specific check avoids
-# the false positive while keeping all other conformance checks intact.
+# Build a schemathesis Config that disables negative_data_rejection and
+# positive_data_acceptance.
+# Rationale for negative_data_rejection: POST /api/jobs/noop accepts null body
+# (all fields have defaults), which is correct behaviour.
+# Rationale for positive_data_acceptance: POST /api/sources returns 400 for
+# paths that are outside the allowlisted source roots — a business-logic
+# constraint that cannot be expressed in JSON Schema (any string is schema-valid
+# but only paths under boot-time-configured roots are accepted). This is an
+# expected, documented 400 response, not a schema violation.
 _checks_cfg = ChecksConfig(
     negative_data_rejection=NegativeDataRejectionConfig(enabled=False),
+    positive_data_acceptance=PositiveDataAcceptanceConfig(enabled=False),
 )
 _proj_cfg = ProjectConfig(checks=_checks_cfg)
 _SCHEMA_CONFIG = Config(projects=ProjectsConfig(default=_proj_cfg))

@@ -19,6 +19,9 @@ def create_app(serve_spa: bool = True) -> FastAPI:
 
     app.include_router(jobs_router.router, prefix="/api")
 
+    from framewise.api.routers import sources as sources_router
+    app.include_router(sources_router.router, prefix="/api")
+
     # Serve the built SPA (history fallback) when present. Registered AFTER the
     # API routes so /api/* and /openapi.json take precedence over the catch-all.
     # serve_spa=False is used by the API contract test so the static catch-all

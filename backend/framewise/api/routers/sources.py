@@ -1,0 +1,71 @@
+from fastapi import APIRouter, Body
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel
+
+from framewise.api.deps import get_engine
+from framewise.config import get_settings
+from framewise.contracts.enums import JobType
+from framewise.contracts.envelope import error, ok
+from framewise.db.session import make_session_factory
+from framewise.jobs import queue as q
+from framewise.sources.service import SourceError, add_source, list_sources
+
+router = APIRouter()
+
+
+class SourceOut(BaseModel):
+    id: int
+    label: str
+    root_path: str
+    type: str
+    status: str
+
+
+class SourceEnvelope(BaseModel):
+    ok: bool
+    data: SourceOut
+
+
+class SourceListData(BaseModel):
+    items: list[SourceOut]
+
+
+class SourceListEnvelope(BaseModel):
+    ok: bool
+    data: SourceListData
+
+
+def _out(src) -> dict:
+    return {"id": src.id, "label": src.label, "root_path": src.root_path,
+            "type": src.type, "status": src.status}
+
+
+@router.get("/sources", response_model=SourceListEnvelope)
+def get_sources():
+    Session = make_session_factory(get_engine())
+    with Session() as s:
+        return ok({"items": [_out(x) for x in list_sources(s)]})
+
+
+@router.post("/sources", response_model=SourceEnvelope,
+             responses={400: {"description": "Invalid source path"}})
+def post_source(sub_path: str = Body(..., embed=True),
+                label: str = Body(..., embed=True)):
+    roots = get_settings().source_roots
+    Session = make_session_factory(get_engine())
+    with Session() as s:
+        try:
+            src = add_source(s, sub_path, label, roots=roots)
+            s.commit()
+            return ok(_out(src))
+        except SourceError as exc:
+            return JSONResponse(error("invalid_source", str(exc)), status_code=400)
+
+
+@router.post("/sources/{source_id}/scan")
+def scan(source_id: int):
+    Session = make_session_factory(get_engine())
+    with Session() as s:
+        q.enqueue(s, JobType.SCAN_SOURCE, {"source_id": source_id}, priority=5)
+        s.commit()
+    return ok({"queued": True})

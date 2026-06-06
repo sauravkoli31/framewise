@@ -55,6 +55,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Sources */
+        get: operations["get_sources_api_sources_get"];
+        put?: never;
+        /** Post Source */
+        post: operations["post_source_api_sources_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sources/{source_id}/scan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Scan */
+        post: operations["scan_api_sources__source_id__scan_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -66,6 +101,13 @@ export interface components {
              * @default ok
              */
             echo: string;
+        };
+        /** Body_post_source_api_sources_post */
+        Body_post_source_api_sources_post: {
+            /** Sub Path */
+            sub_path: string;
+            /** Label */
+            label: string;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -93,6 +135,36 @@ export interface components {
             /** Ok */
             ok: boolean;
             data: components["schemas"]["NoopData"];
+        };
+        /** SourceEnvelope */
+        SourceEnvelope: {
+            /** Ok */
+            ok: boolean;
+            data: components["schemas"]["SourceOut"];
+        };
+        /** SourceListData */
+        SourceListData: {
+            /** Items */
+            items: components["schemas"]["SourceOut"][];
+        };
+        /** SourceListEnvelope */
+        SourceListEnvelope: {
+            /** Ok */
+            ok: boolean;
+            data: components["schemas"]["SourceListData"];
+        };
+        /** SourceOut */
+        SourceOut: {
+            /** Id */
+            id: number;
+            /** Label */
+            label: string;
+            /** Root Path */
+            root_path: string;
+            /** Type */
+            type: string;
+            /** Status */
+            status: string;
         };
         /** SummaryData */
         SummaryData: {
@@ -209,6 +281,97 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SummaryEnvelope"];
+                };
+            };
+        };
+    };
+    get_sources_api_sources_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SourceListEnvelope"];
+                };
+            };
+        };
+    };
+    post_source_api_sources_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Body_post_source_api_sources_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SourceEnvelope"];
+                };
+            };
+            /** @description Invalid source path */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    scan_api_sources__source_id__scan_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                source_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
