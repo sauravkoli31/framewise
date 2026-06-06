@@ -257,6 +257,13 @@ review judged the foundation **READY WITH CAVEATS**; these are the caveats.
 - People screen, **Face Review UI**, Settings/Sources → Plan 5.
 - Golden-path Playwright **e2e** (real backend + seeded data) → Plan 6;
   current FE tests are component/integration with MSW.
+- **`npm run lint` is red (3 errors, pre-existing structural)** — NOT in the DoD
+  gate (`make phase0` runs vitest, not eslint). Errors are
+  `react-refresh/only-export-components` on `router.tsx` (exports `routes`/`router`
+  config beside `AppRouter`) and `JobsDrawer.tsx` (exports a hook beside
+  components). Fix by splitting config/hooks into their own files when convenient.
+  Also: no `<video>` caption track (jsx-a11y, not configured) and no `jsx-a11y`
+  eslint plugin — add a11y linting + captions affordance in Plan 6 polish.
 
 ### Agent E + integration — the `409` conflict envelope needs extension
 - The re-cluster-under-the-user contract returns

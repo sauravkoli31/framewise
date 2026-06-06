@@ -14,13 +14,18 @@ export function Player({ videoId, resumeAt }: { videoId: number; resumeAt: numbe
     return () => {
       // don't downgrade a just-completed watch back to incomplete on unmount
       if (completed.current) return;
+      // intentionally read the LIVE position at cleanup time (not a mount-time copy)
+      // eslint-disable-next-line react-hooks/exhaustive-deps
       const t = ref.current?.currentTime ?? 0;
       if (t > 0) void saveWatch(videoId, t);
     };
   }, [videoId]);
 
   function onLoadedMetadata() {
-    if (resumeAt != null && resumeAt > 0 && ref.current) ref.current.currentTime = resumeAt;
+    if (resumeAt != null && resumeAt > 0 && ref.current) {
+      ref.current.currentTime = resumeAt;
+      lastSaved.current = resumeAt;   // don't immediately re-POST the position we just restored
+    }
   }
   function onTimeUpdate() {
     const t = ref.current?.currentTime ?? 0;

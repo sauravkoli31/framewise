@@ -4,6 +4,8 @@ import { http, HttpResponse } from "msw";
 import { server } from "../../mocks/server";
 import { Player } from "../Player";
 
+type WatchBody = { position_s: number; completed?: boolean };
+
 function renderPlayer(props: { videoId: number; resumeAt: number | null }) {
   const client = new QueryClient();
   return render(<QueryClientProvider client={client}><Player {...props} /></QueryClientProvider>);
@@ -22,9 +24,9 @@ test("resumes from the saved position on loadedmetadata", () => {
 });
 
 test("posts a completed watch on ended", async () => {
-  let body: any = null;
+  let body: WatchBody | null = null;
   server.use(http.post("/api/videos/9/watch", async ({ request }) => {
-    body = await request.json();
+    body = (await request.json()) as WatchBody;
     return HttpResponse.json({ ok: true, data: { saved: true } });
   }));
   renderPlayer({ videoId: 9, resumeAt: null });
@@ -35,9 +37,9 @@ test("posts a completed watch on ended", async () => {
 });
 
 test("does NOT un-complete the watch when unmounting after ended", async () => {
-  const posts: any[] = [];
+  const posts: WatchBody[] = [];
   server.use(http.post("/api/videos/9/watch", async ({ request }) => {
-    posts.push(await request.json());
+    posts.push((await request.json()) as WatchBody);
     return HttpResponse.json({ ok: true, data: { saved: true } });
   }));
   const { unmount } = renderPlayer({ videoId: 9, resumeAt: null });
@@ -52,9 +54,9 @@ test("does NOT un-complete the watch when unmounting after ended", async () => {
 });
 
 test("saves position on pause", async () => {
-  let body: any = null;
+  let body: WatchBody | null = null;
   server.use(http.post("/api/videos/9/watch", async ({ request }) => {
-    body = await request.json();
+    body = (await request.json()) as WatchBody;
     return HttpResponse.json({ ok: true, data: { saved: true } });
   }));
   renderPlayer({ videoId: 9, resumeAt: null });
@@ -67,7 +69,7 @@ test("saves position on pause", async () => {
 test("throttles timeupdate saves to >= 5s apart", async () => {
   const positions: number[] = [];
   server.use(http.post("/api/videos/9/watch", async ({ request }) => {
-    positions.push(((await request.json()) as any).position_s);
+    positions.push(((await request.json()) as WatchBody).position_s);
     return HttpResponse.json({ ok: true, data: { saved: true } });
   }));
   renderPlayer({ videoId: 9, resumeAt: null });
