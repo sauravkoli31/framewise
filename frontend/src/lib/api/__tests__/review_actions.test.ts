@@ -38,4 +38,5 @@ test("a 409 surfaces as ApiError with code cluster_superseded", async () => {
   server.use(http.post("/api/clusters/5/name", () =>
     HttpResponse.json({ ok: false, error: { code: "cluster_superseded", message: "stale" } }, { status: 409 })));
   await expect(nameCluster(5, 1, { name: "X" })).rejects.toMatchObject({ code: "cluster_superseded" });
+  await expect(nameCluster(5, 1, { name: "X" })).rejects.toBeInstanceOf(ApiError);
 });
