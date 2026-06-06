@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from sqlalchemy import select, update
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from framewise.contracts.identity import content_hash

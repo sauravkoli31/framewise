@@ -1,7 +1,6 @@
-import json
-from sqlalchemy import select, text
+from sqlalchemy import func, select
 from framewise.db.session import make_engine, make_session_factory
-from framewise.db.models import Base, Source, Video, PreviewFrame, DetectionFrame
+from framewise.db.models import Base, Source, Video, PreviewFrame, DetectionFrame, Job
 from framewise.contracts.enums import JobType, VideoStatus
 from framewise.jobs import queue as q
 from framewise.worker.loop import run_once
@@ -16,7 +15,6 @@ def _drain(engine, worker_id="w1", limit=200):
 
 
 def test_full_pipeline_makes_a_video_ready(tmp_path, video_clip, monkeypatch):
-    monkeypatch.setenv("FRAMEWISE_DATA_DIR", str(tmp_path / "data"))
     eng = make_engine(f"sqlite:///{tmp_path/'db.sqlite'}")
     Base.metadata.create_all(eng)
     Session = make_session_factory(eng)
@@ -30,7 +28,10 @@ def test_full_pipeline_makes_a_video_ready(tmp_path, video_clip, monkeypatch):
         src = Source(label="m", root_path=str(srcdir)); s.add(src); s.flush()
         q.enqueue(s, JobType.SCAN_SOURCE, {"source_id": src.id}); s.commit()
 
-    # run the worker until idle (SCAN -> PROBE -> THUMBNAIL -> SAMPLE_FRAMES)
+    # run the worker until idle (SCAN -> PROBE -> THUMBNAIL -> SAMPLE_FRAMES).
+    # DATA_DIR is read from settings at import time, so an env var set here would
+    # be too late; patch the module global directly (the handlers read it at call
+    # time). This is the correct mechanism — do not replace with setenv.
     import framewise.media.handlers as H
     monkeypatch.setattr(H, "DATA_DIR", tmp_path / "data")
     _drain(eng)
@@ -43,3 +44,32 @@ def test_full_pipeline_makes_a_video_ready(tmp_path, video_clip, monkeypatch):
         assert v.thumbnail_sha is not None
         assert s.scalar(select(PreviewFrame)) is not None
         assert s.scalar(select(DetectionFrame)) is not None
+        # the pipeline must complete with NO failed jobs (a retry could otherwise
+        # mask a real failure behind an eventually-READY video)
+        assert s.scalar(select(func.count()).select_from(Job).where(Job.status == "failed")) == 0
+
+
+def test_rescan_does_not_reprocess_ready_videos(tmp_path, video_clip, monkeypatch):
+    import framewise.media.handlers as H
+    monkeypatch.setattr(H, "DATA_DIR", tmp_path / "data")
+    eng = make_engine(f"sqlite:///{tmp_path/'db.sqlite'}")
+    Base.metadata.create_all(eng)
+    Session = make_session_factory(eng)
+    srcdir = tmp_path / "media"; srcdir.mkdir()
+    video_clip("a.mp4", seconds=3).rename(srcdir / "a.mp4")
+    with Session() as s:
+        src = Source(label="m", root_path=str(srcdir)); s.add(src); s.flush()
+        src_id = src.id
+        q.enqueue(s, JobType.SCAN_SOURCE, {"source_id": src_id}); s.commit()
+    _drain(eng)
+    with Session() as s:
+        assert s.scalar(select(Video)).status == VideoStatus.READY.value  # first pass done
+    # rescan the same (now READY) video: the created-guard must skip reprocessing
+    with Session() as s:
+        q.enqueue(s, JobType.SCAN_SOURCE, {"source_id": src_id}); s.commit()
+    _drain(eng)
+    with Session() as s:
+        assert s.scalar(select(Video)).status == VideoStatus.READY.value
+        # only the FIRST scan probed the video; the rescan enqueued no new PROBE
+        assert s.scalar(select(func.count()).select_from(Job).where(Job.type == "probe")) == 1
+        assert s.scalar(select(func.count()).select_from(Job).where(Job.status == "failed")) == 0

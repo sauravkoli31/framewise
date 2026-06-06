@@ -39,9 +39,14 @@ def scan_source(payload, ctx):
             raise RuntimeError("source not found")
         seen: set[str] = set()
         for path in discover_videos(Path(src.root_path)):
-            v, _ = upsert_video(s, src.id, path)
+            v, created = upsert_video(s, src.id, path)
             seen.add(v.content_hash)
-            q.enqueue(s, JobType.PROBE, {"video_id": v.id}, priority=10)
+            # Only (re)process new videos or ones that never finished. A moved
+            # video (created=False) keeps its valid metadata/thumbnail/frames —
+            # only its path was updated — so it must NOT be reprocessed, and an
+            # already-ready video must not regress through the pipeline.
+            if created or v.status == VideoStatus.PENDING.value:
+                q.enqueue(s, JobType.PROBE, {"video_id": v.id}, priority=10)
         tombstone_missing(s, src.id, seen)
         src.last_scanned_at = datetime.now(timezone.utc)
         s.commit()
@@ -51,7 +56,9 @@ def scan_source(payload, ctx):
 def probe_video(payload, ctx):
     with Session(bind=ctx["conn"]) as s:
         v = _video(s, payload["video_id"])
-        v.status = VideoStatus.PROBING.value
+        # (No durable PROBING write: the whole probe runs in one transaction, so
+        # an intermediate status would never be observable. The next persisted
+        # status is THUMBNAILING below.)
         meta = probe_mod.probe(Path(v.abs_path))
         v.container, v.video_codec, v.audio_codec = meta.container, meta.video_codec, meta.audio_codec
         v.duration, v.width, v.height, v.fps = meta.duration, meta.width, meta.height, meta.fps

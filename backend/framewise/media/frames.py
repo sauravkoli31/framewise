@@ -14,13 +14,24 @@ def _ffmpeg() -> str:
 
 
 def _grab(path: Path, ts: float, width: int) -> bytes:
-    out = subprocess.run(
-        [_ffmpeg(), "-nostdin", "-y", "-ss", str(ts), "-i", str(path),
-         "-frames:v", "1", "-vf", f"scale={width}:-2",
-         "-f", "image2pipe", "-vcodec", "mjpeg", "pipe:1"],
-        check=True, capture_output=True, timeout=60,
-    )
-    return out.stdout
+    """Extract one JPEG frame near `ts`. Seeking very close to (or past) EOF —
+    which happens for short clips and low-fps videos when an even-sampling
+    timestamp lands past the last decodable frame — makes ffmpeg emit nothing or
+    exit non-zero. Fall back to progressively earlier timestamps so a frame is
+    always produced for any non-empty video (ts=0 always has a frame)."""
+    for attempt_ts in (ts, max(0.0, ts - 0.5), 0.0):
+        try:
+            out = subprocess.run(
+                [_ffmpeg(), "-nostdin", "-y", "-ss", str(attempt_ts), "-i", str(path),
+                 "-frames:v", "1", "-vf", f"scale={width}:-2",
+                 "-f", "image2pipe", "-vcodec", "mjpeg", "pipe:1"],
+                check=True, capture_output=True, timeout=60,
+            )
+            if out.stdout:
+                return out.stdout
+        except subprocess.CalledProcessError:
+            continue
+    raise RuntimeError(f"could not extract a frame from {path} near ts={ts}")
 
 
 def sample_preview_frames(path: Path, duration: float, n: int,

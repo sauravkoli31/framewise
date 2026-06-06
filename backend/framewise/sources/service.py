@@ -12,7 +12,17 @@ class SourceError(Exception):
 
 def _validate_sub_path(sub_path: str, roots: list[Path]) -> Path:
     """A source must be an existing directory whose realpath is inside an
-    allowlisted boot-time root. Returns the resolved path or raises."""
+    allowlisted boot-time root. Returns the resolved (canonical) path or raises.
+
+    This is the directory-registration counterpart to the file-serving
+    chokepoint ``framewise.contracts.pathsafety.resolve_under_roots``. Both
+    enforce the same boundary (realpath must be inside an allowlisted root), but
+    differ deliberately: that helper rejects symlinks (TOCTOU defense for serving
+    file *bytes*), whereas here we *resolve and store the canonical realpath*, so
+    a symlinked source dir pointing inside an allowlisted root (a common NAS
+    setup) is allowed and any later swap can't widen the boundary — we persist
+    the resolved path, not the symlink. Escape via symlink/`..` is impossible
+    because the realpath is what's checked against the roots."""
     if not roots:
         raise SourceError("no source roots configured")
     real = Path(sub_path).resolve()

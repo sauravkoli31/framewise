@@ -20,3 +20,13 @@ def test_detection_frames_capped_and_valid(video_clip, data_dir):
     assert 1 <= len(frames) <= 50
     assert all(is_valid_sha(sha) for _, sha in frames)
     assert [t for t, _ in frames] == sorted(t for t, _ in frames)
+
+
+def test_preview_frames_short_clip_near_eof(video_clip, data_dir):
+    # regression: 15 frames over a 2s/10fps clip puts the late timestamps PAST
+    # the last decodable frame; _grab must fall back to an earlier ts rather than
+    # raise (which would fail SAMPLE_FRAMES and leave the video stuck at sampling).
+    clip = video_clip("short.mp4", seconds=2)
+    frames = sample_preview_frames(clip, duration=2.0, n=15, data_dir=data_dir)
+    assert len(frames) == 15
+    assert all(is_valid_sha(sha) for _, sha in frames)
