@@ -42,5 +42,5 @@ def test_name_stale_version_conflicts(tmp_path):
     with Session() as s:
         c, _ = _cluster_of(s, 3); s.commit()
         import pytest
-        with pytest.raises(ReviewError):
+        with pytest.raises(ReviewError, match="cluster_superseded"):
             name_cluster(s, c.id, c.version + 99, name="X")    # stale version

@@ -20,10 +20,18 @@ def _snapshot_faces(faces: list[Face]) -> list[dict]:
              "locked": f.locked, "ignored": f.ignored} for f in faces]
 
 
+def _snapshot_clusters(clusters: list[FaceCluster]) -> list[dict]:
+    """Capture pre-mutation cluster state (version + status + person_id) so undo
+    can restore it exactly rather than guessing version-1."""
+    return [{"id": c.id, "version": c.version, "status": c.status,
+             "person_id": c.person_id} for c in clusters]
+
+
 def _log(session: Session, kind: str, snapshot: dict) -> str:
     token = secrets.token_hex(8)
-    snapshot["token"] = token
-    session.add(ActionLog(kind=kind, snapshot=json.dumps(snapshot)))
+    # copy (don't mutate the caller's dict) and embed the undo token
+    payload = {**snapshot, "token": token}
+    session.add(ActionLog(kind=kind, snapshot=json.dumps(payload)))
     session.flush()
     return token
 
@@ -47,6 +55,7 @@ def name_cluster(session: Session, cluster_id: int, version: int,
         raise ReviewError("name or person_id required")
     faces = list(session.scalars(select(Face).where(Face.cluster_id == cluster_id)))
     snap = {"kind": "name", "cluster_id": cluster_id, "faces": _snapshot_faces(faces),
+            "clusters": _snapshot_clusters([c]),
             "created_person_id": (person.id if name and person_id is None else None)}
     for f in faces:
         f.person_id = person.id
@@ -79,6 +88,7 @@ def merge_clusters(session: Session, cluster_ids: list[int], versions: list[int]
         person = Person(name=target_name or "Merged"); session.add(person); session.flush()
     faces = list(session.scalars(select(Face).where(Face.cluster_id.in_(cluster_ids))))
     snap = {"kind": "merge", "cluster_ids": cluster_ids, "faces": _snapshot_faces(faces),
+            "clusters": _snapshot_clusters(clusters),
             "created_person_id": (person.id if target_person_id is None else None)}
     for f in faces:
         f.person_id = person.id
@@ -88,4 +98,5 @@ def merge_clusters(session: Session, cluster_ids: list[int], versions: list[int]
         c.version += 1
     token = _log(session, "merge", snap)
     session.flush()
-    return {"undo_token": token, "person_id": person.id}
+    return {"undo_token": token, "person_id": person.id,
+            "cluster_versions": {c.id: c.version for c in clusters}}
