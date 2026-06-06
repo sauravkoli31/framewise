@@ -1,11 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
-import { apiGet, queryKeys } from "../lib/api/client";
+import { apiGet, qk } from "../lib/api/client";
 
 interface Summary { totals: { queued: number; running: number; done: number; failed: number }; }
 
 export function JobsIndicator() {
   const { data } = useQuery({
-    queryKey: queryKeys.jobsSummary,
+    queryKey: qk.jobsSummary,
     queryFn: () => apiGet<Summary>("/jobs/summary"),
     refetchInterval: 3000,
   });

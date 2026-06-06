@@ -39,10 +39,6 @@ export async function apiPost<T>(path: string, payload?: unknown): Promise<T> {
   return body.data as T;
 }
 
-export const queryKeys = {
-  jobsSummary: ["jobs", "summary"] as const,
-};
-
 export interface VideoPage { items: VideoCard[]; next_cursor: string | null; }
 
 export const qk = {
@@ -51,6 +47,7 @@ export const qk = {
   video: (id: number) => ["video", id] as const,
   videos: (people: string, match: MatchMode) => ["videos", { people, match }] as const,
   videosByIds: (ids: number[]) => ["videos", "ids", ids] as const,
+  jobsSummary: ["jobs", "summary"] as const,
 };
 
 export function fetchFeed() {
