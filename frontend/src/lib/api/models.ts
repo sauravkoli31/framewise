@@ -19,11 +19,11 @@ export interface PersonRef {
   id: number;
   name: string;
   cover_face_id: number | null;
+  cover_crop_sha: string | null;
 }
 
 export interface Person extends PersonRef {
   face_count: number;
-  cover_crop_sha: string | null;
 }
 
 export interface ClusterReviewItem {

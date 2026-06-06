@@ -65,7 +65,7 @@ export const handlers = [
       id, filename: `video-${id}.mp4`, duration: 42, width: 1920, height: 1080, fps: 30,
       container: "mp4", video_codec: "h264", audio_codec: "aac", size: 1000,
       thumb_sha: null, playable: true, status: "ready",
-      people: [{ id: 1, name: "Mom", cover_face_id: 10 }],
+      people: [{ id: 1, name: "Mom", cover_face_id: 10, cover_crop_sha: "aa" }],
       same_folder: [2], similar: [3], watch_position_s: null,
     } });
   }),

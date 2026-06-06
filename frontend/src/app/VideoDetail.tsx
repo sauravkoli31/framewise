@@ -3,7 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import { Player } from "../components/Player";
 import { VideoCard } from "../components/VideoCard";
 import { fetchVideo, fetchVideos, qk } from "../lib/api/client";
-import { formatDuration } from "../lib/format";
+import { artifactUrl, formatDuration } from "../lib/format";
 
 function RelatedStrip({ title, ids }: { title: string; ids: number[] }) {
   const { data } = useQuery({
@@ -49,13 +49,23 @@ export function VideoDetail() {
         </p>
       </div>
       {v.people.length > 0 && (
-        <div className="flex flex-wrap gap-2">
-          {v.people.map((p) => (
-            <Link key={p.id} to={`/library?people=${p.id}`}
-              className="px-2 py-1 rounded-full text-xs bg-surface hover:ring-1 hover:ring-accent">
-              {p.name}
-            </Link>
-          ))}
+        <div className="flex flex-wrap gap-3">
+          {v.people.map((p) => {
+            const crop = artifactUrl("crops", p.cover_crop_sha);
+            return (
+              <Link key={p.id} to={`/library?people=${p.id}`}
+                className="flex flex-col items-center w-20 shrink-0 group">
+                <div className="w-16 h-16 rounded-full overflow-hidden bg-surface ring-1 ring-white/10 group-hover:ring-accent">
+                  {crop
+                    ? <img src={crop} alt={p.name} className="w-full h-full object-cover" />
+                    : <div className="w-full h-full grid place-items-center text-white/30 text-xs">
+                        {p.name.slice(0, 1)}
+                      </div>}
+                </div>
+                <span className="mt-1 text-xs truncate max-w-full group-hover:text-accent">{p.name}</span>
+              </Link>
+            );
+          })}
         </div>
       )}
       <RelatedStrip title="From the same folder" ids={v.same_folder} />
