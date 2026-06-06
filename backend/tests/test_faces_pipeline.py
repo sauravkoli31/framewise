@@ -1,0 +1,35 @@
+import json
+import cv2
+import numpy as np
+from pathlib import Path
+from framewise.faces.pipeline import process_frame, FaceResult
+
+ROOT = Path(__file__).resolve().parents[2] / "fixtures" / "faces"
+
+
+def _embed_first_face(name: str) -> np.ndarray:
+    img = cv2.imread(str(ROOT / name))
+    results = process_frame(img)
+    assert results, f"no face found in {name}"
+    return results[0].embedding
+
+
+def test_process_frame_returns_aligned_embedded_faces(face_image):
+    img = cv2.imread(str(face_image("personA_1.jpg")))
+    results = process_frame(img)
+    assert len(results) >= 1
+    r = results[0]
+    assert isinstance(r, FaceResult)
+    assert r.embedding.shape == (512,)
+    assert r.aligned.shape == (112, 112, 3)
+    assert abs(np.linalg.norm(r.embedding) - 1.0) < 1e-3
+
+
+def test_same_person_closer_than_different(face_image):
+    a1 = _embed_first_face("personA_1.jpg")
+    a2 = _embed_first_face("personA_2.jpg")
+    b1 = _embed_first_face("personB_1.jpg")
+    same = float(np.dot(a1, a2))         # cosine (unit vectors)
+    diff = float(np.dot(a1, b1))
+    assert same > diff
+    assert same > 0.3                    # same-person ArcFace cosine floor
