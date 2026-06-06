@@ -47,12 +47,16 @@ def complete(conn: Connection, job_id: int) -> None:
 
 
 def fail(conn: Connection, job_id: int, error: str) -> None:
+    # stamp finished_at only when the job becomes terminally failed (a requeue
+    # keeps it NULL) so the activity "recent" list orders failures by when they
+    # actually finished — NULL sorts last in a DESC ordering.
     conn.execute(text("""
         UPDATE jobs
         SET status=CASE WHEN attempts >= max_attempts THEN 'failed' ELSE 'queued' END,
+            finished_at=CASE WHEN attempts >= max_attempts THEN :n ELSE NULL END,
             error=:e, worker_id=NULL, lease_until=NULL
         WHERE id=:i
-    """), {"e": error, "i": job_id})
+    """), {"e": error, "n": _utcnow().isoformat(), "i": job_id})
     conn.commit()
 
 

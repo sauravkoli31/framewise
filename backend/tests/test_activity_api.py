@@ -76,14 +76,18 @@ def test_stream_sends_an_event(monkeypatch, tmp_path):
     thread = threading.Thread(target=server.run, daemon=True)
     try:
         thread.start()
-        # wait for the server to be ready
+        # wait for the server to be ready (assert it actually came up, so a slow/
+        # failed start fails clearly here rather than as a confusing ConnectionError)
         base_url = f"http://127.0.0.1:{port}"
+        ready = False
         for _ in range(50):
             try:
                 httpx.get(f"{base_url}/api/health", timeout=0.5)
+                ready = True
                 break
             except Exception:
                 time.sleep(0.1)
+        assert ready, "uvicorn SSE test server did not become ready"
 
         with httpx.stream("GET", f"{base_url}/api/activity/stream", timeout=5.0) as r:
             assert r.status_code == 200

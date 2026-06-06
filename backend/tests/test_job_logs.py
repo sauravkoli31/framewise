@@ -46,3 +46,18 @@ def test_log_event_writes_and_snapshot_cursors(tmp_path):
         cursor = snap["last_log_id"]
         # cursoring returns only new logs
         assert build_activity_snapshot(s, after_log_id=cursor)["logs"] == []
+
+
+def test_fail_stamps_finished_at_only_when_terminal(tmp_path):
+    from framewise.jobs import queue as q
+    eng, Session = _setup(tmp_path)
+    with Session() as s:
+        s.add(Job(type="probe", payload="{}", status="running", attempts=3, max_attempts=3))  # terminal
+        s.add(Job(type="probe", payload="{}", status="running", attempts=1, max_attempts=3))  # will requeue
+        s.commit()
+    with eng.connect() as conn:
+        q.fail(conn, 1, "boom"); q.fail(conn, 2, "transient")
+    with Session() as s:
+        terminal = s.get(Job, 1); requeued = s.get(Job, 2)
+        assert terminal.status == "failed" and terminal.finished_at is not None
+        assert requeued.status == "queued" and requeued.finished_at is None

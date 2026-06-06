@@ -4,7 +4,7 @@ on its Connection at job-lifecycle boundaries."""
 import json
 from datetime import datetime, timezone
 
-from sqlalchemy import text
+from sqlalchemy import func, select, text
 from sqlalchemy.engine import Connection
 from sqlalchemy.orm import Session
 
@@ -54,7 +54,6 @@ def _resolve_filenames(session: Session, jobs) -> dict[int, str]:
             ids.add(vid)
     if not ids:
         return {}
-    from sqlalchemy import select
     return {i: fn for i, fn in session.execute(
         select(Video.id, Video.filename).where(Video.id.in_(ids))).all()}
 
@@ -65,7 +64,6 @@ def build_activity_snapshot(session: Session, after_log_id: int = 0,
     jobs, and JobLog lines with id > after_log_id (the stream cursor)."""
     # Clamp to SQLite's signed 8-byte INTEGER range to avoid overflow errors
     after_log_id = max(0, min(after_log_id, 2**63 - 1))
-    from sqlalchemy import select, func
     totals = {"queued": 0, "running": 0, "done": 0, "failed": 0}
     for status, n in session.execute(
             select(Job.status, func.count()).group_by(Job.status)).all():
