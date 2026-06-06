@@ -93,3 +93,67 @@ def test_undo_eject_removes_cannot_link_constraint(tmp_path):
         count_after_undo = s.scalar(
             select(func.count()).select_from(FaceConstraint).where(FaceConstraint.type == "CANNOT"))
         assert count_after_undo == 0
+
+
+def test_undo_name_deletes_orphaned_created_person(tmp_path):
+    eng, Session, cid, cver, prov_id, _ = _setup(tmp_path, 2)
+    with Session() as s:
+        res = name_cluster(s, cid, cver, name="Mom"); s.commit()
+        mom_id = s.scalar(select(Person.id).where(Person.name == "Mom"))
+        undo(s, res["undo_token"]); s.commit()
+        assert s.get(Person, mom_id) is None        # auto-created person removed
+        assert s.get(Person, prov_id) is not None    # provisional person kept
+
+
+def test_undo_not_a_person_restores_faces(tmp_path):
+    from framewise.faces.review import mark_not_a_person
+    eng, Session, cid, cver, prov_id, face_ids = _setup(tmp_path, 3)
+    with Session() as s:
+        res = mark_not_a_person(s, cid, cver); s.commit()
+        assert all(s.get(Face, fid).ignored for fid in face_ids)
+        undo(s, res["undo_token"]); s.commit()
+        for fid in face_ids:
+            f = s.get(Face, fid)
+            assert not f.ignored and f.person_id == prov_id and f.cluster_id == cid
+        assert s.get(FaceCluster, cid).status == "unreviewed"
+
+
+def test_undo_bulk_assign_restores(tmp_path):
+    from framewise.faces.review import bulk_assign
+    eng, Session, cid, cver, prov_id, face_ids = _setup(tmp_path, 3)
+    with Session() as s:
+        target = Person(name="Target"); s.add(target); s.flush(); s.commit()
+        res = bulk_assign(s, [cid], [cver], target.id); s.commit()
+        assert all(s.get(Face, fid).person_id == target.id for fid in face_ids)
+        undo(s, res["undo_token"]); s.commit()
+        assert all(s.get(Face, fid).person_id == prov_id and not s.get(Face, fid).locked
+                   for fid in face_ids)
+
+
+def test_undo_merge_restores_both_clusters_and_deletes_created(tmp_path):
+    from framewise.faces.review import merge_clusters
+    eng = make_engine(f"sqlite:///{tmp_path/'db.sqlite'}"); Base.metadata.create_all(eng)
+    Session = make_session_factory(eng)
+    with Session() as s:
+        src = Source(label="s", root_path="/x"); s.add(src); s.flush()
+        v = Video(source_id=src.id, abs_path="/a", content_hash="h", filename="a"); s.add(v); s.flush()
+        fr = DetectionFrame(video_id=v.id, ts_seconds=1, image_sha="a"*64); s.add(fr); s.flush()
+        cl = {}
+        for axis in (0, 1):
+            p = Person(name=f"P{axis}"); s.add(p); s.flush()
+            c = FaceCluster(person_id=p.id, size=2, status="unreviewed", version=1); s.add(c); s.flush()
+            e = np.zeros(512, dtype=np.float32); e[axis] = 1.0; e = l2_normalize(e)
+            for i in range(2):
+                s.add(Face(video_id=v.id, frame_id=fr.id, det_index=axis*10+i, bbox="[]", det_score=0.9,
+                           crop_sha=f"{axis*10+i:064d}", embedding=pack_embedding(e), quality_flags=0,
+                           aligned=True, person_id=p.id, cluster_id=c.id))
+            cl[axis] = (c.id, c.version, p.id)
+        s.commit()
+        res = merge_clusters(s, [cl[0][0], cl[1][0]], [cl[0][1], cl[1][1]], target_name="Rahul"); s.commit()
+        rahul_id = s.scalar(select(Person.id).where(Person.name == "Rahul"))
+        undo(s, res["undo_token"]); s.commit()
+        assert s.get(Person, rahul_id) is None                       # created person deleted
+        for axis in (0, 1):
+            c_id, _, p_id = cl[axis]
+            assert s.get(FaceCluster, c_id).version == 1 and s.get(FaceCluster, c_id).status == "unreviewed"
+            assert all(f.person_id == p_id for f in s.scalars(select(Face).where(Face.cluster_id == c_id)))

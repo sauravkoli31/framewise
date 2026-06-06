@@ -35,6 +35,7 @@ def list_videos(people: str | None = None, match: str = "AND",
                 pids = [int(x) for x in people.split(",") if x.strip()]
             except (ValueError, OverflowError):
                 pids = []
+            pids = list(dict.fromkeys(pids))   # dedupe so AND's len(pids) matches DISTINCT count
             if pids:
                 sub = (select(Face.video_id)
                        .where(Face.person_id.in_(pids), Face.ignored == False)  # noqa: E712

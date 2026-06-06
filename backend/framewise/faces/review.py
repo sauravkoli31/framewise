@@ -62,6 +62,9 @@ def name_cluster(session: Session, cluster_id: int, version: int,
         f.locked = True
     c.status = "named"
     c.version += 1
+    c.person_id = person.id                 # point the cluster at the canonical person
+    if name and person_id is None and c.medoid_face_ids:
+        person.cover_face_id = json.loads(c.medoid_face_ids)[0]   # thumbnail for the UI
     token = _log(session, "name", snap)
     session.flush()
     return {"undo_token": token, "person_id": person.id, "cluster_version": c.version}
@@ -96,6 +99,9 @@ def merge_clusters(session: Session, cluster_ids: list[int], versions: list[int]
     for c in clusters:
         c.status = "named"
         c.version += 1
+        c.person_id = person.id             # point each cluster at the canonical person
+    if target_person_id is None and clusters[0].medoid_face_ids:
+        person.cover_face_id = json.loads(clusters[0].medoid_face_ids)[0]
     token = _log(session, "merge", snap)
     session.flush()
     return {"undo_token": token, "person_id": person.id,
@@ -185,6 +191,7 @@ def bulk_assign(session: Session, cluster_ids: list[int], versions: list[int],
     for c in clusters:
         c.status = "named"
         c.version += 1
+        c.person_id = person_id             # point each cluster at the target person
     token = _log(session, "bulk_assign", snap)
     session.flush()
     return {"undo_token": token}
@@ -222,6 +229,14 @@ def undo(session: Session, token: str) -> dict:
                                          FaceConstraint.face_b == b,
                                          FaceConstraint.type == "CANNOT")):
             session.delete(con)
+    # drop the auto-created (now orphaned) person, if this action created one.
+    # Faces + clusters were restored above to their pre-action person, so nothing
+    # references it anymore.
+    created = snap.get("created_person_id")
+    if created is not None:
+        p = session.get(Person, created)
+        if p is not None:
+            session.delete(p)
     log.undone = True
     session.flush()
     return {"undone": snap.get("kind")}
