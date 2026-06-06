@@ -23,6 +23,21 @@ export interface PersonRef {
 
 export interface Person extends PersonRef {
   face_count: number;
+  cover_crop_sha: string | null;
+}
+
+export interface ClusterReviewItem {
+  cluster_id: number;
+  version: number;
+  size: number;
+  status: string;
+  sample_crops: string[];
+}
+
+export interface ClusterFace {
+  id: number;
+  crop_sha: string;
+  det_score: number;
 }
 
 export interface VideoDetail {

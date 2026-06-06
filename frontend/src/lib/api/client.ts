@@ -1,5 +1,5 @@
 import type {
-  FeedRow, MatchMode, Person, VideoCard, VideoDetail,
+  ClusterFace, ClusterReviewItem, FeedRow, MatchMode, Person, VideoCard, VideoDetail,
 } from "./models";
 
 async function parseJson(res: Response) {
@@ -66,3 +66,22 @@ export function fetchVideos(opts: { people?: number[]; match?: MatchMode; ids?: 
 export function saveWatch(id: number, position_s: number, completed = false) {
   return apiPost<{ saved: boolean }>(`/videos/${id}/watch`, { position_s, completed });
 }
+
+export function fetchReviewQueue(cursor?: string | null) {
+  const q = cursor ? `?cursor=${encodeURIComponent(cursor)}` : "";
+  return apiGet<{ items: ClusterReviewItem[]; next_cursor: string | null }>(`/clusters/review${q}`);
+}
+
+export function fetchClusterFaces(cid: number, cursor?: string | null) {
+  const q = cursor ? `?cursor=${encodeURIComponent(cursor)}` : "";
+  return apiGet<{ faces: ClusterFace[]; next_cursor: string | null }>(`/clusters/${cid}/faces${q}`);
+}
+
+export function renamePerson(id: number, name: string) {
+  return apiPost<{ id: number; name: string }>(`/people/${id}/rename`, { name });
+}
+
+export const qkReview = {
+  queue: ["clusters", "review"] as const,
+  clusterFaces: (cid: number) => ["clusters", cid, "faces"] as const,
+};
