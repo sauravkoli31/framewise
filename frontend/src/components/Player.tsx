@@ -5,14 +5,22 @@ import { streamUrl } from "../lib/format";
 export function Player({ videoId, resumeAt }: { videoId: number; resumeAt: number | null }) {
   const ref = useRef<HTMLVideoElement>(null);
   const lastSaved = useRef(0);
+  const completed = useRef(false);
 
-  useEffect(() => () => {
-    const t = ref.current?.currentTime ?? 0;
-    if (t > 0) void saveWatch(videoId, t);
+  useEffect(() => {
+    // fresh per video: a new id hasn't been completed and has no prior save mark
+    completed.current = false;
+    lastSaved.current = 0;
+    return () => {
+      // don't downgrade a just-completed watch back to incomplete on unmount
+      if (completed.current) return;
+      const t = ref.current?.currentTime ?? 0;
+      if (t > 0) void saveWatch(videoId, t);
+    };
   }, [videoId]);
 
   function onLoadedMetadata() {
-    if (resumeAt && ref.current) ref.current.currentTime = resumeAt;
+    if (resumeAt != null && resumeAt > 0 && ref.current) ref.current.currentTime = resumeAt;
   }
   function onTimeUpdate() {
     const t = ref.current?.currentTime ?? 0;
@@ -23,6 +31,7 @@ export function Player({ videoId, resumeAt }: { videoId: number; resumeAt: numbe
     if (t > 0) void saveWatch(videoId, t);
   }
   function onEnded() {
+    completed.current = true;
     void saveWatch(videoId, ref.current?.currentTime ?? 0, true);
   }
 

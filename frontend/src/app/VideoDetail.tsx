@@ -23,12 +23,14 @@ function RelatedStrip({ title, ids }: { title: string; ids: number[] }) {
 export function VideoDetail() {
   const { id } = useParams();
   const videoId = Number(id);
+  const validId = Number.isFinite(videoId);
   const { data: v, isLoading, isError } = useQuery({
     queryKey: qk.video(videoId), queryFn: () => fetchVideo(videoId), retry: false,
+    enabled: validId,   // don't fire a request for a non-numeric route param
   });
 
-  if (isLoading) return <div className="opacity-60">Loading…</div>;
-  if (isError || !v) {
+  if (validId && isLoading) return <div className="opacity-60">Loading…</div>;
+  if (!validId || isError || !v) {
     return (
       <div data-testid="detail-error" className="text-center py-16 opacity-70">
         <p>That video isn&apos;t available.</p>
