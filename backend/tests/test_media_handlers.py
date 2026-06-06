@@ -4,7 +4,8 @@ from framewise.db.models import Base, Source, Video, PreviewFrame, DetectionFram
 from framewise.contracts.enums import JobType, VideoStatus
 from framewise.jobs import queue as q
 from framewise.worker.loop import run_once
-import framewise.media.handlers  # noqa: F401  (registers handlers)
+import framewise.media.handlers  # noqa: F401  (registers media pipeline)
+import framewise.faces.handlers  # noqa: F401  (registers DETECT_FACES, required after Plan 2a)
 
 
 def _drain(engine, worker_id="w1", limit=200):

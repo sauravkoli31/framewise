@@ -115,5 +115,6 @@ def sample_frames_video(payload, ctx):
             s.add(PreviewFrame(video_id=v.id, ts_seconds=ts, image_sha=sha))
         for ts, sha in frames_mod.sample_detection_frames(Path(v.abs_path), dur, DATA_DIR):
             s.add(DetectionFrame(video_id=v.id, ts_seconds=ts, image_sha=sha))
-        # Plan 1 terminal stage. Plan 2 changes this to enqueue DETECT_FACES.
-        v.status = VideoStatus.READY.value
+        # Frames sampled; hand off to face detection (Plan 2a).
+        v.status = VideoStatus.DETECTING.value
+        q.enqueue(s, JobType.DETECT_FACES, {"video_id": v.id}, priority=40)

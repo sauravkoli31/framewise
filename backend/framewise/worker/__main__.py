@@ -4,6 +4,7 @@ from framewise.db.session import make_engine
 from framewise.worker.loop import run_forever
 from framewise.worker import handlers  # noqa: F401 (registers NOOP handler)
 from framewise.media import handlers as media_handlers  # noqa: F401 (registers media pipeline)
+from framewise.faces import handlers as faces_handlers  # noqa: F401 (registers DETECT_FACES)
 
 
 def main() -> None:

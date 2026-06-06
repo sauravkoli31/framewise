@@ -1,0 +1,63 @@
+"""DETECT_FACES job handler.
+
+For each ``detection_frames`` row belonging to the video, reads the
+content-addressed JPEG, runs the per-frame face pipeline (detect → align →
+quality-gate → embed), and stores a ``Face`` row per detected face with:
+- packed float32[512] ArcFace embedding
+- content-addressed 112×112 aligned crop (JPEG, ArtifactKind.CROP)
+- cluster_id / person_id NULL (clustering is Plan 2b)
+
+Registered on import; the worker entrypoint imports this module.
+DATA_DIR is read from settings at import time; tests monkeypatch it.
+"""
+import json
+from pathlib import Path
+
+import cv2
+
+from framewise.config import get_settings
+from framewise.contracts.embeddings import pack_embedding
+from framewise.contracts.enums import JobType, VideoStatus
+from framewise.contracts.paths import ArtifactKind, artifact_path
+from framewise.db.models import DetectionFrame, Face
+from framewise.faces.pipeline import process_frame
+from framewise.media.artifacts import save_image_bytes
+from framewise.media.handlers import _video_txn
+from framewise.worker.registry import register
+from sqlalchemy import select
+
+DATA_DIR: Path = get_settings().data_dir
+
+
+@register(JobType.DETECT_FACES)
+def detect_faces(payload: dict, ctx: dict) -> None:
+    with _video_txn(ctx, payload["video_id"]) as (s, v):
+        frames = list(
+            s.scalars(
+                select(DetectionFrame).where(DetectionFrame.video_id == v.id)
+            )
+        )
+        for fr in frames:
+            img_path = artifact_path(DATA_DIR, ArtifactKind.DETECTION, fr.image_sha)
+            img = cv2.imread(str(img_path))
+            if img is None:
+                continue
+            for idx, r in enumerate(process_frame(img)):
+                ok, buf = cv2.imencode(".jpg", r.aligned)
+                if not ok:
+                    continue
+                crop_sha = save_image_bytes(DATA_DIR, ArtifactKind.CROP, buf.tobytes())
+                s.add(Face(
+                    video_id=v.id,
+                    frame_id=fr.id,
+                    det_index=idx,
+                    bbox=json.dumps([float(x) for x in r.bbox]),
+                    det_score=float(r.det_score),
+                    crop_sha=crop_sha,
+                    embedding=pack_embedding(r.embedding),
+                    quality_flags=int(r.flags),
+                    aligned=True,
+                ))
+        # Plan 2a terminal: faces stored unclustered.
+        # Plan 2b will enqueue RECLUSTER here and move READY to after clustering.
+        v.status = VideoStatus.READY.value

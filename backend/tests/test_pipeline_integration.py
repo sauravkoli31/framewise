@@ -5,6 +5,7 @@ from framewise.contracts.enums import JobType, VideoStatus
 from framewise.jobs import queue as q
 from framewise.worker.loop import run_once
 import framewise.media.handlers as H
+import framewise.faces.handlers  # noqa: F401  (registers DETECT_FACES, required after Plan 2a)
 
 
 def test_two_clip_folder_indexes_to_ready(tmp_path, video_clip, monkeypatch):
