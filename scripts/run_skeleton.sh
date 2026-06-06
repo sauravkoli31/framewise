@@ -30,8 +30,10 @@ echo "==> Starting worker..."
   cd "$REPO/backend"
   # shellcheck disable=SC1091
   . .venv/bin/activate
+  # exec so the captured $! is the worker process itself (not the subshell),
+  # otherwise cleanup kills the subshell and orphans the worker.
   FRAMEWISE_DATA_DIR="$FRAMEWISE_DATA_DIR" \
-    python -m framewise.worker
+    exec python -m framewise.worker
 ) &
 WORKER_PID=$!
 
@@ -41,8 +43,10 @@ echo "==> Starting API server..."
   cd "$REPO/backend"
   # shellcheck disable=SC1091
   . .venv/bin/activate
+  # exec so the captured $! is uvicorn itself (not the subshell), so cleanup
+  # actually frees port 8000 instead of orphaning the server.
   FRAMEWISE_DATA_DIR="$FRAMEWISE_DATA_DIR" \
-    uvicorn framewise.api.app:create_app \
+    exec uvicorn framewise.api.app:create_app \
       --factory --host 127.0.0.1 --port 8000
 ) &
 API_PID=$!
