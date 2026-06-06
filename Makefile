@@ -1,4 +1,4 @@
-.PHONY: test-backend test-frontend test-e2e egress docker-smoke phase0
+.PHONY: test-backend test-frontend test-e2e golden egress docker-smoke phase0
 
 test-backend:
 	cd backend && . .venv/bin/activate && pytest -q
@@ -8,6 +8,9 @@ test-frontend:
 
 test-e2e:
 	bash scripts/run_skeleton.sh
+
+golden:
+	bash scripts/run_golden_path.sh
 
 egress:
 	bash scripts/egress_test.sh
