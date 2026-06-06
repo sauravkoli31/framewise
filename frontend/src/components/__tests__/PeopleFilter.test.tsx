@@ -1,9 +1,10 @@
 import { render, screen, fireEvent } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
+import type { MatchMode } from "../../lib/api/models";
 import { PeopleFilter } from "../PeopleFilter";
 
-function setup(onChange = () => {}) {
+function setup(onChange: (selected: number[], match?: MatchMode) => void = () => {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}><MemoryRouter>
