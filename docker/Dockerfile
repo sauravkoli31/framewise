@@ -54,9 +54,11 @@ RUN chmod +x /usr/local/bin/entrypoint.sh
 WORKDIR /app/backend
 ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
 
-# /data is the runtime data volume; make it writable by the non-root user so the
-# entrypoint's `alembic upgrade head` can create framewise.db on a fresh volume.
-RUN mkdir -p /data && chown 10001:10001 /data
+# /data is the runtime data volume. Make it sticky world-writable (like /tmp) so
+# the entrypoint's `alembic upgrade head` can create framewise.db as the non-root
+# appuser whether /data is a fresh named volume (compose) or a --tmpfs mount
+# (docker_smoke) — a bind/tmpfs mount inherits this mode, root-owned but writable.
+RUN mkdir -p /data && chmod 1777 /data
 USER appuser
 EXPOSE 8000
 CMD ["uvicorn", "framewise.api.app:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000"]
