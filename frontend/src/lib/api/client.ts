@@ -10,10 +10,21 @@ async function parseJson(res: Response) {
   return res.json();
 }
 
+export class ApiError extends Error {
+  code: string;
+  status: number;
+  constructor(code: string, message: string, status: number) {
+    super(message);
+    this.name = "ApiError";
+    this.code = code;
+    this.status = status;
+  }
+}
+
 export async function apiGet<T>(path: string): Promise<T> {
   const res = await fetch(`/api${path}`);
   const body = await parseJson(res);
-  if (!body.ok) throw new Error(body.error?.message ?? "request failed");
+  if (!body.ok) throw new ApiError(body.error?.code ?? "error", body.error?.message ?? "request failed", res.status);
   return body.data as T;
 }
 
@@ -24,7 +35,7 @@ export async function apiPost<T>(path: string, payload?: unknown): Promise<T> {
     body: JSON.stringify(payload ?? {}),
   });
   const body = await parseJson(res);
-  if (!body.ok) throw new Error(body.error?.message ?? "request failed");
+  if (!body.ok) throw new ApiError(body.error?.code ?? "error", body.error?.message ?? "request failed", res.status);
   return body.data as T;
 }
 
@@ -98,3 +109,19 @@ export function scanSource(id: number) {
   return apiPost<{ queued: boolean }>(`/sources/${id}/scan`);
 }
 export const qkSources = ["sources"] as const;
+
+export interface NameResult { undo_token: string; person_id: number; cluster_version: number; }
+
+export function nameCluster(cid: number, version: number,
+                            opts: { person_id?: number; name?: string }) {
+  return apiPost<NameResult>(`/clusters/${cid}/name`, { version, ...opts });
+}
+export function notAPerson(cid: number, version: number) {
+  return apiPost<{ undo_token: string }>(`/clusters/${cid}/not-a-person`, { version });
+}
+export function ejectFaces(cid: number, version: number, face_ids: number[]) {
+  return apiPost<{ undo_token: string; ejected: number }>(`/clusters/${cid}/eject`, { version, face_ids });
+}
+export function undoAction(undo_token: string) {
+  return apiPost<{ undone: string }>(`/actions/undo`, { undo_token });
+}

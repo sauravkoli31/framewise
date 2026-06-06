@@ -72,4 +72,13 @@ export const handlers = [
   }),
   http.post("/api/sources/:id/scan", () =>
     HttpResponse.json({ ok: true, data: { queued: true } })),
+
+  http.post("/api/clusters/:cid/name", () =>
+    HttpResponse.json({ ok: true, data: { undo_token: "tok-name", person_id: 1, cluster_version: 2 } })),
+  http.post("/api/clusters/:cid/not-a-person", () =>
+    HttpResponse.json({ ok: true, data: { undo_token: "tok-nap" } })),
+  http.post("/api/clusters/:cid/eject", () =>
+    HttpResponse.json({ ok: true, data: { undo_token: "tok-eject", ejected: 1 } })),
+  http.post("/api/actions/undo", () =>
+    HttpResponse.json({ ok: true, data: { undone: "name" } })),
 ];
