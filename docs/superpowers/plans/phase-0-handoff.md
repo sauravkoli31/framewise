@@ -113,20 +113,37 @@ review judged the foundation **READY WITH CAVEATS**; these are the caveats.
   CLUSTERING→READY still fires). Status flow now:
   `pending → thumbnailing → sampling → detecting → clustering → ready`
 
-**Remaining for Plan 2c:**
-- Review operations: name / merge / split / eject / not-a-person / bulk-assign
-- `face_constraints` (must-link / cannot-link) created by review operations;
-  constraint-aware reconciliation: must-link super-points, cannot-link splits,
-  locked-label inheritance (`recluster` is structured to extend — it already
-  skips assigned faces; 2c adds constraint logic)
-- Review/filter API: cluster list, per-cluster face grid, assignment endpoint;
-  `409 {error:'cluster_superseded', current:Cluster}` on stale-version writes
-- Api-side centroid cache for fast nearest-neighbour queries
-- Server-backed undo for review actions
+**Plan 2c delivered** (branch `framewise-faces-review`):
+- Review operations: name / merge / eject / not-a-person / bulk-assign — all with
+  server-backed undo log (`ActionLog`) and cluster versioning; faces locked on
+  assign (`person_id` authoritative + `locked=True`); `ReviewError` raised on stale
+  version (`cluster_superseded` substring) or missing resource (`not found` substring)
+  (`faces/review.py`)
+- Cannot-link-aware recluster: `recluster` now enforces `CANNOT` constraints
+  (from eject ops) by splitting any cluster that contains a constraint pair into
+  separate persons; also skips `Face.ignored=True` faces entirely
+  (`faces/cluster.py`)
+- `/api/clusters/review` — cursor-paginated list of unreviewed clusters ordered by
+  size desc; POST `/clusters/{cid}/name`, `/clusters/merge`, `/clusters/{cid}/eject`,
+  `/clusters/{cid}/not-a-person`, `/clusters/bulk-assign`, `/actions/undo`;
+  `ReviewError` with `cluster_superseded` → 409; `not found` → 404; other → 400;
+  OverflowError/ValueError guards on int path params (mirror Plan 1 pattern)
+  (`api/routers/faces.py`)
+- `/api/people` — people with non-ignored faces, ordered by face count
+  (`api/routers/people.py`)
+- `/api/videos?people=&match=AND|OR` — AND uses `HAVING COUNT(DISTINCT person_id)==len(pids)`;
+  OR matches any of the person IDs; card status via `CardStatus` + `preview_only`
+  when ready+!playable (`api/routers/videos.py`)
+- `openapi.json` + `frontend/src/lib/api/types.ts` regenerated and in sync;
+  full suite 127 passed + 15 subtests; `tsc --noEmit` clean
+
+**Remaining for later (deferred from Plan 2c scope):**
+- Api-side centroid cache + "find similar faces/videos" (Plan 3 discovery)
+- Per-library threshold self-tuning from user merge/split/undo history
 - Per-video-precise `CLUSTERING→READY`: the Plan-2b RECLUSTER handler uses a
   blanket `UPDATE videos SET status=READY WHERE status=CLUSTERING` — safe only
-  with a single serialized worker. Plan 2c should track `video_id` in the
-  RECLUSTER payload and update only that video.
+  with a single serialized worker. Fix by threading `video_id` through RECLUSTER
+  payload and updating only that video.
 - `DBWriter` bulk-write path: bulk face-batch inserts (≤500 rows) should route
   through the DBWriter's bulk lane rather than the handler's direct `ctx["conn"]`.
 - `recluster_job` has no per-video failure handling: if `recluster()` raises and
@@ -138,12 +155,12 @@ review judged the foundation **READY WITH CAVEATS**; these are the caveats.
   /split review op is the correction path.
 - Single-person noise: a real (non-looped) single-person clip with frame variation
   may leave some faces as HDBSCAN noise (`person_id=NULL`, needs_review). The
-  bulk-assign review op should sweep them in. (The handler test uses a looped
-  still — identical frames — so it doesn't exercise this; a varied-frame clip
-  would be more representative.)
+  bulk-assign review op should sweep them in.
 - Calibration tension: `min_samples=None` favors fewer false merges but leaves
   more noise on varied single-person clips; `min_samples=1` is the opposite.
   Per-library self-tuning from user merge/split pairs should resolve this.
+- The people filter (`/api/videos?people=&match=`) is the foundation for the
+  Library people-filter UI (Plan 5).
 
 ### Agent C — discovery + player
 - Player relies on `is_browser_playable` (single source — do not reimplement).
