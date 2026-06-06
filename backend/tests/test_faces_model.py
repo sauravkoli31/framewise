@@ -40,6 +40,6 @@ def test_embed_separates_identities(face_image):
 
     same = float(np.dot(a1, a2))
     diff = float(np.dot(a1, b1))
-    assert same > 0.4, f"same-person cosine too low: {same}"
+    assert same > 0.45, f"same-person cosine too low: {same}"
     assert diff < 0.5, f"diff-person cosine too high: {diff}"
     assert same > diff, f"same ({same}) not > diff ({diff})"

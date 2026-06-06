@@ -66,3 +66,33 @@ def test_detect_faces_stores_faces_with_embeddings(tmp_path, monkeypatch):
         assert f.crop_sha and artifact_path(data, ArtifactKind.CROP, f.crop_sha).exists()
         assert f.cluster_id is None and f.person_id is None  # clustering is Plan 2b
         assert s.scalar(select(func.count()).select_from(Face)) == len(faces)
+
+
+def test_detect_faces_idempotent_on_rerun(tmp_path, monkeypatch):
+    # re-running DETECT_FACES on a video must clear+re-detect (no duplicate-key
+    # IntegrityError on uq_faces_natural, no failure) so a crashed/retried job recovers.
+    from framewise.db.models import Job
+    data = tmp_path / "data"
+    monkeypatch.setattr("framewise.media.handlers.DATA_DIR", data)
+    monkeypatch.setattr(FH, "DATA_DIR", data)
+    eng = make_engine(f"sqlite:///{tmp_path / 'db.sqlite'}")
+    Base.metadata.create_all(eng)
+    Session = make_session_factory(eng)
+    srcdir = tmp_path / "media"; srcdir.mkdir()
+    _face_clip(srcdir / "face.mp4")
+    with Session() as s:
+        src = Source(label="m", root_path=str(srcdir)); s.add(src); s.flush()
+        q.enqueue(s, JobType.SCAN_SOURCE, {"source_id": src.id}); s.commit()
+    _drain(eng)
+    with Session() as s:
+        vid = s.scalar(select(Video)).id
+        n1 = s.scalar(select(func.count()).select_from(Face))
+    assert n1 >= 1
+    with Session() as s:
+        q.enqueue(s, JobType.DETECT_FACES, {"video_id": vid}); s.commit()
+    _drain(eng)
+    with Session() as s:
+        n2 = s.scalar(select(func.count()).select_from(Face))
+        assert n2 == n1  # cleared + re-detected => identical count, no duplicates
+        assert s.scalar(select(Video)).status == VideoStatus.READY.value
+        assert s.scalar(select(func.count()).select_from(Job).where(Job.status == "failed")) == 0

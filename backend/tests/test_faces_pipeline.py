@@ -32,4 +32,4 @@ def test_same_person_closer_than_different(face_image):
     same = float(np.dot(a1, a2))         # cosine (unit vectors)
     diff = float(np.dot(a1, b1))
     assert same > diff
-    assert same > 0.3                    # same-person ArcFace cosine floor
+    assert same > 0.45                    # same-person ArcFace cosine floor

@@ -24,7 +24,7 @@ from framewise.faces.pipeline import process_frame
 from framewise.media.artifacts import save_image_bytes
 from framewise.media.handlers import _video_txn
 from framewise.worker.registry import register
-from sqlalchemy import select
+from sqlalchemy import delete, select
 
 DATA_DIR: Path = get_settings().data_dir
 
@@ -32,6 +32,12 @@ DATA_DIR: Path = get_settings().data_dir
 @register(JobType.DETECT_FACES)
 def detect_faces(payload: dict, ctx: dict) -> None:
     with _video_txn(ctx, payload["video_id"]) as (s, v):
+        # Idempotent under retry: a prior partial run (crash mid-frame) may have
+        # inserted some faces; clear them first so re-detection starts clean and
+        # doesn't trip the uq_faces_natural(video_id,frame_id,det_index) unique
+        # constraint. Crops are content-addressed (dedup), so re-creating them is
+        # a no-op. (Plan 2b: don't clear faces a user has already named/locked.)
+        s.execute(delete(Face).where(Face.video_id == v.id))
         frames = list(
             s.scalars(
                 select(DetectionFrame).where(DetectionFrame.video_id == v.id)
