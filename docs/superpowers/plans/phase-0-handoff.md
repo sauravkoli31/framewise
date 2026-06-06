@@ -99,9 +99,10 @@ review judged the foundation **READY WITH CAVEATS**; these are the caveats.
 - Person medoids: L2-normalized mean of quality-passing faces per person (`faces/medoids.py`)
 - Batch HDBSCAN recluster (`recluster`): unassigned quality-passing faces →
   provisional `Person` + `FaceCluster` rows (euclidean on L2-normalized vectors,
-  `min_cluster_size=3`, `min_samples=1`, `allow_single_cluster=True`); HDBSCAN
-  noise left unassigned; `person_id` is authoritative and never reassigned by
-  a later batch (churn-free) (`faces/cluster.py`)
+  `min_cluster_size=3`, `min_samples=None` [=min_cluster_size; spec said 1 but
+  that single-linkage-chains outliers into false merges], `allow_single_cluster=True`);
+  HDBSCAN noise left unassigned; `person_id` is authoritative and never reassigned
+  by a later batch (churn-free) (`faces/cluster.py`)
 - Real-data purity: 2 PD identities (A/B face fixtures) → 2 pure people with
   HDBSCAN `min_cluster_size=2` (`tests/test_faces_recluster_realdata.py`)
 - `RECLUSTER` job handler: runs `recluster(s)` then flips any video still in
@@ -128,6 +129,21 @@ review judged the foundation **READY WITH CAVEATS**; these are the caveats.
   RECLUSTER payload and update only that video.
 - `DBWriter` bulk-write path: bulk face-batch inserts (≤500 rows) should route
   through the DBWriter's bulk lane rather than the handler's direct `ctx["conn"]`.
+- `recluster_job` has no per-video failure handling: if `recluster()` raises and
+  exhausts retries, affected videos stay stuck in `CLUSTERING` (no `FAILED`).
+  Fix together with per-video RECLUSTER (thread `video_id`, reuse `_video_txn`).
+- `allow_single_cluster=True` false-merge zone: distinct identities with
+  inter-group cosine >= ~0.82 (twins/very-similar relatives) can be pre-merged
+  before review sees them. Calibration should test this boundary; the cannot-link
+  /split review op is the correction path.
+- Single-person noise: a real (non-looped) single-person clip with frame variation
+  may leave some faces as HDBSCAN noise (`person_id=NULL`, needs_review). The
+  bulk-assign review op should sweep them in. (The handler test uses a looped
+  still — identical frames — so it doesn't exercise this; a varied-frame clip
+  would be more representative.)
+- Calibration tension: `min_samples=None` favors fewer false merges but leaves
+  more noise on varied single-person clips; `min_samples=1` is the opposite.
+  Per-library self-tuning from user merge/split pairs should resolve this.
 
 ### Agent C — discovery + player
 - Player relies on `is_browser_playable` (single source — do not reimplement).

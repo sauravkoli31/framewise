@@ -54,8 +54,16 @@ def recluster(session: Session, *,
     if len(ids) < min_cluster_size:
         return {"clustered": 0, "noise": len(ids)}
     # euclidean on unit vectors is monotonic with cosine; HDBSCAN's cosine path is slow/flaky.
-    # allow_single_cluster=True lets HDBSCAN form one cluster when all faces belong to
-    # one person (e.g. a short single-person clip where all embeddings are very tight).
+    # allow_single_cluster=True: needed so a single-person clip (embeddings near-
+    # identical, or truly identical for looped stills) forms one cluster instead of
+    # all-noise — without it a single tight group is rejected entirely, and
+    # single-person videos are common.
+    # RISK (for Plan 2c calibration): when two DISTINCT identities have inter-group
+    # cosine >= ~0.82 (twins / very similar relatives) this flag can collapse them
+    # into one false-merged cluster — the failure the spec warns is "silent". For
+    # typical ArcFace (unrelated-person cosine < 0.4) this is rare, and Plan 2c's
+    # cannot-link/split review corrects it. Do NOT disable without an alternative
+    # for the single-person case.
     labels = HDBSCAN(min_cluster_size=min_cluster_size, min_samples=min_samples,
                      metric="euclidean", copy=True,
                      allow_single_cluster=True).fit_predict(mat)
