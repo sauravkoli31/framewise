@@ -93,25 +93,41 @@ review judged the foundation **READY WITH CAVEATS**; these are the caveats.
   (instead of going straight to `READY`); `DETECT_FACES` sets `status=READY`
   as Plan 2a's terminal (Plan 2b will enqueue `RECLUSTER` here instead)
 
-**Remaining for Plan 2b:**
-- Online k-NN assignment: when a new face arrives, assign it to the nearest
-  person cluster medoid (cosine distance) if within threshold, otherwise create
-  a new singleton cluster
-- Batch HDBSCAN reconciliation: periodic bulk re-clustering of all unclustered
-  or low-confidence faces; must-link / cannot-link constraints from user review
-  feed into the distance matrix
-- Calibration / self-tuning: estimate the same-vs-different threshold from the
-  cluster size and within-cluster variance distribution
-- Centroid cache + medoid selection: maintain per-cluster centroid and `k`
-  representative medoid face IDs for fast nearest-neighbour queries
-- Review actions + API: name / merge / split / eject cluster; `409
-  {error:'cluster_superseded', current:Cluster}` on stale-version writes
-- `RECLUSTER` job type: replaces the Plan 2a terminal — `DETECT_FACES` enqueues
-  `RECLUSTER` (not `READY`); `RECLUSTER` runs reconciliation and sets `READY`
-- `DBWriter` bulk-write path: the `DBWriter` (single-writer thread + two-lane
-  queue) exists but is not yet wired into the worker loop. Bulk face-batch
-  inserts (≤500 rows) should route through the DBWriter's bulk lane rather than
-  the handler's direct `ctx["conn"]` to avoid stalling the control lane.
+**Plan 2b delivered** (branch `framewise-faces-cluster`):
+- Online k-NN assignment (`assign_online`): new quality-passing faces assigned to
+  nearest person medoid (cosine ≥ 0.50) at the end of DETECT_FACES (`faces/cluster.py`)
+- Person medoids: L2-normalized mean of quality-passing faces per person (`faces/medoids.py`)
+- Batch HDBSCAN recluster (`recluster`): unassigned quality-passing faces →
+  provisional `Person` + `FaceCluster` rows (euclidean on L2-normalized vectors,
+  `min_cluster_size=3`, `min_samples=1`, `allow_single_cluster=True`); HDBSCAN
+  noise left unassigned; `person_id` is authoritative and never reassigned by
+  a later batch (churn-free) (`faces/cluster.py`)
+- Real-data purity: 2 PD identities (A/B face fixtures) → 2 pure people with
+  HDBSCAN `min_cluster_size=2` (`tests/test_faces_recluster_realdata.py`)
+- `RECLUSTER` job handler: runs `recluster(s)` then flips any video still in
+  CLUSTERING to READY — Plan-2b simplification (single serialized worker);
+  Plan 2c will make this per-video-precise (`faces/handlers.py`)
+- `DETECT_FACES` terminal changed: calls `assign_online`, sets `CLUSTERING`,
+  enqueues `RECLUSTER` unconditionally (even 0 faces → recluster no-ops →
+  CLUSTERING→READY still fires). Status flow now:
+  `pending → thumbnailing → sampling → detecting → clustering → ready`
+
+**Remaining for Plan 2c:**
+- Review operations: name / merge / split / eject / not-a-person / bulk-assign
+- `face_constraints` (must-link / cannot-link) created by review operations;
+  constraint-aware reconciliation: must-link super-points, cannot-link splits,
+  locked-label inheritance (`recluster` is structured to extend — it already
+  skips assigned faces; 2c adds constraint logic)
+- Review/filter API: cluster list, per-cluster face grid, assignment endpoint;
+  `409 {error:'cluster_superseded', current:Cluster}` on stale-version writes
+- Api-side centroid cache for fast nearest-neighbour queries
+- Server-backed undo for review actions
+- Per-video-precise `CLUSTERING→READY`: the Plan-2b RECLUSTER handler uses a
+  blanket `UPDATE videos SET status=READY WHERE status=CLUSTERING` — safe only
+  with a single serialized worker. Plan 2c should track `video_id` in the
+  RECLUSTER payload and update only that video.
+- `DBWriter` bulk-write path: bulk face-batch inserts (≤500 rows) should route
+  through the DBWriter's bulk lane rather than the handler's direct `ctx["conn"]`.
 
 ### Agent C — discovery + player
 - Player relies on `is_browser_playable` (single source — do not reimplement).
