@@ -53,9 +53,12 @@ def recluster(session: Session, *,
                                 Face.quality_flags == 0)
     if len(ids) < min_cluster_size:
         return {"clustered": 0, "noise": len(ids)}
-    # euclidean on unit vectors is monotonic with cosine; HDBSCAN's cosine path is slow/flaky
+    # euclidean on unit vectors is monotonic with cosine; HDBSCAN's cosine path is slow/flaky.
+    # allow_single_cluster=True lets HDBSCAN form one cluster when all faces belong to
+    # one person (e.g. a short single-person clip where all embeddings are very tight).
     labels = HDBSCAN(min_cluster_size=min_cluster_size, min_samples=min_samples,
-                     metric="euclidean", copy=True).fit_predict(mat)
+                     metric="euclidean", copy=True,
+                     allow_single_cluster=True).fit_predict(mat)
     clustered = 0
     for label in sorted(set(int(x) for x in labels) - {-1}):
         members = [i for i, lb in zip(ids, labels) if int(lb) == label]

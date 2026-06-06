@@ -64,6 +64,26 @@ def detect_faces(payload: dict, ctx: dict) -> None:
                     quality_flags=int(r.flags),
                     aligned=True,
                 ))
-        # Plan 2a terminal: faces stored unclustered.
-        # Plan 2b will enqueue RECLUSTER here and move READY to after clustering.
-        v.status = VideoStatus.READY.value
+        # Faces stored. Try a quick online assignment to known people, then hand
+        # off to a batch recluster; the video is READY only after clustering.
+        from framewise.faces.cluster import assign_online
+        assign_online(s, v.id)
+        v.status = VideoStatus.CLUSTERING.value
+        from framewise.jobs import queue as q
+        q.enqueue(s, JobType.RECLUSTER, {"reason": f"video:{v.id}"}, priority=50)
+
+
+@register(JobType.RECLUSTER)
+def recluster_job(payload: dict, ctx: dict) -> None:
+    from sqlalchemy.orm import Session
+    from sqlalchemy import update
+    from framewise.contracts.enums import VideoStatus as VS
+    from framewise.db.models import Video
+    from framewise.faces.cluster import recluster
+    with Session(bind=ctx["conn"]) as s:
+        recluster(s)
+        # Flip any video still in CLUSTERING to READY. Plan-2b simplification:
+        # single serialized worker makes this safe. Plan 2c makes it per-video-precise.
+        s.execute(update(Video).where(Video.status == VS.CLUSTERING.value)
+                  .values(status=VS.READY.value))
+        s.commit()
