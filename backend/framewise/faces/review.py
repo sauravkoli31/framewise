@@ -3,7 +3,7 @@ import secrets
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from framewise.db.models import ActionLog, Face, FaceCluster, Person
+from framewise.db.models import ActionLog, Face, FaceCluster, FaceConstraint, Person
 
 
 class ReviewError(Exception):
@@ -100,3 +100,89 @@ def merge_clusters(session: Session, cluster_ids: list[int], versions: list[int]
     session.flush()
     return {"undo_token": token, "person_id": person.id,
             "cluster_versions": {c.id: c.version for c in clusters}}
+
+
+def eject_faces(session: Session, cluster_id: int, version: int,
+                face_ids: list[int]) -> dict:
+    """Pull `face_ids` out of a cluster: set them unassigned (person_id/cluster_id
+    NULL) and add CANNOT-link constraints between each ejected face and a kept
+    representative so a future recluster won't re-merge them. Bumps version.
+    Snapshots cluster state BEFORE mutation for undo."""
+    c = session.get(FaceCluster, cluster_id)
+    if c is None:
+        raise ReviewError("cluster not found")
+    _check_version(c, version)
+    all_faces = list(session.scalars(select(Face).where(Face.cluster_id == cluster_id)))
+    eject_set = set(face_ids)
+    ejected = [f for f in all_faces if f.id in eject_set]
+    kept = [f for f in all_faces if f.id not in eject_set]
+    if not ejected:
+        raise ReviewError("no matching faces to eject")
+    snap = {"kind": "eject", "cluster_id": cluster_id,
+            "clusters": _snapshot_clusters([c]),
+            "faces": _snapshot_faces(ejected),
+            "constraints": []}
+    rep = kept[0].id if kept else None
+    for f in ejected:
+        f.person_id = None
+        f.cluster_id = None
+        if rep is not None:
+            session.add(FaceConstraint(face_a=f.id, face_b=rep, type="CANNOT"))
+            snap["constraints"].append([f.id, rep])
+    c.version += 1
+    token = _log(session, "eject", snap)
+    session.flush()
+    return {"undo_token": token, "ejected": len(ejected)}
+
+
+def mark_not_a_person(session: Session, cluster_id: int, version: int) -> dict:
+    """Flag the cluster's faces as `ignored` (excluded from clustering/review/
+    filter) and unassign them; mark the cluster 'ignored'. Undo-logged.
+    Snapshots cluster state BEFORE mutation for undo."""
+    c = session.get(FaceCluster, cluster_id)
+    if c is None:
+        raise ReviewError("cluster not found")
+    _check_version(c, version)
+    faces = list(session.scalars(select(Face).where(Face.cluster_id == cluster_id)))
+    snap = {"kind": "not_a_person", "cluster_id": cluster_id,
+            "clusters": _snapshot_clusters([c]),
+            "faces": _snapshot_faces(faces)}
+    for f in faces:
+        f.ignored = True
+        f.person_id = None
+        f.cluster_id = None
+    c.status = "ignored"
+    c.version += 1
+    token = _log(session, "not_a_person", snap)
+    session.flush()
+    return {"undo_token": token}
+
+
+def bulk_assign(session: Session, cluster_ids: list[int], versions: list[int],
+                person_id: int) -> dict:
+    """Assign every face of the given clusters to an existing person + lock.
+    Undo-logged. Snapshots cluster states BEFORE mutation for undo.
+    (The long-tail-of-tiny-clusters fast path for the UI.)"""
+    person = session.get(Person, person_id)
+    if person is None:
+        raise ReviewError("person not found")
+    clusters = []
+    for cid, ver in zip(cluster_ids, versions):
+        c = session.get(FaceCluster, cid)
+        if c is None:
+            raise ReviewError(f"cluster {cid} not found")
+        _check_version(c, ver)
+        clusters.append(c)
+    faces = list(session.scalars(select(Face).where(Face.cluster_id.in_(cluster_ids))))
+    snap = {"kind": "bulk_assign", "cluster_ids": cluster_ids,
+            "clusters": _snapshot_clusters(clusters),
+            "faces": _snapshot_faces(faces)}
+    for f in faces:
+        f.person_id = person_id
+        f.locked = True
+    for c in clusters:
+        c.status = "named"
+        c.version += 1
+    token = _log(session, "bulk_assign", snap)
+    session.flush()
+    return {"undo_token": token}
