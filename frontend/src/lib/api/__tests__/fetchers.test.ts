@@ -1,0 +1,51 @@
+import { describe, expect, test } from "vitest";
+import { http, HttpResponse } from "msw";
+import { server } from "../../../mocks/server";
+import { fetchVideos, fetchFeed, saveWatch } from "../client";
+import { formatDuration, artifactUrl } from "../../format";
+
+describe("fetchers", () => {
+  test("fetchVideos builds people+match+cursor query and unwraps envelope", async () => {
+    let seen = "";
+    server.use(http.get("/api/videos", ({ request }) => {
+      seen = new URL(request.url).search;
+      return HttpResponse.json({ ok: true, data: { items: [{ id: 1 }], next_cursor: "c2" } });
+    }));
+    const page = await fetchVideos({ people: [3, 5], match: "OR", cursor: "c1" });
+    expect(seen).toContain("people=3%2C5");
+    expect(seen).toContain("match=OR");
+    expect(seen).toContain("cursor=c1");
+    expect(page.items[0].id).toBe(1);
+    expect(page.next_cursor).toBe("c2");
+  });
+
+  test("fetchFeed returns rows", async () => {
+    server.use(http.get("/api/discovery/feed", () =>
+      HttpResponse.json({ ok: true, data: { rows: [{ key: "r", title: "Recent", videos: [] }] } })));
+    const { rows } = await fetchFeed();
+    expect(rows[0].title).toBe("Recent");
+  });
+
+  test("saveWatch posts body", async () => {
+    let body: unknown = null;
+    server.use(http.post("/api/videos/7/watch", async ({ request }) => {
+      body = await request.json();
+      return HttpResponse.json({ ok: true, data: { saved: true } });
+    }));
+    await saveWatch(7, 12.5, true);
+    expect(body).toEqual({ position_s: 12.5, completed: true });
+  });
+});
+
+describe("format", () => {
+  test("formatDuration", () => {
+    expect(formatDuration(0)).toBe("0:00");
+    expect(formatDuration(65)).toBe("1:05");
+    expect(formatDuration(3661)).toBe("1:01:01");
+    expect(formatDuration(null)).toBe("");
+  });
+  test("artifactUrl", () => {
+    expect(artifactUrl("thumbnails", "ab")).toBe("/api/artifacts/thumbnails/ab");
+    expect(artifactUrl("thumbnails", null)).toBeNull();
+  });
+});

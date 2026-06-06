@@ -1,3 +1,7 @@
+import type {
+  FeedRow, MatchMode, Person, VideoCard, VideoDetail,
+} from "./models";
+
 async function parseJson(res: Response) {
   const ct = res.headers.get("content-type") ?? "";
   if (!res.ok && !ct.includes("application/json")) {
@@ -27,3 +31,38 @@ export async function apiPost<T>(path: string, payload?: unknown): Promise<T> {
 export const queryKeys = {
   jobsSummary: ["jobs", "summary"] as const,
 };
+
+export interface VideoPage { items: VideoCard[]; next_cursor: string | null; }
+
+export const qk = {
+  feed: ["discovery", "feed"] as const,
+  people: ["people"] as const,
+  video: (id: number) => ["video", id] as const,
+  videos: (people: string, match: MatchMode) => ["videos", { people, match }] as const,
+  videosByIds: (ids: number[]) => ["videos", "ids", ids] as const,
+};
+
+export function fetchFeed() {
+  return apiGet<{ rows: FeedRow[] }>("/discovery/feed");
+}
+
+export function fetchPeople() {
+  return apiGet<{ items: Person[] }>("/people");
+}
+
+export function fetchVideo(id: number) {
+  return apiGet<VideoDetail>(`/videos/${id}`);
+}
+
+export function fetchVideos(opts: { people?: number[]; match?: MatchMode; ids?: number[]; cursor?: string | null }) {
+  const p = new URLSearchParams();
+  if (opts.people?.length) { p.set("people", opts.people.join(",")); p.set("match", opts.match ?? "AND"); }
+  if (opts.ids?.length) p.set("ids", opts.ids.join(","));
+  if (opts.cursor) p.set("cursor", opts.cursor);
+  const q = p.toString();
+  return apiGet<VideoPage>(`/videos${q ? `?${q}` : ""}`);
+}
+
+export function saveWatch(id: number, position_s: number, completed = false) {
+  return apiPost<{ saved: boolean }>(`/videos/${id}/watch`, { position_s, completed });
+}
