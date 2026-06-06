@@ -1,7 +1,6 @@
 import json
 
 import numpy as np
-from sklearn.cluster import HDBSCAN
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -38,37 +37,70 @@ def assign_online(session: Session, video_id: int,
     return assigned
 
 
+def _greedy_threshold_labels(mat: np.ndarray, threshold: float, min_cluster_size: int) -> list[int]:
+    """Greedy single-pass grouping: each row joins the existing group whose
+    running centroid it is most similar to, if that cosine >= threshold; else it
+    seeds a new group. Membership is against the aggregate centroid (NOT any
+    single member), so it does not chain distinct identities the way single-
+    linkage does. Groups smaller than min_cluster_size become noise (-1).
+    Returns a label per row (contiguous 0..K-1 for kept groups, -1 for noise)."""
+    members: list[list[int]] = []
+    sums: list[np.ndarray] = []
+    assign: list[int] = [-1] * len(mat)
+    for i in range(len(mat)):
+        vec = mat[i]
+        best, best_sim = -1, threshold
+        for g in range(len(sums)):
+            centroid = sums[g]
+            sim = float(vec @ centroid) / (float(np.linalg.norm(centroid)) or 1.0)
+            if sim >= best_sim:
+                best, best_sim = g, sim
+        if best == -1:
+            sums.append(vec.copy()); members.append([i]); assign[i] = len(sums) - 1
+        else:
+            sums[best] = sums[best] + vec; members[best].append(i); assign[i] = best
+    # keep only groups >= min_cluster_size, renumber contiguously, rest -> -1
+    labels = [-1] * len(mat)
+    nxt = 0
+    for g, mem in enumerate(members):
+        if len(mem) >= min_cluster_size:
+            for idx in mem:
+                labels[idx] = nxt
+            nxt += 1
+    return labels
+
+
 def recluster(session: Session, *,
               min_cluster_size: int = cfg.HDBSCAN_MIN_CLUSTER_SIZE,
+              threshold: float = cfg.CLUSTER_COS,
               min_samples: int | None = cfg.HDBSCAN_MIN_SAMPLES) -> dict:
-    """Batch-cluster the currently-UNASSIGNED, quality-passing faces with HDBSCAN
-    into new provisional Person + FaceCluster rows. Already-assigned faces (a
+    """Batch-cluster the currently-UNASSIGNED, quality-passing faces with
+    deterministic greedy centroid-threshold grouping into new provisional
+    Person + FaceCluster rows. Each face joins the existing group whose running
+    centroid it is most similar to (cosine >= `threshold`), else it seeds a new
+    group; membership is against the aggregate centroid, so distinct identities
+    are NOT chained the way HDBSCAN single-linkage did. Already-assigned faces (a
     person_id is authoritative) are untouched, so this is incremental and
-    churn-free. HDBSCAN noise (-1) is left unassigned (needs_review).
+    churn-free. Groups smaller than `min_cluster_size` are left unassigned as
+    noise (-1, needs_review). `min_samples` is accepted but unused (kept for
+    backward compatibility).
 
-    Honors CANNOT-link constraints: if two faces in the same HDBSCAN cluster
-    are marked CANNOT-link by a user review op (eject), one is moved to a fresh
-    label so they land in different persons. Skips faces with ignored=True."""
+    Honors CANNOT-link constraints: if two faces in the same group are marked
+    CANNOT-link by a user review op (eject), one is moved to a fresh label so
+    they land in different persons. Skips faces with ignored=True."""
     ids, mat = load_face_matrix(session, Face.person_id.is_(None),
                                 Face.quality_flags == 0,
                                 Face.ignored == False)  # noqa: E712
     if len(ids) < min_cluster_size:
         return {"clustered": 0, "noise": len(ids)}
-    # euclidean on unit vectors is monotonic with cosine; HDBSCAN's cosine path is slow/flaky.
-    # allow_single_cluster=True: needed so a single-person clip (embeddings near-
-    # identical, or truly identical for looped stills) forms one cluster instead of
-    # all-noise — without it a single tight group is rejected entirely, and
-    # single-person videos are common.
-    # RISK (for Plan 2c calibration): when two DISTINCT identities have inter-group
-    # cosine >= ~0.82 (twins / very similar relatives) this flag can collapse them
-    # into one false-merged cluster — the failure the spec warns is "silent". For
-    # typical ArcFace (unrelated-person cosine < 0.4) this is rare, and Plan 2c's
-    # cannot-link/split review corrects it. Do NOT disable without an alternative
-    # for the single-person case.
-    labels = HDBSCAN(min_cluster_size=min_cluster_size, min_samples=min_samples,
-                     metric="euclidean", copy=True,
-                     allow_single_cluster=True).fit_predict(mat)
-    labels = list(int(x) for x in labels)
+    # Deterministic greedy centroid-threshold grouping: a face joins the group
+    # whose aggregate centroid it is most similar to iff cosine >= threshold,
+    # else seeds a new group. Membership against the centroid (not any single
+    # member) avoids the single-linkage chaining that previously merged distinct
+    # identities into one giant cluster. A single tight group still coalesces
+    # (single-person clips), and unrelated faces (cosine < threshold) stay
+    # separate or drop to noise (groups < min_cluster_size).
+    labels = _greedy_threshold_labels(mat, threshold=threshold, min_cluster_size=min_cluster_size)
     # --- enforce cannot-link: if two faces in the same cluster are cannot-linked,
     # move the second to a fresh label so they land in different persons ---
     cl_pairs = session.execute(
