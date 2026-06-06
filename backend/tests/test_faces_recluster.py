@@ -42,3 +42,20 @@ def test_recluster_forms_two_persons_and_leaves_noise(tmp_path):
         clusters = list(s.scalars(select(FaceCluster)))
         assert len(clusters) == 2
         assert all(c.status == "unreviewed" and c.size == 4 and c.medoid_face_ids for c in clusters)
+
+
+def test_recluster_is_idempotent_and_churn_free(tmp_path):
+    # re-running recluster must not create new people or move any already-assigned
+    # face (person_id is authoritative; recluster only touches unassigned faces).
+    eng = make_engine(f"sqlite:///{tmp_path/'db.sqlite'}"); Base.metadata.create_all(eng)
+    Session = make_session_factory(eng)
+    with Session() as s:
+        _seed_groups(s); s.commit()
+        recluster(s, min_cluster_size=3); s.commit()
+        people1 = sorted(p.id for p in s.scalars(select(Person)))
+        memb1 = {f.id: f.person_id for f in s.scalars(select(Face))}
+        recluster(s, min_cluster_size=3); s.commit()
+        people2 = sorted(p.id for p in s.scalars(select(Person)))
+        memb2 = {f.id: f.person_id for f in s.scalars(select(Face))}
+        assert people2 == people1   # no new provisional people on re-run
+        assert memb2 == memb1       # no assigned face moved (churn-free)

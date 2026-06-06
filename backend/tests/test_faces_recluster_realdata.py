@@ -1,6 +1,4 @@
-import json
 import cv2
-import numpy as np
 from pathlib import Path
 from sqlalchemy import select, func
 from framewise.db.session import make_engine, make_session_factory
@@ -25,7 +23,9 @@ def test_real_faces_cluster_into_two_pure_people(tmp_path):
         fr = DetectionFrame(video_id=v.id, ts_seconds=1, image_sha="a"*64); s.add(fr); s.flush()
         truth = {}
         for idx, (fname, ident) in enumerate(LABELS):
-            r = process_frame(cv2.imread(str(FACES / fname)))[0]
+            results = process_frame(cv2.imread(str(FACES / fname)))
+            assert results, f"no face detected in fixture {fname}"
+            r = results[0]
             f = Face(video_id=v.id, frame_id=fr.id, det_index=idx, bbox="[]", det_score=float(r.det_score),
                      crop_sha=f"{idx:064d}", embedding=pack_embedding(r.embedding), quality_flags=0, aligned=True)
             s.add(f); s.flush(); truth[f.id] = ident

@@ -55,7 +55,7 @@ def recluster(session: Session, *,
         return {"clustered": 0, "noise": len(ids)}
     # euclidean on unit vectors is monotonic with cosine; HDBSCAN's cosine path is slow/flaky
     labels = HDBSCAN(min_cluster_size=min_cluster_size, min_samples=min_samples,
-                     metric="euclidean").fit_predict(mat)
+                     metric="euclidean", copy=True).fit_predict(mat)
     clustered = 0
     for label in sorted(set(int(x) for x in labels) - {-1}):
         members = [i for i, lb in zip(ids, labels) if int(lb) == label]
