@@ -6,7 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from framewise.contracts.embeddings import l2_normalize, pack_embedding, unpack_embedding
-from framewise.db.models import Face, FaceCluster, Person
+from framewise.db.models import Face, FaceCluster, FaceConstraint, Person
 from framewise.faces import cluster_config as cfg
 from framewise.faces.medoids import person_medoids
 from framewise.faces.similarity import cosine_to_refs, load_face_matrix
@@ -46,11 +46,12 @@ def recluster(session: Session, *,
     person_id is authoritative) are untouched, so this is incremental and
     churn-free. HDBSCAN noise (-1) is left unassigned (needs_review).
 
-    NOTE (Plan 2c): this does NOT yet honor face_constraints (must/cannot-link)
-    or locked-label inheritance — those land with the review operations that
-    create them. It already skips assigned faces, so 2c only adds constraints."""
+    Honors CANNOT-link constraints: if two faces in the same HDBSCAN cluster
+    are marked CANNOT-link by a user review op (eject), one is moved to a fresh
+    label so they land in different persons. Skips faces with ignored=True."""
     ids, mat = load_face_matrix(session, Face.person_id.is_(None),
-                                Face.quality_flags == 0)
+                                Face.quality_flags == 0,
+                                Face.ignored == False)  # noqa: E712
     if len(ids) < min_cluster_size:
         return {"clustered": 0, "noise": len(ids)}
     # euclidean on unit vectors is monotonic with cosine; HDBSCAN's cosine path is slow/flaky.
@@ -67,8 +68,23 @@ def recluster(session: Session, *,
     labels = HDBSCAN(min_cluster_size=min_cluster_size, min_samples=min_samples,
                      metric="euclidean", copy=True,
                      allow_single_cluster=True).fit_predict(mat)
+    labels = list(int(x) for x in labels)
+    # --- enforce cannot-link: if two faces in the same cluster are cannot-linked,
+    # move the second to a fresh label so they land in different persons ---
+    cl_pairs = session.execute(
+        select(FaceConstraint.face_a, FaceConstraint.face_b)
+        .where(FaceConstraint.type == "CANNOT")).all()
+    id_to_idx = {fid: k for k, fid in enumerate(ids)}
+    next_label = max(labels) + 1 if labels else 0
+    for a, b in cl_pairs:
+        ia, ib = id_to_idx.get(a), id_to_idx.get(b)
+        if ia is None or ib is None:
+            continue
+        if labels[ia] != -1 and labels[ia] == labels[ib]:
+            labels[ib] = next_label   # split b out into its own cluster
+            next_label += 1
     clustered = 0
-    for label in sorted(set(int(x) for x in labels) - {-1}):
+    for label in sorted(set(labels) - {-1}):
         members = [i for i, lb in zip(ids, labels) if int(lb) == label]
         rows = mat[[k for k, lb in enumerate(labels) if int(lb) == label]]
         centroid = l2_normalize(np.mean(rows, axis=0))
