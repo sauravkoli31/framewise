@@ -35,3 +35,8 @@ preview_frames/
 
 # Claude Code local settings (machine-specific)
 .claude/settings.local.json
+
+# Runtime locks + Playwright artifacts
+.claude/*.lock
+frontend/test-results/
+frontend/playwright-report/
