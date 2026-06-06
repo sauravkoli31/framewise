@@ -45,3 +45,19 @@ def video_clip(tmp_path):
         ], check=True, capture_output=True)
         return out
     return _make
+
+
+@pytest.fixture()
+def faces_dir() -> Path:
+    return Path(__file__).resolve().parents[2] / "fixtures" / "faces"
+
+
+@pytest.fixture()
+def face_image(faces_dir):
+    """Factory returning the path to a named fixture face image."""
+    def _get(name: str) -> Path:
+        p = faces_dir / name
+        if not p.exists():
+            pytest.skip(f"face fixture {name} not present")
+        return p
+    return _get
