@@ -14,6 +14,7 @@ export function Shell() {
           <NavLink to="/library" className={link}>Library</NavLink>
           <NavLink to="/people" className={link}>People</NavLink>
           <NavLink to="/review" className={link}>Review</NavLink>
+          <NavLink to="/activity" className={link}>Activity</NavLink>
           <NavLink to="/settings" className={link}>Settings</NavLink>
         </nav>
         <JobsIndicator />

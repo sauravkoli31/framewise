@@ -1,4 +1,5 @@
 import type {
+  ActivitySnapshot,
   ClusterFace, ClusterReviewItem, FeedRow, MatchMode, Person, VideoCard, VideoDetail,
 } from "./models";
 
@@ -122,3 +123,8 @@ export function ejectFaces(cid: number, version: number, face_ids: number[]) {
 export function undoAction(undo_token: string) {
   return apiPost<{ undone: string }>(`/actions/undo`, { undo_token });
 }
+
+export function fetchActivity(afterId = 0) {
+  return apiGet<ActivitySnapshot>(`/activity?after_id=${afterId}`);
+}
+export const qkActivity = ["activity"] as const;

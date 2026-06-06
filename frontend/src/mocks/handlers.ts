@@ -6,6 +6,18 @@ const card = (id: number, over: Record<string, unknown> = {}) => ({
 });
 
 export const handlers = [
+  http.get("/api/activity", () =>
+    HttpResponse.json({ ok: true, data: {
+      totals: { queued: 1, running: 1, done: 3, failed: 0 },
+      running: [{ id: 9, type: "detect_faces", status: "running", attempts: 1, error: null,
+                  video_id: 1, filename: "clip.mp4", created_at: null, started_at: null, finished_at: null }],
+      recent: [{ id: 8, type: "probe", status: "done", attempts: 1, error: null,
+                 video_id: 1, filename: "clip.mp4", created_at: null, started_at: null, finished_at: "x" }],
+      logs: [{ id: 1, job_id: 9, video_id: 1, kind: "detect_faces", level: "info",
+               message: "detected 5 face(s)", created_at: null }],
+      last_log_id: 1,
+    } })),
+
   http.get("/api/jobs/summary", () =>
     HttpResponse.json({ ok: true,
       data: { totals: { queued: 0, running: 0, done: 0, failed: 0 }, jobs: [] } })),

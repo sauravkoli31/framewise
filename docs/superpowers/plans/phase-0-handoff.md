@@ -366,6 +366,34 @@ review judged the foundation **READY WITH CAVEATS**; these are the caveats.
 - `409` envelope still `{code,message}` (reload-on-conflict UX makes it acceptable).
 - The combobox keyboard arrow-nav / `aria-activedescendant` remains basic.
 
+## Activity Monitor delivered (branch `framewise-activity-monitor`, post-MVP)
+- **`JobLog` table** (+ migration `d4e5f6a7b8c9`, down_rev `c1d2e3f4a5b6`): append-only
+  worker telemetry; `id` is the stream cursor.
+- **`framewise/jobs/logs.py`**: `log_event(conn,...)` (INSERT+commit, swallows
+  exceptions — never breaks a job; worker is the single writer) +
+  `build_activity_snapshot(session, after_log_id)` → `{totals,running,recent,logs,last_log_id}`.
+- **Worker** `run_once` logs each job lifecycle (started / done+duration / failed+error)
+  and passes `ctx={conn,job_id,video_id}`; `scan_source` logs "discovered N videos",
+  `detect_faces` logs "detected N faces".
+- **Endpoints**: `GET /api/activity?after_id=` (snapshot), `GET /api/jobs`
+  (running/recent/totals), `GET /api/jobs/logs?after_id=` (cursor), SSE
+  `GET /api/activity/stream` (`include_in_schema=False`; first frame before first sleep;
+  `run_in_threadpool` snapshot; breaks on disconnect).
+- **Frontend**: `useActivityStream` (EventSource + 2s polling fallback, 500-line ring
+  buffer) + `/activity` screen (now-processing, recent, live raw-log tail).
+- Also fixed `queue.fail()` to stamp `finished_at` on terminal failure (recent-list order).
+
+**Carry-forward (Activity):** JobLog is unbounded (add retention/prune); SSE polls the
+DB per-client each 1s; only lifecycle + 2 handler lines captured (no ffmpeg stderr
+streaming); SSE→polling fallback + "polling" badge untested; `make_session_factory`
+rebuilt per SSE tick (cache it); `qkActivity` unused.
+
+## Backlog from the user (`./bugs`, untracked) — NOT yet done
+- Within a single video, the same person's faces are listed separately for naming;
+  they should be auto-grouped by face match (threshold) before review.
+- The Video Detail player should show each person as a **face thumbnail** (cover crop)
+  below the video, not just a name.
+
 ## Frozen artifacts the module plans build against
 - DB schema + models: `backend/framewise/db/models.py` (+ Alembic baseline).
 - Contracts: `backend/framewise/contracts/` (enums, payloads, embeddings,

@@ -21,6 +21,7 @@ from framewise.contracts.enums import JobType, VideoStatus
 from framewise.contracts.paths import ArtifactKind, artifact_path
 from framewise.db.models import DetectionFrame, Face
 from framewise.faces.pipeline import process_frame
+from framewise.jobs.logs import log_event
 from framewise.media.artifacts import save_image_bytes
 from framewise.media.handlers import _video_txn
 from framewise.worker.registry import register
@@ -31,6 +32,7 @@ DATA_DIR: Path = get_settings().data_dir
 
 @register(JobType.DETECT_FACES)
 def detect_faces(payload: dict, ctx: dict) -> None:
+    face_count = 0
     with _video_txn(ctx, payload["video_id"]) as (s, v):
         # Idempotent under retry: a prior partial run (crash mid-frame) may have
         # inserted some faces; clear them first so re-detection starts clean and
@@ -64,6 +66,7 @@ def detect_faces(payload: dict, ctx: dict) -> None:
                     quality_flags=int(r.flags),
                     aligned=True,
                 ))
+                face_count += 1
         # Faces stored. Try a quick online assignment to known people, then hand
         # off to a batch recluster; the video is READY only after clustering.
         from framewise.faces.cluster import assign_online
@@ -71,6 +74,8 @@ def detect_faces(payload: dict, ctx: dict) -> None:
         v.status = VideoStatus.CLUSTERING.value
         from framewise.jobs import queue as q
         q.enqueue(s, JobType.RECLUSTER, {"reason": f"video:{v.id}"}, priority=50)
+    log_event(ctx["conn"], "detect_faces", f"detected {face_count} face(s)",
+              job_id=ctx.get("job_id"), video_id=payload.get("video_id"))
 
 
 @register(JobType.RECLUSTER)
