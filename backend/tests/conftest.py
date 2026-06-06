@@ -4,3 +4,38 @@ import pytest
 @pytest.fixture()
 def tmp_db_url(tmp_path):
     return f"sqlite:///{tmp_path / 'framewise.db'}"
+
+
+import shutil
+import subprocess
+from pathlib import Path
+
+
+def _ffmpeg() -> str:
+    exe = shutil.which("ffmpeg")
+    if exe is None:
+        pytest.skip("ffmpeg not on PATH")
+    return exe
+
+
+@pytest.fixture()
+def data_dir(tmp_path) -> Path:
+    d = tmp_path / "data"
+    d.mkdir()
+    return d
+
+
+@pytest.fixture()
+def video_clip(tmp_path):
+    """Factory: make a small real H.264/AAC mp4 with the given name/seconds."""
+    def _make(name: str = "clip.mp4", seconds: int = 2) -> Path:
+        out = tmp_path / name
+        subprocess.run([
+            _ffmpeg(), "-y", "-f", "lavfi", "-i",
+            f"testsrc=duration={seconds}:size=320x240:rate=10",
+            "-f", "lavfi", "-i", f"sine=frequency=440:duration={seconds}",
+            "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac",
+            "-shortest", str(out),
+        ], check=True, capture_output=True)
+        return out
+    return _make
