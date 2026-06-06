@@ -72,6 +72,45 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
+        /** JobTotals */
+        JobTotals: {
+            /** Queued */
+            queued: number;
+            /** Running */
+            running: number;
+            /** Done */
+            done: number;
+            /** Failed */
+            failed: number;
+        };
+        /** NoopData */
+        NoopData: {
+            /** Queued */
+            queued: boolean;
+        };
+        /** NoopEnvelope */
+        NoopEnvelope: {
+            /** Ok */
+            ok: boolean;
+            data: components["schemas"]["NoopData"];
+        };
+        /** SummaryData */
+        SummaryData: {
+            totals: components["schemas"]["JobTotals"];
+            /**
+             * Jobs
+             * @default []
+             */
+            jobs: {
+                [key: string]: unknown;
+            }[];
+        };
+        /** SummaryEnvelope */
+        SummaryEnvelope: {
+            /** Ok */
+            ok: boolean;
+            data: components["schemas"]["SummaryData"];
+        };
         /** ValidationError */
         ValidationError: {
             /** Location */
@@ -133,7 +172,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["NoopEnvelope"];
                 };
             };
             /** @description Malformed request body */
@@ -169,7 +208,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["SummaryEnvelope"];
                 };
             };
         };

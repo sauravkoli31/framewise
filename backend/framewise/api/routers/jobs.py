@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Body
+from pydantic import BaseModel
 from sqlalchemy import text
 from framewise.api.deps import get_engine
 from framewise.db.session import make_session_factory
@@ -9,7 +10,47 @@ from framewise.jobs import queue as q
 router = APIRouter()
 
 
-@router.post("/jobs/noop", responses={400: {"description": "Malformed request body"}})
+# ---------------------------------------------------------------------------
+# Response models
+# ---------------------------------------------------------------------------
+
+
+class JobTotals(BaseModel):
+    queued: int
+    running: int
+    done: int
+    failed: int
+
+
+class SummaryData(BaseModel):
+    totals: JobTotals
+    jobs: list[dict] = []
+
+
+class SummaryEnvelope(BaseModel):
+    ok: bool
+    data: SummaryData
+
+
+class NoopData(BaseModel):
+    queued: bool
+
+
+class NoopEnvelope(BaseModel):
+    ok: bool
+    data: NoopData
+
+
+# ---------------------------------------------------------------------------
+# Endpoints
+# ---------------------------------------------------------------------------
+
+
+@router.post(
+    "/jobs/noop",
+    response_model=NoopEnvelope,
+    responses={400: {"description": "Malformed request body"}},
+)
 def create_noop(echo: str = Body("ok", embed=True)):
     engine = get_engine()
     Session = make_session_factory(engine)
@@ -19,7 +60,7 @@ def create_noop(echo: str = Body("ok", embed=True)):
     return ok({"queued": True})
 
 
-@router.get("/jobs/summary")
+@router.get("/jobs/summary", response_model=SummaryEnvelope)
 def jobs_summary():
     engine = get_engine()
     with engine.connect() as conn:

@@ -39,7 +39,9 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/NoopEnvelope"
+                }
               }
             }
           },
@@ -68,7 +70,9 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/SummaryEnvelope"
+                }
               }
             }
           }
@@ -101,6 +105,102 @@
         },
         "type": "object",
         "title": "HTTPValidationError"
+      },
+      "JobTotals": {
+        "properties": {
+          "queued": {
+            "type": "integer",
+            "title": "Queued"
+          },
+          "running": {
+            "type": "integer",
+            "title": "Running"
+          },
+          "done": {
+            "type": "integer",
+            "title": "Done"
+          },
+          "failed": {
+            "type": "integer",
+            "title": "Failed"
+          }
+        },
+        "type": "object",
+        "required": [
+          "queued",
+          "running",
+          "done",
+          "failed"
+        ],
+        "title": "JobTotals"
+      },
+      "NoopData": {
+        "properties": {
+          "queued": {
+            "type": "boolean",
+            "title": "Queued"
+          }
+        },
+        "type": "object",
+        "required": [
+          "queued"
+        ],
+        "title": "NoopData"
+      },
+      "NoopEnvelope": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok"
+          },
+          "data": {
+            "$ref": "#/components/schemas/NoopData"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok",
+          "data"
+        ],
+        "title": "NoopEnvelope"
+      },
+      "SummaryData": {
+        "properties": {
+          "totals": {
+            "$ref": "#/components/schemas/JobTotals"
+          },
+          "jobs": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Jobs",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": [
+          "totals"
+        ],
+        "title": "SummaryData"
+      },
+      "SummaryEnvelope": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok"
+          },
+          "data": {
+            "$ref": "#/components/schemas/SummaryData"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok",
+          "data"
+        ],
+        "title": "SummaryEnvelope"
       },
       "ValidationError": {
         "properties": {

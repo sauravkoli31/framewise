@@ -8,6 +8,7 @@ from framewise.contracts.playable import is_browser_playable
     ("matroska,webm", "hevc", "aac", False),       # mkv/hevc
     ("mov,mp4,m4a", "hevc", "aac", False),         # hevc in mp4 -> no
     ("avi", "mpeg4", "mp3", False),
+    ("mov", "prores", "aac", False),               # mov alone rejected when codec not browser-playable
 ])
 def test_truth_table(container, vcodec, acodec, expected):
     assert is_browser_playable(container, vcodec, acodec) is expected

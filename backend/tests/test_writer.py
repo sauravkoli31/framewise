@@ -1,9 +1,18 @@
+import time
 import threading
 import pytest
 from framewise.jobs.writer import DBWriter
 
 
 def test_control_ops_preempt_bulk_and_all_run_serially():
+    """Deterministic preemption proof.
+
+    Submit one *slow* bulk item first so the writer thread is occupied for
+    ~50 ms.  While it is busy, enqueue additional bulk items AND one control
+    op.  When the writer finishes the slow item it checks the control lane
+    before the bulk lane, so control must appear in the log before the last
+    bulk item that was pending when the control was submitted.
+    """
     order = []
     lock = threading.Lock()
 
@@ -13,17 +22,33 @@ def test_control_ops_preempt_bulk_and_all_run_serially():
                 order.append(tag)
         return fn
 
+    def slow_bulk():
+        time.sleep(0.05)  # occupy writer for ~50 ms
+        with lock:
+            order.append("bulk_slow")
+
     w = DBWriter()
     w.start()
-    # enqueue many bulk first, then one control; control must not be starved
-    for i in range(5):
-        w.submit_bulk(record(f"bulk{i}"))
+
+    # Slow item starts immediately — writer thread is now busy for ~50 ms.
+    w.submit_bulk(slow_bulk)
+
+    # Give the writer a moment to pick up the slow item before we queue more.
+    time.sleep(0.005)
+
+    # Enqueue several more bulk items and one control while writer is occupied.
+    for i in range(3):
+        w.submit_bulk(record(f"bulk_later_{i}"))
     done = w.submit_control(record("control"))
+
+    # Wait for control to finish (it must have been serviced already).
     done.result(timeout=5)
     w.stop()
+
     assert "control" in order
-    # control was submitted after bulk0 but should appear no later than bulk4
-    assert order.index("control") <= order.index("bulk4") + 1
+    assert "bulk_later_2" in order
+    # Control must run before the last pending bulk item (deterministic).
+    assert order.index("control") < order.index("bulk_later_2")
 
 
 def test_exceptions_propagate_through_the_future():

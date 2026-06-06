@@ -49,7 +49,10 @@ class Video(Base):
     deleted: Mapped[bool] = mapped_column(Boolean, default=False)
     added_at: Mapped[datetime] = mapped_column(default=utcnow)
 
-    __table_args__ = (Index("ix_videos_source_status", "source_id", "status"),)
+    __table_args__ = (
+        Index("ix_videos_source_status", "source_id", "status"),
+        Index("ix_videos_deleted", "deleted"),
+    )
 
 
 class PreviewFrame(Base):
