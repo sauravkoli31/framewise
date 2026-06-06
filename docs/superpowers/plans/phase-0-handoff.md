@@ -265,6 +265,32 @@ review judged the foundation **READY WITH CAVEATS**; these are the caveats.
   Also: no `<video>` caption track (jsx-a11y, not configured) and no `jsx-a11y`
   eslint plugin — add a11y linting + captions affordance in Plan 6 polish.
 
+**Plan 5a delivered** (branch `framewise-people-sources`):
+- **Backend additions:** `GET /api/clusters/{cid}/faces` (crops, best-first,
+  paged); `GET /api/clusters/review` items now carry `sample_crops` (medoids
+  first); `GET /api/people` items now carry `cover_crop_sha` (resolved from
+  `cover_face_id`); `POST /api/people/{id}/rename`.
+- **People screen** (`/people`, real — stub gone): crop avatars, face counts,
+  inline rename, card/name links to `/library?people=ID`.
+- **Settings/Sources** (`/settings` + nav): list sources, add by sub_path+label,
+  per-source Scan; surfaces add errors.
+- **JobsIndicator** in the header: live 3s poll of `/jobs/summary`, shows
+  "N processing" / "idle" (+ failed count). Replaces the skeleton-drawer TODO
+  for a status surface (the `JobsDrawerProvider/Slot` is still present/unused).
+- FE API layer + MSW for review queue / cluster faces / rename / sources.
+
+**Carry-forward to Plan 5b (Face Review UI) + later:**
+- **Face Review UI is Plan 5b** — consumes `/clusters/review` (queue) +
+  `/clusters/{cid}/faces` (grid/eject) + the Plan-2c action endpoints
+  (`name`/`merge`/`eject`/`not-a-person`/`bulk-assign`) + `/actions/undo`. The
+  naming type-ahead is a lightweight Combobox (no shadcn/ui).
+- **`409 cluster_superseded`** is still `{code,message}` only (can't embed the
+  fresh cluster) — 5b handles it by refetching the queue + toasting "moved on".
+- Person-level **merge/delete** not built (cluster-level merge is in 5b).
+- JobsIndicator is totals-only (`/jobs/summary` returns no per-job list);
+  unused `JobsDrawerProvider/Slot` can be removed or repurposed for a details
+  popover later.
+
 ### Agent E + integration — the `409` conflict envelope needs extension
 - The re-cluster-under-the-user contract returns
   `409 {error:'cluster_superseded', current:Cluster}`. The current `error()`
