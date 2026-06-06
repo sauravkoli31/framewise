@@ -2,6 +2,7 @@ from datetime import datetime, timezone
 
 from sqlalchemy import (
     Boolean, Float, ForeignKey, Index, Integer, LargeBinary, String, Text,
+    UniqueConstraint,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -150,6 +151,9 @@ class WatchHistory(Base):
     position_s: Mapped[float] = mapped_column(Float, default=0.0)
     completed: Mapped[bool] = mapped_column(Boolean, default=False)
     watched_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+    # one row per video — makes the watch upsert race-proof at the DB layer
+    __table_args__ = (UniqueConstraint("video_id", name="uq_watch_history_video_id"),)
 
 
 class CacheVersion(Base):

@@ -517,6 +517,22 @@
             }
           },
           {
+            "name": "ids",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Ids"
+            }
+          },
+          {
             "name": "cursor",
             "in": "query",
             "required": false,
@@ -535,7 +551,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Videos, optionally filtered by people",
+            "description": "Videos, optionally filtered by people or ids",
             "content": {
               "application/json": {
                 "schema": {}
@@ -544,6 +560,207 @@
           },
           "422": {
             "description": "Request validation error"
+          }
+        }
+      }
+    },
+    "/api/videos/{video_id}": {
+      "get": {
+        "summary": "Video Detail",
+        "operationId": "video_detail_api_videos__video_id__get",
+        "parameters": [
+          {
+            "name": "video_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Video Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "404": {
+            "description": "Video not found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/videos/{video_id}/stream": {
+      "get": {
+        "summary": "Stream",
+        "operationId": "stream_api_videos__video_id__stream_get",
+        "parameters": [
+          {
+            "name": "video_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Video Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Video stream (full or partial)",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "206": {
+            "description": "Partial content (range request)"
+          },
+          "404": {
+            "description": "Video not found or not available"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/artifacts/{kind}/{sha}": {
+      "get": {
+        "summary": "Artifact",
+        "operationId": "artifact_api_artifacts__kind___sha__get",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Kind"
+            }
+          },
+          {
+            "name": "sha",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Sha"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Artifact image",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "404": {
+            "description": "Artifact not found, invalid sha, or unknown kind"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/videos/{video_id}/watch": {
+      "post": {
+        "summary": "Watch",
+        "operationId": "watch_api_videos__video_id__watch_post",
+        "parameters": [
+          {
+            "name": "video_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Video Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_watch_api_videos__video_id__watch_post"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Watch position saved",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "Request body parse error"
+          },
+          "404": {
+            "description": "Video not found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/discovery/feed": {
+      "get": {
+        "summary": "Discovery Feed",
+        "operationId": "discovery_feed_api_discovery_feed_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
           }
         }
       }
@@ -723,6 +940,24 @@
           "undo_token"
         ],
         "title": "Body_undo_api_actions_undo_post"
+      },
+      "Body_watch_api_videos__video_id__watch_post": {
+        "properties": {
+          "position_s": {
+            "type": "number",
+            "title": "Position S"
+          },
+          "completed": {
+            "type": "boolean",
+            "title": "Completed",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "position_s"
+        ],
+        "title": "Body_watch_api_videos__video_id__watch_post"
       },
       "HTTPValidationError": {
         "properties": {

@@ -50,3 +50,26 @@ def test_people_and_filter_together(monkeypatch, tmp_path):
         assert {x["id"] for x in o} == {v_both, v_rahul}
     finally:
         get_engine.cache_clear()
+
+
+def test_videos_ids_filter_returns_only_those(monkeypatch, tmp_path):
+    client, eng = _client(monkeypatch, tmp_path)
+    try:
+        rid, mid, v_both, v_rahul = _seed(eng)
+        items = client.get(f"/api/videos?ids={v_rahul}").json()["data"]["items"]
+        assert [x["id"] for x in items] == [v_rahul]
+        both = client.get(f"/api/videos?ids={v_both},{v_rahul}").json()["data"]["items"]
+        assert {x["id"] for x in both} == {v_both, v_rahul}   # batch-by-ids (detail same_folder/similar)
+    finally:
+        get_engine.cache_clear()
+
+
+def test_videos_oversized_person_id_is_not_500(monkeypatch, tmp_path):
+    client, eng = _client(monkeypatch, tmp_path)
+    try:
+        _seed(eng)
+        r = client.get("/api/videos?people=9223372036854775808")  # 2**63 — beyond signed-64
+        assert r.status_code == 200                 # clamped before bind, not a bind-time 500
+        assert isinstance(r.json()["data"]["items"], list)   # out-of-range id drops out; filter no-ops
+    finally:
+        get_engine.cache_clear()

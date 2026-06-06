@@ -163,9 +163,58 @@ review judged the foundation **READY WITH CAVEATS**; these are the caveats.
   Library people-filter UI (Plan 5).
 
 ### Agent C — discovery + player
-- Player relies on `is_browser_playable` (single source — do not reimplement).
-- The card-status counts endpoint (see decision #1) lives here or with the
-  `/videos` list.
+
+**Plan 3 delivered** (branch `framewise-discovery-player`):
+- `player/stream.py::resolve_video_path` — video id → on-disk path, confined to
+  the boot-time source roots via the path-safety chokepoint (realpath + symlink
+  guard); raises on missing/tombstoned/escaping paths.
+- `GET /api/videos/{id}/stream` — Starlette `FileResponse`, native HTTP Range
+  (200/206/Content-Range); 404 on missing/unsafe/deleted.
+- `GET /api/artifacts/{kind}/{sha}` — content-addressed image serving; gated by
+  `is_valid_sha` (64-hex) + `ArtifactKind` enum (no traversal possible).
+- `POST /api/videos/{id}/watch` — upserts ONE WatchHistory row/video
+  (`UNIQUE(video_id)` + IntegrityError-retry; refreshes `watched_at`).
+- `discovery/rows.py` — SQL builders `recently_added`, `unwatched`,
+  `on_this_day`, `same_folder`, `with_same_people` (all filter
+  deleted=False + status=ready); `feed()` assembles the no-anchor rows and
+  self-hides empty ones.
+- `GET /api/discovery/feed` — `{rows:[{key,title,videos:[card]}]}`.
+- `GET /api/videos/{id}` — detail: metadata + `people` (id/name/cover_face_id,
+  deduped, ignored-excluded) + `same_folder` (ids) + `similar` (ids) +
+  `watch_position_s`; 404 on missing/deleted.
+
+**Carry-forward / deferred (Plan 4+ frontend + later):**
+- "Similar" == shares-the-most-people (pure SQL). Embedding-based "find similar
+  faces/videos" (the api-side centroid cache, deferred from Plan 2c) is still
+  not built — add when a real similarity surface is needed.
+- The home `feed()` only uses the **no-anchor** rows (recently added / on this
+  day / unwatched). The anchor rows (same-folder, same-people, similar) are
+  exposed via the **video-detail** endpoint, not the feed. "Continue watching"
+  and "Long forgotten" rows are not built.
+- `/people/{id}/videos` is not added (the Library people-filter on `/videos`
+  covers per-person browsing; add a dedicated route if the People screen needs
+  it).
+- **Card-shaping duplication (minor DRY):** `discovery._card()` duplicates the
+  card status/shape logic in `videos.list_videos`. If a third consumer appears,
+  extract a shared `video_card(v)` helper.
+- **Detail `status` is the RAW pipeline status** (`v.status`, e.g. "ready"),
+  not the `CardStatus` the list/feed cards use — deliberate (detail exposes
+  pipeline state); the FE detail screen should pair it with `playable`.
+- The card-status **counts** endpoint (decision #1) is still NOT built — add it
+  with `/videos` or here when the Library status filter UI (Plan 5) needs it.
+
+**Final-review resolutions (applied in Plan 3, for Plan 4 awareness):**
+- `GET /api/videos?ids=1,2,3` batch filter ADDED — the detail endpoint's
+  `same_folder`/`similar` id arrays are directly fetchable (one call, shared
+  card shape), so the Detail/Player screen does NOT need N+1 per-id calls.
+- `GET /api/videos` now clamps person/id params to the signed-64 range before
+  binding (an oversized id like `2**63` used to 500 at SQLite bind time and made
+  the schemathesis contract gate seed-flaky; now robustly green).
+- `POST /api/videos/{id}/watch` now 404s on tombstoned videos (symmetry with
+  stream/detail).
+- **Discovery feed is `limit`-capped (24/row), NOT cursor-paginated** — the spec
+  mentioned `/discovery/feed?cursor=`; a thin feed of bounded rows doesn't need
+  it. Plan 4 should not expect a feed cursor (the `/videos` list IS cursored).
 
 ### Agents D + E — frontend
 - **`VirtualGrid` is missing** (only `VirtualList` was delivered). Agent D needs
