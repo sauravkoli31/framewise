@@ -1030,6 +1030,7 @@ export interface operations {
             query?: {
                 people?: string | null;
                 match?: string;
+                ids?: string | null;
                 cursor?: string | null;
             };
             header?: never;
@@ -1038,7 +1039,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Videos, optionally filtered by people */
+            /** @description Videos, optionally filtered by people or ids */
             200: {
                 headers: {
                     [name: string]: unknown;

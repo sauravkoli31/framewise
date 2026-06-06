@@ -43,3 +43,17 @@ def test_watch_missing_video_404(monkeypatch, tmp_path):
         assert r.status_code == 404
     finally:
         get_engine.cache_clear()
+
+
+def test_watch_deleted_video_404(monkeypatch, tmp_path):
+    client, eng = _client(monkeypatch, tmp_path)
+    try:
+        with make_session_factory(eng)() as s:
+            src = Source(label="m", root_path="/x"); s.add(src); s.flush()
+            v = Video(source_id=src.id, abs_path="/x/a", content_hash="h", filename="a",
+                      deleted=True); s.add(v); s.commit(); vid = v.id
+        r = client.post(f"/api/videos/{vid}/watch", json={"position_s": 1.0},
+                        headers={"origin": "http://localhost"})
+        assert r.status_code == 404   # no writes to tombstoned videos
+    finally:
+        get_engine.cache_clear()

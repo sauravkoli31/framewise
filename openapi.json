@@ -517,6 +517,22 @@
             }
           },
           {
+            "name": "ids",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Ids"
+            }
+          },
+          {
             "name": "cursor",
             "in": "query",
             "required": false,
@@ -535,7 +551,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Videos, optionally filtered by people",
+            "description": "Videos, optionally filtered by people or ids",
             "content": {
               "application/json": {
                 "schema": {}

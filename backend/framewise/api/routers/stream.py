@@ -62,7 +62,8 @@ def _apply_watch(s, video_id: int, position_s: float, completed: bool) -> None:
 def watch(video_id: int, position_s: float = Body(...), completed: bool = Body(False)):
     try:
         with make_session_factory(get_engine())() as s:
-            if s.get(Video, video_id) is None:
+            v = s.get(Video, video_id)
+            if v is None or v.deleted:   # symmetry with /stream and detail: no writes to tombstoned videos
                 return JSONResponse(error("not_found", "video not found"), status_code=404)
             _apply_watch(s, video_id, position_s, completed)
             try:

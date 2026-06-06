@@ -11,6 +11,25 @@ from framewise.discovery.rows import same_folder, with_same_people
 
 router = APIRouter()
 PAGE = 60
+_INT64_MAX = 2**63 - 1   # SQLite INTEGER is signed 64-bit; binding a larger int raises OverflowError
+
+
+def _parse_ids(raw: str) -> list[int]:
+    """Parse a comma-separated id list into clamped, deduped ints. Drops blanks,
+    non-numeric tokens, and out-of-(signed-64)-range values so they can never
+    reach the SQLite bind layer (which would 500). Order-preserving + deduped."""
+    out: list[int] = []
+    for tok in raw.split(","):
+        tok = tok.strip()
+        if not tok:
+            continue
+        try:
+            n = int(tok)
+        except ValueError:
+            continue
+        if -_INT64_MAX - 1 <= n <= _INT64_MAX:
+            out.append(n)
+    return list(dict.fromkeys(out))
 
 
 def _safe_decode_cursor(cursor: str | None) -> int:
@@ -25,19 +44,19 @@ def _safe_decode_cursor(cursor: str | None) -> int:
 
 
 @router.get("/videos",
-            responses={200: {"description": "Videos, optionally filtered by people"},
+            responses={200: {"description": "Videos, optionally filtered by people or ids"},
                        422: {"description": "Request validation error"}})
 def list_videos(people: str | None = None, match: str = "AND",
-                cursor: str | None = None):
+                ids: str | None = None, cursor: str | None = None):
     off = _safe_decode_cursor(cursor)
     with make_session_factory(get_engine())() as s:
         stmt = select(Video).where(Video.deleted == False)  # noqa: E712
+        if ids is not None:
+            # batch fetch by id (e.g. a detail page's same_folder/similar lists) —
+            # an explicit empty/all-invalid set correctly yields no rows.
+            stmt = stmt.where(Video.id.in_(_parse_ids(ids)))
         if people:
-            try:
-                pids = [int(x) for x in people.split(",") if x.strip()]
-            except (ValueError, OverflowError):
-                pids = []
-            pids = list(dict.fromkeys(pids))   # dedupe so AND's len(pids) matches DISTINCT count
+            pids = _parse_ids(people)   # dedupe so AND's len(pids) matches DISTINCT count
             if pids:
                 sub = (select(Face.video_id)
                        .where(Face.person_id.in_(pids), Face.ignored == False)  # noqa: E712
