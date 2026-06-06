@@ -11,7 +11,7 @@ test("filters existing people and selects one", () => {
   const onPick = vi.fn();
   render(<NameCombobox people={people} onPick={onPick} />);
   fireEvent.change(screen.getByRole("combobox"), { target: { value: "Ma" } });
-  fireEvent.click(screen.getByText("Maria"));
+  fireEvent.mouseDown(screen.getByText("Maria"));
   expect(onPick).toHaveBeenCalledWith({ person_id: 2 });
 });
 
@@ -19,7 +19,7 @@ test("offers to create a new person for a novel name", () => {
   const onPick = vi.fn();
   render(<NameCombobox people={people} onPick={onPick} />);
   fireEvent.change(screen.getByRole("combobox"), { target: { value: "Dad" } });
-  fireEvent.click(screen.getByText(/create .*dad/i));
+  fireEvent.mouseDown(screen.getByText(/create .*dad/i));
   expect(onPick).toHaveBeenCalledWith({ name: "Dad" });
 });
 

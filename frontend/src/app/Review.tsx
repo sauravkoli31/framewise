@@ -77,7 +77,7 @@ export function Review() {
   }
 
   const faces = faceData?.faces ?? [];
-  const busy = nameMut.isPending || napMut.isPending || ejectMut.isPending;
+  const busy = nameMut.isPending || napMut.isPending || ejectMut.isPending || undoMut.isPending;
 
   return (
     <div data-testid="review" className="space-y-4 max-w-4xl">
@@ -91,7 +91,7 @@ export function Review() {
 
       <div className="flex flex-wrap items-center gap-3">
         <div className="w-64">
-          <NameCombobox people={people?.items ?? []} onPick={(pick) => nameMut.mutate(pick)} />
+          <NameCombobox people={people?.items ?? []} disabled={busy} onPick={(pick) => nameMut.mutate(pick)} />
         </div>
         <button type="button" disabled={busy} onClick={() => napMut.mutate()}
           className="px-3 py-1.5 text-sm bg-surface rounded border border-white/15 hover:ring-1 hover:ring-accent disabled:opacity-40">
