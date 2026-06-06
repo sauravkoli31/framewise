@@ -144,6 +144,17 @@ class Job(Base):
     __table_args__ = (Index("ix_jobs_status_priority", "status", "priority"),)
 
 
+class JobLog(Base):
+    __tablename__ = "job_logs"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    job_id: Mapped[int | None] = mapped_column(default=None, index=True)
+    video_id: Mapped[int | None] = mapped_column(default=None, index=True)
+    kind: Mapped[str] = mapped_column(String, default="")     # job type / step
+    level: Mapped[str] = mapped_column(String, default="info")  # info|warn|error
+    message: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
 class WatchHistory(Base):
     __tablename__ = "watch_history"
     id: Mapped[int] = mapped_column(primary_key=True)
