@@ -54,11 +54,12 @@ def _sample_crops(s, cluster, limit: int = 4) -> list[str]:
             medoids = []
         for fid in medoids[:limit]:
             f = s.get(Face, fid)
-            if f is not None and f.id not in seen:
+            # only this cluster's faces — a stale medoid reassigned elsewhere must not leak in
+            if f is not None and f.cluster_id == cluster.id and f.id not in seen:
                 shas.append(f.crop_sha); seen.add(f.id)
     if len(shas) < limit:
         for f in s.scalars(select(Face).where(Face.cluster_id == cluster.id)
-                           .order_by(Face.det_score.desc(), Face.id).limit(limit)):
+                           .order_by(Face.det_score.desc(), Face.id).limit(limit - len(shas))):
             if f.id not in seen:
                 shas.append(f.crop_sha); seen.add(f.id)
             if len(shas) >= limit:

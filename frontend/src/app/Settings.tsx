@@ -15,7 +15,10 @@ export function Settings() {
       void qc.invalidateQueries({ queryKey: qkSources }); },
     onError: (e: Error) => setErr(e.message),
   });
-  const scan = useMutation({ mutationFn: (id: number) => scanSource(id) });
+  const scan = useMutation({
+    mutationFn: (id: number) => scanSource(id),
+    onError: (e: Error) => setErr(e.message),
+  });
 
   const sources = data?.items ?? [];
   return (

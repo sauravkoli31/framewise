@@ -27,8 +27,10 @@ function PersonCard({ p }: { p: Person }) {
         {editing ? (
           <form onSubmit={(e) => { e.preventDefault(); rename.mutate(); }} className="flex gap-1">
             <input autoFocus value={name} onChange={(e) => setName(e.target.value)}
+              aria-label={`New name for ${p.name}`}
               className="min-w-0 flex-1 bg-bg border border-white/15 rounded px-1 text-sm" />
-            <button type="submit" className="text-xs text-accent">save</button>
+            <button type="submit" disabled={rename.isPending}
+              className="text-xs text-accent disabled:opacity-40">save</button>
           </form>
         ) : (
           <div className="flex items-center justify-between gap-2">
