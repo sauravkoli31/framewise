@@ -1,3 +1,5 @@
+import json
+
 from fastapi import APIRouter, Body
 from fastapi.responses import JSONResponse
 from sqlalchemy import select
@@ -40,6 +42,31 @@ def _safe_decode_cursor(cursor: str | None) -> int:
         return 0
 
 
+def _sample_crops(s, cluster, limit: int = 4) -> list[str]:
+    """Up to `limit` crop_shas to preview a cluster: medoids first (if any),
+    then fill from the best-scoring faces."""
+    shas: list[str] = []
+    seen: set[int] = set()
+    if cluster.medoid_face_ids:
+        try:
+            medoids = json.loads(cluster.medoid_face_ids)
+        except (ValueError, TypeError):
+            medoids = []
+        for fid in medoids[:limit]:
+            f = s.get(Face, fid)
+            # only this cluster's faces — a stale medoid reassigned elsewhere must not leak in
+            if f is not None and f.cluster_id == cluster.id and f.id not in seen:
+                shas.append(f.crop_sha); seen.add(f.id)
+    if len(shas) < limit:
+        for f in s.scalars(select(Face).where(Face.cluster_id == cluster.id)
+                           .order_by(Face.det_score.desc(), Face.id).limit(limit - len(shas))):
+            if f.id not in seen:
+                shas.append(f.crop_sha); seen.add(f.id)
+            if len(shas) >= limit:
+                break
+    return shas[:limit]
+
+
 @router.get("/clusters/review",
             responses={200: {"description": "Paginated list of unreviewed clusters"},
                        **_422})
@@ -51,7 +78,8 @@ def review_list(cursor: str | None = None):
             .order_by(FaceCluster.size.desc(), FaceCluster.id).offset(off).limit(PAGE + 1)
         ).all()
         items = [{"cluster_id": c.id, "version": c.version, "size": c.size,
-                  "status": c.status} for c in rows[:PAGE]]
+                  "status": c.status, "sample_crops": _sample_crops(s, c)}
+                 for c in rows[:PAGE]]
         nxt = encode_cursor(off + PAGE) if len(rows) > PAGE else None
     return ok({"items": items, "next_cursor": nxt})
 
@@ -122,3 +150,22 @@ def bulk_assign(cluster_ids: list[int] = Body(...), versions: list[int] = Body(.
                         **_422})
 def undo(undo_token: str = Body(..., embed=True)):
     return _run(rv.undo, undo_token)
+
+
+@router.get("/clusters/{cid}/faces",
+            responses={200: {"description": "Faces in a cluster, best detection first"},
+                       **_422})
+def cluster_faces(cid: int, cursor: str | None = None):
+    off = _safe_decode_cursor(cursor)
+    with make_session_factory(get_engine())() as s:
+        try:
+            rows = s.scalars(
+                select(Face).where(Face.cluster_id == cid)
+                .order_by(Face.det_score.desc(), Face.id).offset(off).limit(PAGE + 1)
+            ).all()
+        except (OverflowError, ValueError):
+            rows = []
+        faces = [{"id": f.id, "crop_sha": f.crop_sha, "det_score": f.det_score}
+                 for f in rows[:PAGE]]
+        nxt = encode_cursor(off + PAGE) if len(rows) > PAGE else None
+    return ok({"faces": faces, "next_cursor": nxt})

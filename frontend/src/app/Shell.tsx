@@ -1,5 +1,6 @@
 import { NavLink, Outlet } from "react-router-dom";
 import { JobsDrawerProvider, JobsDrawerSlot } from "../components/JobsDrawer";
+import { JobsIndicator } from "../components/JobsIndicator";
 
 const link = ({ isActive }: { isActive: boolean }) =>
   `px-2 py-1 rounded ${isActive ? "text-accent" : "opacity-70 hover:opacity-100"}`;
@@ -14,7 +15,9 @@ export function Shell() {
             <NavLink to="/" end className={link}>Home</NavLink>
             <NavLink to="/library" className={link}>Library</NavLink>
             <NavLink to="/people" className={link}>People</NavLink>
+            <NavLink to="/settings" className={link}>Settings</NavLink>
           </nav>
+          <JobsIndicator />
         </header>
         <main className="p-4">
           <Outlet />

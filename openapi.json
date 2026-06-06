@@ -469,16 +469,115 @@
         }
       }
     },
+    "/api/clusters/{cid}/faces": {
+      "get": {
+        "summary": "Cluster Faces",
+        "operationId": "cluster_faces_api_clusters__cid__faces_get",
+        "parameters": [
+          {
+            "name": "cid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Cid"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Faces in a cluster, best detection first",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Request validation error"
+          }
+        }
+      }
+    },
     "/api/people": {
       "get": {
         "summary": "List People",
         "operationId": "list_people_api_people_get",
         "responses": {
           "200": {
-            "description": "People who have non-ignored faces, ordered by face count",
+            "description": "People with non-ignored faces, by face count",
             "content": {
               "application/json": {
                 "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/people/{person_id}/rename": {
+      "post": {
+        "summary": "Rename Person",
+        "operationId": "rename_person_api_people__person_id__rename_post",
+        "parameters": [
+          {
+            "name": "person_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Person Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_rename_person_api_people__person_id__rename_post"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Renamed",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "400": {
+            "description": "Blank name"
+          },
+          "404": {
+            "description": "Person not found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
               }
             }
           }
@@ -927,6 +1026,19 @@
           "label"
         ],
         "title": "Body_post_source_api_sources_post"
+      },
+      "Body_rename_person_api_people__person_id__rename_post": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "Body_rename_person_api_people__person_id__rename_post"
       },
       "Body_undo_api_actions_undo_post": {
         "properties": {

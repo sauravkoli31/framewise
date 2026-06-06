@@ -30,9 +30,22 @@ export const handlers = [
 
   http.get("/api/people", () =>
     HttpResponse.json({ ok: true, data: { items: [
-      { id: 1, name: "Mom", cover_face_id: 10, face_count: 12 },
-      { id: 2, name: "Dad", cover_face_id: 11, face_count: 8 },
+      { id: 1, name: "Mom", cover_face_id: 10, face_count: 12, cover_crop_sha: "aa" },
+      { id: 2, name: "Dad", cover_face_id: 11, face_count: 8, cover_crop_sha: null },
     ] } })),
+
+  http.get("/api/clusters/review", () =>
+    HttpResponse.json({ ok: true, data: { items: [
+      { cluster_id: 1, version: 1, size: 5, status: "unreviewed", sample_crops: ["aa", "bb"] },
+    ], next_cursor: null } })),
+  http.get("/api/clusters/:cid/faces", () =>
+    HttpResponse.json({ ok: true, data: { faces: [
+      { id: 1, crop_sha: "aa", det_score: 0.9 }, { id: 2, crop_sha: "bb", det_score: 0.8 },
+    ], next_cursor: null } })),
+  http.post("/api/people/:id/rename", async ({ request, params }) => {
+    const body = (await request.json()) as { name: string };
+    return HttpResponse.json({ ok: true, data: { id: Number(params.id), name: body.name } });
+  }),
 
   http.get("/api/videos/:id", ({ params }) => {
     const id = Number(params.id);
@@ -47,4 +60,16 @@ export const handlers = [
 
   http.post("/api/videos/:id/watch", () =>
     HttpResponse.json({ ok: true, data: { saved: true } })),
+
+  http.get("/api/sources", () =>
+    HttpResponse.json({ ok: true, data: { items: [
+      { id: 1, label: "Home videos", root_path: "/media/home", type: "local", status: "ready" },
+    ] } })),
+  http.post("/api/sources", async ({ request }) => {
+    const b = (await request.json()) as { sub_path: string; label: string };
+    return HttpResponse.json({ ok: true, data: { id: 2, label: b.label, root_path: `/media/${b.sub_path}`,
+      type: "local", status: "pending" } });
+  }),
+  http.post("/api/sources/:id/scan", () =>
+    HttpResponse.json({ ok: true, data: { queued: true } })),
 ];
