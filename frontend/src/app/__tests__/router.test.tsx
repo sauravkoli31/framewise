@@ -20,7 +20,7 @@ test("/library renders Library", async () => {
   expect(await screen.findByTestId("library")).toBeInTheDocument();
 });
 
-test("/people shows the Plan-5 stub", async () => {
+test("/people renders the People screen", async () => {
   renderAt("/people");
-  expect(await screen.findByTestId("people-stub")).toBeInTheDocument();
+  expect(await screen.findByTestId("people")).toBeInTheDocument();
 });
