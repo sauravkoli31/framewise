@@ -24,13 +24,16 @@ def test_video_detail_has_metadata_people_and_position(monkeypatch, tmp_path):
                       status="ready", duration=12.0, video_codec="h264", playable=True); s.add(v); s.flush()
             fr = DetectionFrame(video_id=v.id, ts_seconds=1, image_sha="z"*64); s.add(fr); s.flush()
             p = Person(name="Mom"); s.add(p); s.flush()
-            s.add(Face(video_id=v.id, frame_id=fr.id, det_index=0, bbox="[]", det_score=0.9,
-                       crop_sha="0"*64, quality_flags=0, aligned=True, person_id=p.id))
+            face = Face(video_id=v.id, frame_id=fr.id, det_index=0, bbox="[]", det_score=0.9,
+                        crop_sha="0"*64, quality_flags=0, aligned=True, person_id=p.id)
+            s.add(face); s.flush()
+            p.cover_face_id = face.id   # cover face whose crop_sha we assert below
             s.add(WatchHistory(video_id=v.id, position_s=7.5))
             s.commit(); vid = v.id; pid = p.id
         d = client.get(f"/api/videos/{vid}").json()["data"]
         assert d["id"] == vid and d["duration"] == 12.0 and d["playable"] is True
-        assert any(person["id"] == pid and person["name"] == "Mom" for person in d["people"])
+        assert any(person["id"] == pid and person["name"] == "Mom"
+                   and person["cover_crop_sha"] == "0"*64 for person in d["people"])
         assert d["watch_position_s"] == 7.5
     finally:
         get_engine.cache_clear()

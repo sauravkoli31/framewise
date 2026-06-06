@@ -96,6 +96,11 @@ def video_detail(video_id: int):
             .join(Face, Face.person_id == Person.id)
             .where(Face.video_id == video_id, Face.ignored == False)  # noqa: E712
             .group_by(Person.id)).all()
+        cover_ids = [cover for _, _, cover in people if cover is not None]
+        crops: dict[int, str] = {}
+        if cover_ids:
+            crops = {fid: sha for fid, sha in s.execute(
+                select(Face.id, Face.crop_sha).where(Face.id.in_(cover_ids))).all()}
         wh = s.scalar(select(WatchHistory).where(WatchHistory.video_id == video_id))
         playable = bool(v.playable)
         data = {
@@ -104,7 +109,9 @@ def video_detail(video_id: int):
             "container": v.container, "video_codec": v.video_codec, "audio_codec": v.audio_codec,
             "size": v.size, "thumb_sha": v.thumbnail_sha, "playable": playable,
             "status": v.status,
-            "people": [{"id": pid, "name": name, "cover_face_id": cover} for pid, name, cover in people],
+            "people": [{"id": pid, "name": name, "cover_face_id": cover,
+                        "cover_crop_sha": (crops.get(cover) if cover is not None else None)}
+                       for pid, name, cover in people],
             "same_folder": [x.id for x in same_folder(s, video_id)],
             "similar": [x.id for x in with_same_people(s, video_id)],
             "watch_position_s": (wh.position_s if wh else None),
