@@ -48,10 +48,11 @@ ENV FRAMEWISE_DATA_DIR=/data \
     TMPDIR=/tmp \
     MPLCONFIGDIR=/tmp
 
-# NOTE: Alembic migrations (alembic upgrade head) are intentionally NOT run
-# here. The /api/health endpoint works without DB tables (Plan-0 smoke).
-# Add a migrations-on-start step in Plan-1 (e.g. entrypoint script or
-# a separate init container).
+# Migrate-on-start: run alembic upgrade head, then exec the given command.
+COPY docker/entrypoint.sh /usr/local/bin/entrypoint.sh
+RUN chmod +x /usr/local/bin/entrypoint.sh
+WORKDIR /app/backend
+ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
 
 USER appuser
 EXPOSE 8000
