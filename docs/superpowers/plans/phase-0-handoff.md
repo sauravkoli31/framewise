@@ -42,13 +42,36 @@ review judged the foundation **READY WITH CAVEATS**; these are the caveats.
 ## Carry-forward by module agent (do these FIRST)
 
 ### Agent A — sources + media
-- **`is_browser_playable` ffprobe field mapping:** confirm ffprobe `codec_name`
-  values map to the sets in `contracts/playable.py` (`h264`/`avc1` handled;
-  container arrives comma-separated like `"mov,mp4,m4a"` and `_container_ok`
-  handles it). Add integration tests with real ffprobe output.
-- Use `sha256_file` for thumbnail/preview/detection-frame artifact names.
-- The `videos(deleted)` index now exists (`ix_videos_deleted`) for tombstone
-  filtering.
+
+**Plan 1 delivered** (branch `framewise-sources-media`):
+- Recursive video discovery by extension (`sources/walk.py`)
+- FFprobe metadata extraction + `is_browser_playable` derivation (`media/probe.py`)
+- Content-addressed thumbnail + preview/detection frame extraction via FFmpeg
+  (`media/thumbnail.py`, `media/frames.py`, `media/artifacts.py`)
+- Content-hash identity, rescan upsert, move detection, and tombstone on
+  missing files (`sources/rescan.py`)
+- `SCAN_SOURCE → PROBE → THUMBNAIL → SAMPLE_FRAMES` pipeline handlers
+  (`media/handlers.py`), wired into the worker entrypoint
+- `/api/sources` router (sub-path-validated add, list, per-source scan trigger)
+- End-to-end integration test: 2-clip folder scan → both videos `READY`,
+  0 failed jobs, real FFmpeg
+
+**Carry-forward — behaviour change for Plan 2:**
+- `SAMPLE_FRAMES` currently sets `video.status = ready` (Plan 1 terminal stage).
+  Plan 2 **must** change this to enqueue `DETECT_FACES` instead and move the
+  `ready` transition to after face clustering.
+
+**Carry-forward — perf debt for large libraries (Plan 2+):**
+- `rescan.upsert_video` reads the full file (`content_hash` via xxhash64) on
+  every rescan pass. Add a `quick_signature` (size + mtime) fast-path skip
+  before re-hashing to avoid redundant full-file reads on unchanged files.
+- `tombstone_missing` is an O(N) ORM loop over all non-deleted videos for the
+  source. Replace with a single bulk `UPDATE … WHERE content_hash NOT IN (…)`
+  statement.
+
+**Carry-forward — quality nit:**
+- `media/_ffmpeg()` is duplicated in `thumbnail.py` and `frames.py`. Extract a
+  shared `media/ffmpeg.py` helper in a follow-up to eliminate the duplication.
 
 ### Agent B — faces
 - **Bulk-write path:** the `DBWriter` (single-writer thread + two-lane queue)
