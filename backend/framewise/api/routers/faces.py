@@ -1,0 +1,124 @@
+from fastapi import APIRouter, Body
+from fastapi.responses import JSONResponse
+from sqlalchemy import select
+
+from framewise.api.deps import get_engine
+from framewise.contracts.envelope import error, ok, encode_cursor, decode_cursor
+from framewise.db.models import FaceCluster, Face
+from framewise.db.session import make_session_factory
+from framewise.faces import review as rv
+
+router = APIRouter()
+PAGE = 50
+
+_422 = {422: {"description": "Request validation error"}}
+_400_404_409 = {
+    400: {"description": "Business validation error"},
+    404: {"description": "Cluster or person not found"},
+    409: {"description": "Stale cluster version (cluster_superseded)"},
+}
+_400_404_409_422 = {**_400_404_409, **_422}
+
+
+def _err(exc: rv.ReviewError):
+    msg = str(exc)
+    if "cluster_superseded" in msg:
+        return JSONResponse(error("cluster_superseded", msg), status_code=409)
+    if "not found" in msg:
+        return JSONResponse(error("not_found", msg), status_code=404)
+    return JSONResponse(error("review_error", msg), status_code=400)
+
+
+def _safe_decode_cursor(cursor: str | None) -> int:
+    """Decode a pagination cursor, returning 0 on any invalid input."""
+    if cursor is None:
+        return 0
+    try:
+        result = decode_cursor(cursor)
+        return result if result is not None else 0
+    except Exception:
+        return 0
+
+
+@router.get("/clusters/review",
+            responses={200: {"description": "Paginated list of unreviewed clusters"},
+                       **_422})
+def review_list(cursor: str | None = None):
+    off = _safe_decode_cursor(cursor)
+    with make_session_factory(get_engine())() as s:
+        rows = s.scalars(
+            select(FaceCluster).where(FaceCluster.status == "unreviewed")
+            .order_by(FaceCluster.size.desc(), FaceCluster.id).offset(off).limit(PAGE + 1)
+        ).all()
+        items = [{"cluster_id": c.id, "version": c.version, "size": c.size,
+                  "status": c.status} for c in rows[:PAGE]]
+        nxt = encode_cursor(off + PAGE) if len(rows) > PAGE else None
+    return ok({"items": items, "next_cursor": nxt})
+
+
+def _run(fn, *a, **k):
+    with make_session_factory(get_engine())() as s:
+        try:
+            res = fn(s, *a, **k); s.commit(); return ok(res)
+        except rv.ReviewError as exc:
+            return _err(exc)
+        except (OverflowError, ValueError):
+            # Huge ints (schemathesis) that can't fit in SQLite INTEGER → not-found
+            return JSONResponse(error("not_found", "resource not found"), status_code=404)
+
+
+@router.post("/clusters/{cid}/name",
+             responses={200: {"description": "Named successfully"},
+                        **_400_404_409_422})
+def name(cid: int, version: int = Body(...), name: str | None = Body(None),
+         person_id: int | None = Body(None)):
+    # Guard against huge ints that can't map to a DB row (schemathesis generates them)
+    try:
+        return _run(rv.name_cluster, cid, version, name=name, person_id=person_id)
+    except (OverflowError, ValueError):
+        return JSONResponse(error("not_found", "cluster not found"), status_code=404)
+
+
+@router.post("/clusters/merge",
+             responses={200: {"description": "Merged successfully"},
+                        **_400_404_409_422})
+def merge(cluster_ids: list[int] = Body(...), versions: list[int] = Body(...),
+          target_name: str | None = Body(None), target_person_id: int | None = Body(None)):
+    return _run(rv.merge_clusters, cluster_ids, versions,
+                target_name=target_name, target_person_id=target_person_id)
+
+
+@router.post("/clusters/{cid}/eject",
+             responses={200: {"description": "Faces ejected"},
+                        **_400_404_409_422})
+def eject(cid: int, version: int = Body(...), face_ids: list[int] = Body(...)):
+    try:
+        return _run(rv.eject_faces, cid, version, face_ids)
+    except (OverflowError, ValueError):
+        return JSONResponse(error("not_found", "cluster not found"), status_code=404)
+
+
+@router.post("/clusters/{cid}/not-a-person",
+             responses={200: {"description": "Cluster marked as not-a-person"},
+                        **_400_404_409_422})
+def not_a_person(cid: int, version: int = Body(...)):
+    try:
+        return _run(rv.mark_not_a_person, cid, version)
+    except (OverflowError, ValueError):
+        return JSONResponse(error("not_found", "cluster not found"), status_code=404)
+
+
+@router.post("/clusters/bulk-assign",
+             responses={200: {"description": "Bulk assign successful"},
+                        **_400_404_409_422})
+def bulk_assign(cluster_ids: list[int] = Body(...), versions: list[int] = Body(...),
+                person_id: int = Body(...)):
+    return _run(rv.bulk_assign, cluster_ids, versions, person_id)
+
+
+@router.post("/actions/undo",
+             responses={200: {"description": "Undo successful"},
+                        400: {"description": "Unknown or already-undone token"},
+                        **_422})
+def undo(undo_token: str = Body(..., embed=True)):
+    return _run(rv.undo, undo_token)
