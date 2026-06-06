@@ -40,6 +40,13 @@ export async function apiPost<T>(path: string, payload?: unknown): Promise<T> {
   return body.data as T;
 }
 
+export async function apiDelete<T>(path: string): Promise<T> {
+  const res = await fetch(`/api${path}`, { method: "DELETE", headers: { "content-type": "application/json" } });
+  const body = await parseJson(res);
+  if (!body.ok) throw new ApiError(body.error?.code ?? "error", body.error?.message ?? "request failed", res.status);
+  return body.data as T;
+}
+
 export interface VideoPage { items: VideoCard[]; next_cursor: string | null; }
 
 export const qk = {
@@ -105,6 +112,12 @@ export function addSource(sub_path: string, label: string) {
 }
 export function scanSource(id: number) {
   return apiPost<{ queued: boolean }>(`/sources/${id}/scan`);
+}
+export function deleteSource(id: number) {
+  return apiDelete<{ deleted: boolean }>(`/sources/${id}`);
+}
+export function rescanSource(id: number) {
+  return apiPost<{ rescanned: boolean }>(`/sources/${id}/rescan`);
 }
 export const qkSources = ["sources"] as const;
 

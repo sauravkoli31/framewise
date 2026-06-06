@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { addSource, fetchSources, qkSources, scanSource } from "../lib/api/client";
+import { addSource, deleteSource, fetchSources, qkSources, rescanSource, scanSource } from "../lib/api/client";
 
 export function Settings() {
   const qc = useQueryClient();
@@ -19,6 +19,16 @@ export function Settings() {
     mutationFn: (id: number) => scanSource(id),
     onError: (e: Error) => setErr(e.message),
   });
+  const rescan = useMutation({
+    mutationFn: (id: number) => rescanSource(id),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: qkSources }),
+    onError: (e: Error) => setErr(e.message),
+  });
+  const del = useMutation({
+    mutationFn: (id: number) => deleteSource(id),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: qkSources }),
+    onError: (e: Error) => setErr(e.message),
+  });
 
   const sources = data?.items ?? [];
   return (
@@ -32,10 +42,22 @@ export function Settings() {
                 <p className="font-medium">{s.label}</p>
                 <p className="text-xs opacity-60">{s.root_path} · {s.status}</p>
               </div>
-              <button type="button" onClick={() => scan.mutate(s.id)}
-                className="px-3 py-1 text-sm bg-bg border border-white/15 rounded hover:ring-1 hover:ring-accent">
-                Scan
-              </button>
+              <div className="flex gap-2">
+                <button type="button" onClick={() => scan.mutate(s.id)}
+                  className="px-3 py-1 text-sm bg-bg border border-white/15 rounded hover:ring-1 hover:ring-accent">
+                  Scan
+                </button>
+                <button type="button"
+                  onClick={() => { if (window.confirm(`Rescan "${s.label}"? This purges its indexed data and rebuilds from scratch.`)) rescan.mutate(s.id); }}
+                  className="px-3 py-1 text-sm bg-bg border border-white/15 rounded hover:ring-1 hover:ring-accent">
+                  Rescan
+                </button>
+                <button type="button"
+                  onClick={() => { if (window.confirm(`Delete "${s.label}"? This removes all indexed data (your video files are NOT touched).`)) del.mutate(s.id); }}
+                  className="px-3 py-1 text-sm bg-bg border border-red-500/40 text-red-300 rounded hover:ring-1 hover:ring-red-400">
+                  Delete
+                </button>
+              </div>
             </li>
           ))}
           {sources.length === 0 && <li className="opacity-60 text-sm">No sources yet.</li>}

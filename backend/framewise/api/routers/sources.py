@@ -9,7 +9,7 @@ from framewise.contracts.envelope import error, ok
 from framewise.db.models import Source
 from framewise.db.session import make_session_factory
 from framewise.jobs import queue as q
-from framewise.sources.service import SourceError, add_source, list_sources
+from framewise.sources.service import SourceError, add_source, list_sources, purge_source
 
 router = APIRouter()
 
@@ -80,3 +80,34 @@ def scan(source_id: int):
         q.enqueue(s, JobType.SCAN_SOURCE, {"source_id": source_id}, priority=5)
         s.commit()
     return ok({"queued": True})
+
+
+@router.delete("/sources/{source_id}",
+               responses={404: {"description": "Source not found"}})
+def delete_source(source_id: int):
+    Session = make_session_factory(get_engine())
+    with Session() as s:
+        try:
+            counts = purge_source(s, source_id, get_settings().data_dir, keep_source=False)
+            s.commit()
+        except SourceError:
+            return JSONResponse(error("source_not_found", "no such source"), status_code=404)
+        except (OverflowError, ValueError):
+            return JSONResponse(error("source_not_found", "no such source"), status_code=404)
+    return ok({"deleted": True, **counts})
+
+
+@router.post("/sources/{source_id}/rescan",
+             responses={404: {"description": "Source not found"}})
+def rescan(source_id: int):
+    Session = make_session_factory(get_engine())
+    with Session() as s:
+        try:
+            counts = purge_source(s, source_id, get_settings().data_dir, keep_source=True)
+            q.enqueue(s, JobType.SCAN_SOURCE, {"source_id": source_id}, priority=5)
+            s.commit()
+        except SourceError:
+            return JSONResponse(error("source_not_found", "no such source"), status_code=404)
+        except (OverflowError, ValueError):
+            return JSONResponse(error("source_not_found", "no such source"), status_code=404)
+    return ok({"rescanned": True, **counts})

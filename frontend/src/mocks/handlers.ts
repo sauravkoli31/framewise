@@ -84,6 +84,8 @@ export const handlers = [
   }),
   http.post("/api/sources/:id/scan", () =>
     HttpResponse.json({ ok: true, data: { queued: true } })),
+  http.delete("/api/sources/:id", () => HttpResponse.json({ ok: true, data: { deleted: true } })),
+  http.post("/api/sources/:id/rescan", () => HttpResponse.json({ ok: true, data: { rescanned: true } })),
 
   http.post("/api/clusters/:cid/name", () =>
     HttpResponse.json({ ok: true, data: { undo_token: "tok-name", person_id: 1, cluster_version: 2 } })),

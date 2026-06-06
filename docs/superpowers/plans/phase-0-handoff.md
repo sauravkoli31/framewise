@@ -388,11 +388,21 @@ DB per-client each 1s; only lifecycle + 2 handler lines captured (no ffmpeg stde
 streaming); SSE→polling fallback + "polling" badge untested; `make_session_factory`
 rebuilt per SSE tick (cache it); `qkActivity` unused.
 
-## Backlog from the user (`./bugs`, untracked) — NOT yet done
-- Within a single video, the same person's faces are listed separately for naming;
-  they should be auto-grouped by face match (threshold) before review.
-- The Video Detail player should show each person as a **face thumbnail** (cover crop)
-  below the video, not just a name.
+## User-requested features — DELIVERED
+- **Threshold clustering** (`faces/cluster.py::_greedy_threshold_labels`, `CLUSTER_COS=0.50`):
+  replaced HDBSCAN (which over-merged distinct people into one garbage cluster) with
+  greedy centroid-threshold grouping → coherent per-person clusters; validated on
+  real CC-BY video (Tears of Steel) → 7 clusters, cohesion 0.76–0.95, cross-video.
+- **Face thumbnails under the player**: detail endpoint people carry `cover_crop_sha`;
+  `VideoDetail` renders circular face cards.
+- **Delete / Rescan source** (`sources/service.py::purge_source`,
+  `DELETE /api/sources/{id}`, `POST /api/sources/{id}/rescan`, Settings buttons):
+  cross-source-safe cascade purge of a source's videos/frames/faces/watch/jobs +
+  orphaned people/clusters + content-addressed artifact files (unlinked only when no
+  surviving row references the sha); **never touches the source files on disk**.
+  Carry-forward: purge during active processing lets in-flight worker jobs fail
+  gracefully; queued-but-not-yet-created scan/probe jobs aren't purged; hard purge,
+  no undo (confirm-gated in the UI).
 
 ## Frozen artifacts the module plans build against
 - DB schema + models: `backend/framewise/db/models.py` (+ Alembic baseline).
