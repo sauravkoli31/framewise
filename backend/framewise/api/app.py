@@ -30,6 +30,9 @@ def create_app(serve_spa: bool = True) -> FastAPI:
     app.include_router(people_router.router, prefix="/api")
     app.include_router(videos_router.router, prefix="/api")
 
+    from framewise.api.routers import stream as stream_router
+    app.include_router(stream_router.router, prefix="/api")
+
     # Serve the built SPA (history fallback) when present. Registered AFTER the
     # API routes so /api/* and /openapi.json take precedence over the catch-all.
     # serve_spa=False is used by the API contract test so the static catch-all

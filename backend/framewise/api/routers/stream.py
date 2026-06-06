@@ -1,0 +1,64 @@
+from fastapi import APIRouter, Body, Request
+from fastapi.responses import FileResponse, JSONResponse
+from sqlalchemy import select
+
+from framewise.api.deps import get_engine
+from framewise.config import get_settings
+from framewise.contracts.envelope import error, ok
+from framewise.contracts.paths import ArtifactKind, artifact_path, is_valid_sha
+from framewise.db.models import Video, WatchHistory
+from framewise.db.session import make_session_factory
+from framewise.player.stream import StreamError, resolve_video_path
+
+router = APIRouter()
+
+
+@router.get("/videos/{video_id}/stream",
+            responses={200: {"description": "Video stream (full or partial)"},
+                       206: {"description": "Partial content (range request)"},
+                       404: {"description": "Video not found or not available"}})
+def stream(video_id: int, request: Request):
+    roots = get_settings().source_roots
+    with make_session_factory(get_engine())() as s:
+        try:
+            path = resolve_video_path(s, video_id, roots)
+        except (StreamError, OverflowError, ValueError):
+            return JSONResponse(error("not_found", "video not available"), status_code=404)
+    # FileResponse handles HTTP Range (206 / Content-Range / Accept-Ranges) natively.
+    return FileResponse(str(path))
+
+
+@router.get("/artifacts/{kind}/{sha}",
+            responses={200: {"description": "Artifact image"},
+                       404: {"description": "Artifact not found, invalid sha, or unknown kind"}})
+def artifact(kind: str, sha: str):
+    if not is_valid_sha(sha):
+        return JSONResponse(error("bad_sha", "invalid sha"), status_code=404)
+    try:
+        ak = ArtifactKind(kind)
+    except ValueError:
+        return JSONResponse(error("bad_kind", "unknown artifact kind"), status_code=404)
+    path = artifact_path(get_settings().data_dir, ak, sha)
+    if not path.exists():
+        return JSONResponse(error("not_found", "artifact not found"), status_code=404)
+    return FileResponse(str(path), media_type="image/jpeg")
+
+
+@router.post("/videos/{video_id}/watch",
+             responses={200: {"description": "Watch position saved"},
+                        400: {"description": "Request body parse error"},
+                        404: {"description": "Video not found"}})
+def watch(video_id: int, position_s: float = Body(...), completed: bool = Body(False)):
+    try:
+        with make_session_factory(get_engine())() as s:
+            if s.get(Video, video_id) is None:
+                return JSONResponse(error("not_found", "video not found"), status_code=404)
+            wh = s.scalar(select(WatchHistory).where(WatchHistory.video_id == video_id))
+            if wh is None:
+                wh = WatchHistory(video_id=video_id); s.add(wh)
+            wh.position_s = position_s
+            wh.completed = completed
+            s.commit()
+    except (OverflowError, ValueError):
+        return JSONResponse(error("not_found", "video not found"), status_code=404)
+    return ok({"saved": True})
