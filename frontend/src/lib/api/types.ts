@@ -209,6 +209,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/clusters/{cid}/faces": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Cluster Faces */
+        get: operations["cluster_faces_api_clusters__cid__faces_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/people": {
         parameters: {
             query?: never;
@@ -220,6 +237,23 @@ export interface paths {
         get: operations["list_people_api_people_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/people/{person_id}/rename": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Rename Person */
+        post: operations["rename_person_api_people__person_id__rename_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -382,6 +416,11 @@ export interface components {
             sub_path: string;
             /** Label */
             label: string;
+        };
+        /** Body_rename_person_api_people__person_id__rename_post */
+        Body_rename_person_api_people__person_id__rename_post: {
+            /** Name */
+            name: string;
         };
         /** Body_undo_api_actions_undo_post */
         Body_undo_api_actions_undo_post: {
@@ -1005,6 +1044,37 @@ export interface operations {
             };
         };
     };
+    cluster_faces_api_clusters__cid__faces_get: {
+        parameters: {
+            query?: {
+                cursor?: string | null;
+            };
+            header?: never;
+            path: {
+                cid: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Faces in a cluster, best detection first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Request validation error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     list_people_api_people_get: {
         parameters: {
             query?: never;
@@ -1014,13 +1084,62 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description People who have non-ignored faces, ordered by face count */
+            /** @description People with non-ignored faces, by face count */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+        };
+    };
+    rename_person_api_people__person_id__rename_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                person_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Body_rename_person_api_people__person_id__rename_post"];
+            };
+        };
+        responses: {
+            /** @description Renamed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Blank name */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Person not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
