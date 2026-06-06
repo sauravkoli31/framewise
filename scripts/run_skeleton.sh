@@ -74,9 +74,11 @@ done
 echo "==> API is up."
 
 # ── 6. Run Playwright ─────────────────────────────────────────────────────────
+# Only the skeleton smoke here (empty DB). The golden-path spec needs a seeded
+# library and runs via `make golden` (scripts/run_golden_path.sh).
 echo "==> Running Playwright tests..."
 set +e
-(cd "$REPO/frontend" && npx playwright test)
+(cd "$REPO/frontend" && npx playwright test skeleton)
 PLAYWRIGHT_EXIT=$?
 set -e
 
