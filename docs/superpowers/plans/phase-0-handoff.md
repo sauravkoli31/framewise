@@ -336,6 +336,36 @@ review judged the foundation **READY WITH CAVEATS**; these are the caveats.
 
 ---
 
+## Plan 6 delivered (branch `framewise-hardening`) — integration & hardening
+- **Golden-path backend integration test** (`backend/tests/test_golden_path.py`):
+  loops PD fixture faces into clips → in-process worker scan/probe/sample/detect/
+  embed/cluster → name a cluster via the real API → the person filters the library
+  to exactly their videos → 206 stream. The capstone E2E proof, in the suite.
+- **Seeded Playwright UI golden path** (`make golden` → `scripts/run_golden_path.sh`
+  + `scripts/seed_golden.py` + `frontend/e2e/golden_path.spec.ts`): Review → name →
+  People → filter Library → play. NOT in `phase0` (heavier; run on demand).
+- **Deploy:** migrate-on-start `docker/entrypoint.sh` (alembic upgrade head → exec);
+  `FRAMEWISE_STATIC_DIR` override; worker healthcheck + `mem_limit`/`cpus` on both
+  services.
+- **FE polish:** responsive `VirtualGrid` columns (ResizeObserver + `minColWidth`);
+  Library **infinite scroll** (`useInfiniteQuery`, appends); lint cleanup — route
+  config split to `app/routes.tsx`, `AppRouter` removed (main renders
+  `RouterProvider`), unused `JobsDrawer` deleted, `queryKeys`→`qk.jobsSummary`,
+  ternary-statement toggles replaced. **`npx eslint .` is now 0 errors** (was red
+  since Plan 0). Toast auto-dismiss (6s).
+- **Bugs the e2e caught + fixed:** (1) **SPA history fallback** — `SPAStaticFiles`
+  serves `index.html` on 404 so deep routes (`/review`, `/library/5`) survive a
+  refresh/bookmark; unknown `/api/*` still 404s JSON. (2) Review actions now
+  invalidate `qk.people` so a freshly-named person appears immediately.
+
+**Remaining / explicit non-goals (post-MVP):**
+- **Optional password auth NOT built** (config has `password_hash`, but no auth
+  middleware) — implement before ANY non-localhost exposure. (User-deselected for
+  Plan 6.)
+- Worker healthcheck is shallow (DB-file existence, not a heartbeat row).
+- `409` envelope still `{code,message}` (reload-on-conflict UX makes it acceptable).
+- The combobox keyboard arrow-nav / `aria-activedescendant` remains basic.
+
 ## Frozen artifacts the module plans build against
 - DB schema + models: `backend/framewise/db/models.py` (+ Alembic baseline).
 - Contracts: `backend/framewise/contracts/` (enums, payloads, embeddings,
