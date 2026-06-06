@@ -34,3 +34,20 @@ test("empty filter result shows empty state", async () => {
   renderLib();
   expect(await screen.findByTestId("empty-state")).toBeInTheDocument();
 });
+
+test("Load more appends the next page", async () => {
+  let call = 0;
+  server.use(http.get("/api/videos", () => {
+    call += 1;
+    return call === 1
+      ? HttpResponse.json({ ok: true, data: { items: [{ id: 1, filename: "v1.mp4", thumb_sha: null,
+          status: "ready", playable: true, duration: 1 }], next_cursor: "c2" } })
+      : HttpResponse.json({ ok: true, data: { items: [{ id: 2, filename: "v2.mp4", thumb_sha: null,
+          status: "ready", playable: true, duration: 1 }], next_cursor: null } });
+  }));
+  renderLib();
+  expect(await screen.findByText("v1.mp4")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: /load more/i }));
+  expect(await screen.findByText("v2.mp4")).toBeInTheDocument();
+  expect(screen.getByText("v1.mp4")).toBeInTheDocument();
+});
