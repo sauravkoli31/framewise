@@ -35,3 +35,22 @@ def test_add_source_nonexistent_dir_rejected(tmp_db_url, tmp_path):
     with Session() as s:
         with pytest.raises(SourceError):
             add_source(s, str(root / "ghost"), label="Ghost", roots=[root])
+
+
+def test_add_source_relative_subpath_joins_root(tmp_db_url, tmp_path):
+    root = tmp_path / "media"; root.mkdir()
+    (root / "Family").mkdir()
+    Session = _session(tmp_db_url)
+    with Session() as s:
+        src = add_source(s, "Family", label="Fam", roots=[root])   # plain folder name
+        s.commit()
+        assert src.root_path == str((root / "Family").resolve())   # joined under the root
+
+
+def test_add_source_relative_escape_rejected(tmp_db_url, tmp_path):
+    root = tmp_path / "media"; root.mkdir()
+    (tmp_path / "secret").mkdir()
+    Session = _session(tmp_db_url)
+    with Session() as s:
+        with pytest.raises(SourceError):
+            add_source(s, "../secret", label="Esc", roots=[root])   # ../ can't escape the root
