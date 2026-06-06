@@ -2,7 +2,8 @@ import socket
 from framewise.config import get_settings
 from framewise.db.session import make_engine
 from framewise.worker.loop import run_forever
-from framewise.worker import handlers  # noqa: F401 (registers handlers)
+from framewise.worker import handlers  # noqa: F401 (registers NOOP handler)
+from framewise.media import handlers as media_handlers  # noqa: F401 (registers media pipeline)
 
 
 def main() -> None:
