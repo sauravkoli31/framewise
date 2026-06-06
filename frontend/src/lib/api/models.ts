@@ -61,3 +61,17 @@ export interface VideoDetail {
 }
 
 export type MatchMode = "AND" | "OR";
+
+export interface JobRow {
+  id: number; type: string; status: string; attempts: number;
+  error: string | null; video_id: number | null; filename: string | null;
+  created_at: string | null; started_at: string | null; finished_at: string | null;
+}
+export interface LogLine {
+  id: number; job_id: number | null; video_id: number | null;
+  kind: string; level: string; message: string; created_at: string | null;
+}
+export interface ActivitySnapshot {
+  totals: { queued: number; running: number; done: number; failed: number };
+  running: JobRow[]; recent: JobRow[]; logs: LogLine[]; last_log_id: number;
+}
