@@ -106,10 +106,12 @@ class Face(Base):
     cluster_id: Mapped[int | None] = mapped_column(ForeignKey("face_clusters.id"), default=None, index=True)
     person_id: Mapped[int | None] = mapped_column(ForeignKey("people.id"), default=None)
     locked: Mapped[bool] = mapped_column(Boolean, default=False)
+    ignored: Mapped[bool] = mapped_column(Boolean, default=False)
 
     __table_args__ = (
         Index("ix_faces_person_video", "person_id", "video_id"),
         Index("uq_faces_natural", "video_id", "frame_id", "det_index", unique=True),
+        Index("ix_faces_ignored", "ignored"),
     )
 
 
@@ -154,3 +156,12 @@ class CacheVersion(Base):
     __tablename__ = "cache_version"
     id: Mapped[int] = mapped_column(primary_key=True, default=1)
     version: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class ActionLog(Base):
+    __tablename__ = "action_log"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    kind: Mapped[str] = mapped_column(String)            # name|merge|eject|not_a_person|bulk_assign
+    snapshot: Mapped[str] = mapped_column(Text)          # JSON: prior face/person/constraint state
+    undone: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
