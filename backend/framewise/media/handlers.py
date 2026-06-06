@@ -4,6 +4,7 @@ this module). DB writes go through a Session bound to the handler's connection.
 
 DATA_DIR is read from settings at import; tests monkeypatch it.
 """
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -31,6 +32,32 @@ def _video(session: Session, video_id: int) -> Video:
     return v
 
 
+@contextmanager
+def _video_txn(ctx, video_id: int):
+    """Yield (session, video) on a Session bound to the worker connection;
+    commit on success. On ANY exception, roll back, then mark the video FAILED
+    (with the error message) in a fresh transaction and re-raise — so the
+    video's status reflects the failure (the UI and Plan 2's status filtering
+    rely on it) while the job itself still fails via run_once's q.fail."""
+    s = Session(bind=ctx["conn"])
+    try:
+        v = _video(s, video_id)
+        yield s, v
+        s.commit()
+    except Exception as exc:
+        s.rollback()
+        try:
+            vf = _video(s, video_id)
+            vf.status = VideoStatus.FAILED.value
+            vf.error = str(exc)
+            s.commit()
+        except Exception:
+            s.rollback()
+        raise
+    finally:
+        s.close()
+
+
 @register(JobType.SCAN_SOURCE)
 def scan_source(payload, ctx):
     with Session(bind=ctx["conn"]) as s:
@@ -54,35 +81,35 @@ def scan_source(payload, ctx):
 
 @register(JobType.PROBE)
 def probe_video(payload, ctx):
-    with Session(bind=ctx["conn"]) as s:
-        v = _video(s, payload["video_id"])
+    with _video_txn(ctx, payload["video_id"]) as (s, v):
         # (No durable PROBING write: the whole probe runs in one transaction, so
         # an intermediate status would never be observable. The next persisted
         # status is THUMBNAILING below.)
+        st = Path(v.abs_path).stat()
+        v.fs_modified = datetime.fromtimestamp(st.st_mtime, tz=timezone.utc)
+        birth = getattr(st, "st_birthtime", None)
+        if birth:
+            v.fs_created = datetime.fromtimestamp(birth, tz=timezone.utc)
         meta = probe_mod.probe(Path(v.abs_path))
         v.container, v.video_codec, v.audio_codec = meta.container, meta.video_codec, meta.audio_codec
         v.duration, v.width, v.height, v.fps = meta.duration, meta.width, meta.height, meta.fps
         v.size, v.playable = meta.size, meta.playable
         v.status = VideoStatus.THUMBNAILING.value
         q.enqueue(s, JobType.THUMBNAIL, {"video_id": v.id}, priority=20)
-        s.commit()
 
 
 @register(JobType.THUMBNAIL)
 def thumbnail_video(payload, ctx):
-    with Session(bind=ctx["conn"]) as s:
-        v = _video(s, payload["video_id"])
+    with _video_txn(ctx, payload["video_id"]) as (s, v):
         ts = (v.duration or 2.0) / 2.0
         v.thumbnail_sha = thumb_mod.make_thumbnail(Path(v.abs_path), ts, DATA_DIR)
         v.status = VideoStatus.SAMPLING.value
         q.enqueue(s, JobType.SAMPLE_FRAMES, {"video_id": v.id}, priority=30)
-        s.commit()
 
 
 @register(JobType.SAMPLE_FRAMES)
 def sample_frames_video(payload, ctx):
-    with Session(bind=ctx["conn"]) as s:
-        v = _video(s, payload["video_id"])
+    with _video_txn(ctx, payload["video_id"]) as (s, v):
         dur = v.duration or 2.0
         for ts, sha in frames_mod.sample_preview_frames(Path(v.abs_path), dur, 15, DATA_DIR):
             s.add(PreviewFrame(video_id=v.id, ts_seconds=ts, image_sha=sha))
@@ -90,4 +117,3 @@ def sample_frames_video(payload, ctx):
             s.add(DetectionFrame(video_id=v.id, ts_seconds=ts, image_sha=sha))
         # Plan 1 terminal stage. Plan 2 changes this to enqueue DETECT_FACES.
         v.status = VideoStatus.READY.value
-        s.commit()

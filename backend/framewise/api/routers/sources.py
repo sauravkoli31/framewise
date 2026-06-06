@@ -6,6 +6,7 @@ from framewise.api.deps import get_engine
 from framewise.config import get_settings
 from framewise.contracts.enums import JobType
 from framewise.contracts.envelope import error, ok
+from framewise.db.models import Source
 from framewise.db.session import make_session_factory
 from framewise.jobs import queue as q
 from framewise.sources.service import SourceError, add_source, list_sources
@@ -62,10 +63,20 @@ def post_source(sub_path: str = Body(..., embed=True),
             return JSONResponse(error("invalid_source", str(exc)), status_code=400)
 
 
-@router.post("/sources/{source_id}/scan")
+@router.post("/sources/{source_id}/scan",
+             responses={404: {"description": "Source not found"}})
 def scan(source_id: int):
     Session = make_session_factory(get_engine())
     with Session() as s:
+        # A source id outside SQLite's 64-bit INTEGER range can't exist; treat
+        # any lookup that can't resolve to a row as not-found rather than 500.
+        try:
+            found = s.get(Source, source_id) is not None
+        except (OverflowError, ValueError):
+            found = False
+        if not found:
+            return JSONResponse(error("source_not_found", "no such source"),
+                                status_code=404)
         q.enqueue(s, JobType.SCAN_SOURCE, {"source_id": source_id}, priority=5)
         s.commit()
     return ok({"queued": True})

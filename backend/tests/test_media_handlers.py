@@ -73,3 +73,26 @@ def test_rescan_does_not_reprocess_ready_videos(tmp_path, video_clip, monkeypatc
         # only the FIRST scan probed the video; the rescan enqueued no new PROBE
         assert s.scalar(select(func.count()).select_from(Job).where(Job.type == "probe")) == 1
         assert s.scalar(select(func.count()).select_from(Job).where(Job.status == "failed")) == 0
+
+
+def test_handler_failure_marks_video_failed(tmp_path, monkeypatch):
+    # a handler that raises (here: PROBE on a missing file) must leave the video
+    # in FAILED status with an error recorded — the UI and Plan 2 rely on it.
+    import framewise.media.handlers as H
+    monkeypatch.setattr(H, "DATA_DIR", tmp_path / "data")
+    eng = make_engine(f"sqlite:///{tmp_path/'db.sqlite'}")
+    Base.metadata.create_all(eng)
+    Session = make_session_factory(eng)
+    with Session() as s:
+        src = Source(label="m", root_path=str(tmp_path)); s.add(src); s.flush()
+        v = Video(source_id=src.id, abs_path=str(tmp_path / "ghost.mp4"),
+                  content_hash="deadbeef", filename="ghost.mp4", status="pending")
+        s.add(v); s.flush()
+        vid = v.id
+        q.enqueue(s, JobType.PROBE, {"video_id": vid}); s.commit()
+    _drain(eng)
+    with Session() as s:
+        v = s.get(Video, vid)
+        assert v.status == VideoStatus.FAILED.value
+        assert v.error  # an error message was recorded
+        assert s.scalar(select(func.count()).select_from(Job).where(Job.status == "failed")) == 1
