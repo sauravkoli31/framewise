@@ -48,11 +48,17 @@ ENV FRAMEWISE_DATA_DIR=/data \
     TMPDIR=/tmp \
     MPLCONFIGDIR=/tmp
 
-# NOTE: Alembic migrations (alembic upgrade head) are intentionally NOT run
-# here. The /api/health endpoint works without DB tables (Plan-0 smoke).
-# Add a migrations-on-start step in Plan-1 (e.g. entrypoint script or
-# a separate init container).
+# Migrate-on-start: run alembic upgrade head, then exec the given command.
+COPY docker/entrypoint.sh /usr/local/bin/entrypoint.sh
+RUN chmod +x /usr/local/bin/entrypoint.sh
+WORKDIR /app/backend
+ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
 
+# /data is the runtime data volume. Make it sticky world-writable (like /tmp) so
+# the entrypoint's `alembic upgrade head` can create framewise.db as the non-root
+# appuser whether /data is a fresh named volume (compose) or a --tmpfs mount
+# (docker_smoke) — a bind/tmpfs mount inherits this mode, root-owned but writable.
+RUN mkdir -p /data && chmod 1777 /data
 USER appuser
 EXPOSE 8000
 CMD ["uvicorn", "framewise.api.app:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000"]

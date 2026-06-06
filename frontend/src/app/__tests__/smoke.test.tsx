@@ -1,6 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { AppRouter } from "../router";
+import { RouterProvider } from "react-router-dom";
+import { router } from "../router";
 
 function wrapper({ children }: { children: React.ReactNode }) {
   const client = new QueryClient({
@@ -10,6 +11,6 @@ function wrapper({ children }: { children: React.ReactNode }) {
 }
 
 test("renders home", () => {
-  render(<AppRouter />, { wrapper });
+  render(<RouterProvider router={router} />, { wrapper });
   expect(screen.getByTestId("home")).toBeInTheDocument();
 });

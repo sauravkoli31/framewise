@@ -15,3 +15,10 @@ test("renders nothing gracefully when empty", () => {
   render(<VirtualGrid items={[]} columns={4} rowHeight={100} renderItem={() => <div />} />);
   expect(screen.queryByTestId("cell")).toBeNull();
 });
+
+test("falls back to the columns prop when minColWidth measurement is unavailable", () => {
+  const items = Array.from({ length: 12 }, (_, i) => i);
+  render(<VirtualGrid items={items} columns={3} minColWidth={200} rowHeight={100}
+    renderItem={(n) => <div data-testid="cell">{n}</div>} />);
+  expect(screen.getAllByTestId("cell").length).toBeGreaterThan(0);
+});

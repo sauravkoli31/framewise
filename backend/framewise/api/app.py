@@ -40,8 +40,24 @@ def create_app(serve_spa: bool = True) -> FastAPI:
     # API routes so /api/* and /openapi.json take precedence over the catch-all.
     # serve_spa=False is used by the API contract test so the static catch-all
     # doesn't shadow Starlette's proper 405+Allow handling on /api/* paths.
-    dist = Path(__file__).resolve().parents[3] / "frontend" / "dist"
+    import os
+    static_override = os.environ.get("FRAMEWISE_STATIC_DIR")
+    dist = Path(static_override) if static_override else Path(__file__).resolve().parents[3] / "frontend" / "dist"
     if serve_spa and dist.exists():
         from fastapi.staticfiles import StaticFiles
-        app.mount("/", StaticFiles(directory=dist, html=True), name="spa")
+        from starlette.exceptions import HTTPException as StarletteHTTPException
+
+        class SPAStaticFiles(StaticFiles):
+            """Serve built assets, but fall back to index.html on 404 so deep
+            client routes (e.g. /review, /library/5) survive a refresh/bookmark.
+            Unknown /api/* paths keep their JSON 404 (not the SPA shell)."""
+            async def get_response(self, path, scope):
+                try:
+                    return await super().get_response(path, scope)
+                except StarletteHTTPException as exc:
+                    if exc.status_code == 404 and not (path == "api" or path.startswith("api/")):
+                        return await super().get_response("index.html", scope)
+                    raise
+
+        app.mount("/", SPAStaticFiles(directory=dist, html=True), name="spa")
     return app

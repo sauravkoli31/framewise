@@ -61,3 +61,22 @@ def face_image(faces_dir):
             pytest.skip(f"face fixture {name} not present")
         return p
     return _get
+
+
+@pytest.fixture()
+def face_clip(tmp_path, faces_dir):
+    """Factory: loop a public-domain fixture face jpg into a short H.264 clip so
+    the real detect/embed/cluster pipeline has a face to find on sampled frames."""
+    def _make(face_file: str, out_name: str, seconds: int = 3) -> Path:
+        src = faces_dir / face_file
+        if not src.exists():
+            pytest.skip(f"face fixture {face_file} not present")
+        out = tmp_path / out_name
+        subprocess.run([
+            _ffmpeg(), "-y", "-loop", "1", "-i", str(src),
+            "-t", str(seconds), "-r", "10",
+            "-vf", "scale=480:480:force_original_aspect_ratio=increase,crop=480:480",
+            "-pix_fmt", "yuv420p", "-c:v", "libx264", str(out),
+        ], check=True, capture_output=True)
+        return out
+    return _make

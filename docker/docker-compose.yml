@@ -43,6 +43,8 @@ services:
       timeout: 5s
       retries: 5
       start_period: 15s
+    mem_limit: 1g
+    cpus: 1.0
 
   worker:
     image: framewise:latest
@@ -66,6 +68,14 @@ services:
       - "no-new-privileges:true"
     cap_drop:
       - ALL
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os,sys; sys.exit(0 if os.path.exists(os.environ.get('FRAMEWISE_DATA_DIR','/data')+'/framewise.db') else 1)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    mem_limit: 2g
+    cpus: 2.0
 
 volumes:
   framewise-data: {}

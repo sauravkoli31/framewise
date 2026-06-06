@@ -9,7 +9,7 @@ const faces: ClusterFace[] = [
 
 test("renders crop images and toggles selection", () => {
   const sel = new Set<number>();
-  const onToggle = (id: number) => { sel.has(id) ? sel.delete(id) : sel.add(id); };
+  const onToggle = (id: number) => { if (sel.has(id)) sel.delete(id); else sel.add(id); };
   const { rerender } = render(<FaceGrid faces={faces} selected={sel} onToggle={onToggle} />);
   expect(screen.getAllByRole("img")).toHaveLength(2);
   expect(screen.getAllByRole("img")[0]).toHaveAttribute("src", "/api/artifacts/crops/aa");
