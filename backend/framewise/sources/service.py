@@ -1,9 +1,13 @@
+import json
 from pathlib import Path
 
-from sqlalchemy import select
+from sqlalchemy import select, delete as sa_delete, func
 from sqlalchemy.orm import Session
 
-from framewise.db.models import Source
+from framewise.contracts.paths import ArtifactKind, artifact_path
+from framewise.db.models import (Source, Video, PreviewFrame, DetectionFrame,
+                                  Face, WatchHistory, FaceConstraint, FaceCluster,
+                                  Person, Job, JobLog)
 
 
 class SourceError(Exception):
@@ -55,3 +59,101 @@ def add_source(session: Session, sub_path: str, label: str,
 
 def list_sources(session: Session) -> list[Source]:
     return list(session.scalars(select(Source).order_by(Source.id)))
+
+
+def purge_source(session: Session, source_id: int, data_dir: Path, *,
+                 keep_source: bool) -> dict:
+    """Remove ALL application data derived from a source: its videos and their
+    frames/faces/watch-history/jobs, any Person/FaceCluster left with no faces
+    (people/clusters can span sources), and the thumbnail/crop/frame artifact files
+    (only shas no longer referenced by any surviving row — artifacts are
+    content-addressed and may be shared). The source's files on disk are NEVER
+    touched. Raises SourceError if missing. With keep_source=False the Source row
+    is removed too (Delete); with keep_source=True it stays (Rescan, which
+    re-enqueues a scan afterwards)."""
+    src = session.get(Source, source_id)
+    if src is None:
+        raise SourceError("source not found")
+
+    video_ids = [v for (v,) in session.execute(
+        select(Video.id).where(Video.source_id == source_id)).all()]
+    counts = {"videos": len(video_ids), "thumbnails": 0, "preview_frames": 0,
+              "detection_frames": 0, "crops": 0, "people_removed": 0, "clusters_removed": 0}
+
+    if video_ids:
+        face_ids = [f for (f,) in session.execute(
+            select(Face.id).where(Face.video_id.in_(video_ids))).all()]
+        thumb = {s for (s,) in session.execute(
+            select(Video.thumbnail_sha).where(Video.id.in_(video_ids))).all() if s}
+        prev = {s for (s,) in session.execute(
+            select(PreviewFrame.image_sha).where(PreviewFrame.video_id.in_(video_ids))).all() if s}
+        det = {s for (s,) in session.execute(
+            select(DetectionFrame.image_sha).where(DetectionFrame.video_id.in_(video_ids))).all() if s}
+        crop = {s for (s,) in session.execute(
+            select(Face.crop_sha).where(Face.video_id.in_(video_ids))).all() if s}
+        person_ids = {p for (p,) in session.execute(
+            select(Face.person_id).where(Face.video_id.in_(video_ids),
+                                         Face.person_id.is_not(None))).all()}
+        cluster_ids = {c for (c,) in session.execute(
+            select(Face.cluster_id).where(Face.video_id.in_(video_ids),
+                                          Face.cluster_id.is_not(None))).all()}
+
+        if face_ids:
+            session.execute(sa_delete(FaceConstraint).where(
+                FaceConstraint.face_a.in_(face_ids) | FaceConstraint.face_b.in_(face_ids)))
+        session.execute(sa_delete(WatchHistory).where(WatchHistory.video_id.in_(video_ids)))
+        session.execute(sa_delete(PreviewFrame).where(PreviewFrame.video_id.in_(video_ids)))
+        session.execute(sa_delete(Face).where(Face.video_id.in_(video_ids)))
+        session.execute(sa_delete(DetectionFrame).where(DetectionFrame.video_id.in_(video_ids)))
+        session.execute(sa_delete(JobLog).where(JobLog.video_id.in_(video_ids)))
+        # jobs reference video_id inside a JSON payload — filter in Python
+        vset = set(video_ids)
+        for job in session.scalars(select(Job)).all():
+            try:
+                if json.loads(job.payload or "{}").get("video_id") in vset:
+                    session.delete(job)
+            except (ValueError, TypeError):
+                pass
+        session.execute(sa_delete(Video).where(Video.source_id == source_id))
+        session.flush()
+
+        # orphan cleanup — only remove people/clusters with no faces left anywhere
+        for cid in cluster_ids:
+            if not session.scalar(select(func.count()).select_from(Face).where(Face.cluster_id == cid)):
+                session.execute(sa_delete(FaceCluster).where(FaceCluster.id == cid))
+                counts["clusters_removed"] += 1
+        for pid in person_ids:
+            if not session.scalar(select(func.count()).select_from(Face).where(Face.person_id == pid)):
+                session.execute(sa_delete(FaceCluster).where(FaceCluster.person_id == pid))
+                session.execute(sa_delete(Person).where(Person.id == pid))
+                counts["people_removed"] += 1
+            else:
+                p = session.get(Person, pid)   # survives; null a dangling cover
+                if p and p.cover_face_id is not None and session.get(Face, p.cover_face_id) is None:
+                    p.cover_face_id = None
+        session.flush()
+
+        # artifact files — unlink only shas no remaining row references
+        def _purge(shas, kind, still_referenced):
+            n = 0
+            for sha in shas:
+                if not still_referenced(sha):
+                    try:
+                        artifact_path(data_dir, kind, sha).unlink(missing_ok=True)
+                        n += 1
+                    except (OSError, ValueError):
+                        pass
+            return n
+        counts["thumbnails"] = _purge(thumb, ArtifactKind.THUMB,
+            lambda s: session.scalar(select(func.count()).select_from(Video).where(Video.thumbnail_sha == s)))
+        counts["preview_frames"] = _purge(prev, ArtifactKind.PREVIEW,
+            lambda s: session.scalar(select(func.count()).select_from(PreviewFrame).where(PreviewFrame.image_sha == s)))
+        counts["detection_frames"] = _purge(det, ArtifactKind.DETECTION,
+            lambda s: session.scalar(select(func.count()).select_from(DetectionFrame).where(DetectionFrame.image_sha == s)))
+        counts["crops"] = _purge(crop, ArtifactKind.CROP,
+            lambda s: session.scalar(select(func.count()).select_from(Face).where(Face.crop_sha == s)))
+
+    if not keep_source:
+        session.execute(sa_delete(Source).where(Source.id == source_id))
+    session.flush()
+    return counts
