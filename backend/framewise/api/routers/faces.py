@@ -122,3 +122,22 @@ def bulk_assign(cluster_ids: list[int] = Body(...), versions: list[int] = Body(.
                         **_422})
 def undo(undo_token: str = Body(..., embed=True)):
     return _run(rv.undo, undo_token)
+
+
+@router.get("/clusters/{cid}/faces",
+            responses={200: {"description": "Faces in a cluster, best detection first"},
+                       **_422})
+def cluster_faces(cid: int, cursor: str | None = None):
+    off = _safe_decode_cursor(cursor)
+    with make_session_factory(get_engine())() as s:
+        try:
+            rows = s.scalars(
+                select(Face).where(Face.cluster_id == cid)
+                .order_by(Face.det_score.desc(), Face.id).offset(off).limit(PAGE + 1)
+            ).all()
+        except (OverflowError, ValueError):
+            rows = []
+        faces = [{"id": f.id, "crop_sha": f.crop_sha, "det_score": f.det_score}
+                 for f in rows[:PAGE]]
+        nxt = encode_cursor(off + PAGE) if len(rows) > PAGE else None
+    return ok({"faces": faces, "next_cursor": nxt})
