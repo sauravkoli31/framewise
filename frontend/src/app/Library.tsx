@@ -42,7 +42,7 @@ export function Library() {
           hint={people.length ? "Try removing a person or switching AND/OR." : "Add a source to get started."} />
       ) : (
         <div style={{ height: "70vh" }}>
-          <VirtualGrid items={items} columns={4} rowHeight={170}
+          <VirtualGrid items={items} columns={4} minColWidth={180} rowHeight={170}
             renderItem={(c) => <VideoCard card={c} />} />
         </div>
       )}
