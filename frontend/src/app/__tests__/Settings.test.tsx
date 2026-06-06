@@ -29,6 +29,40 @@ test("scan button enqueues a scan", async () => {
   server.use(http.post("/api/sources/1/scan", () => { scanned = true;
     return HttpResponse.json({ ok: true, data: { queued: true } }); }));
   renderSettings();
-  fireEvent.click(await screen.findByRole("button", { name: /scan/i }));
+  fireEvent.click(await screen.findByRole("button", { name: "Scan" }));  // exact: not "Rescan"
   await waitFor(() => expect(scanned).toBe(true));
+});
+
+test("delete source calls the API after confirm", async () => {
+  let deleted = false;
+  vi.spyOn(window, "confirm").mockReturnValue(true);
+  server.use(http.delete("/api/sources/1", () => { deleted = true;
+    return HttpResponse.json({ ok: true, data: { deleted: true } }); }));
+  renderSettings();
+  fireEvent.click(await screen.findByRole("button", { name: "Delete" }));
+  await waitFor(() => expect(deleted).toBe(true));
+  vi.restoreAllMocks();
+});
+
+test("rescan source calls the API after confirm", async () => {
+  let rescanned = false;
+  vi.spyOn(window, "confirm").mockReturnValue(true);
+  server.use(http.post("/api/sources/1/rescan", () => { rescanned = true;
+    return HttpResponse.json({ ok: true, data: { rescanned: true } }); }));
+  renderSettings();
+  fireEvent.click(await screen.findByRole("button", { name: "Rescan" }));
+  await waitFor(() => expect(rescanned).toBe(true));
+  vi.restoreAllMocks();
+});
+
+test("delete is a no-op when not confirmed", async () => {
+  let deleted = false;
+  vi.spyOn(window, "confirm").mockReturnValue(false);
+  server.use(http.delete("/api/sources/1", () => { deleted = true;
+    return HttpResponse.json({ ok: true, data: { deleted: true } }); }));
+  renderSettings();
+  fireEvent.click(await screen.findByRole("button", { name: "Delete" }));
+  await new Promise((r) => setTimeout(r, 30));
+  expect(deleted).toBe(false);
+  vi.restoreAllMocks();
 });
