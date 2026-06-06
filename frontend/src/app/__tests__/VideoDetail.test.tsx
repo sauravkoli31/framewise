@@ -12,11 +12,15 @@ function renderDetail(id = 5) {
   return render(<QueryClientProvider client={client}><RouterProvider router={r} /></QueryClientProvider>);
 }
 
-test("renders player, filename, people chips and related", async () => {
+test("renders player, filename, people face thumbnails and related", async () => {
   renderDetail(5);
   expect(await screen.findByText("video-5.mp4")).toBeInTheDocument();
   expect(screen.getByTestId("player-video")).toHaveAttribute("src", "/api/videos/5/stream");
+  // person name still shown, with a face thumbnail linking to that person's videos
+  const momImg = screen.getByRole("img", { name: "Mom" });
+  expect(momImg).toHaveAttribute("src", "/api/artifacts/crops/aa");
   expect(screen.getByText("Mom")).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: /Mom/ })).toHaveAttribute("href", "/library?people=1");
   expect(await screen.findByText("video-2.mp4")).toBeInTheDocument();
 });
 
