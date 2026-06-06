@@ -163,6 +163,8 @@ def bulk_assign(session: Session, cluster_ids: list[int], versions: list[int],
     """Assign every face of the given clusters to an existing person + lock.
     Undo-logged. Snapshots cluster states BEFORE mutation for undo.
     (The long-tail-of-tiny-clusters fast path for the UI.)"""
+    if len(cluster_ids) != len(versions):
+        raise ReviewError("cluster_ids and versions length mismatch")
     person = session.get(Person, person_id)
     if person is None:
         raise ReviewError("person not found")

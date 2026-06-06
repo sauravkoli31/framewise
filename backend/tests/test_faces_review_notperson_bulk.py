@@ -33,10 +33,15 @@ def _ctx(tmp_path):
 def test_not_a_person_marks_faces_ignored(tmp_path):
     eng, Session, vid, frid = _ctx(tmp_path)
     with Session() as s:
-        c = _cluster(s, vid, frid, 0); s.commit()
+        c = _cluster(s, vid, frid, 0)
+        # capture face ids BEFORE the op (it sets cluster_id=None, so a
+        # post-op query by cluster_id would return [] and vacuously pass)
+        face_ids = [f.id for f in s.scalars(select(Face).where(Face.cluster_id == c.id))]
+        s.commit()
         mark_not_a_person(s, c.id, c.version); s.commit()
-        faces = list(s.scalars(select(Face).where(Face.cluster_id == c.id)))
-        assert all(f.ignored and f.person_id is None for f in faces)
+        faces = [s.get(Face, fid) for fid in face_ids]
+        assert faces and all(f.ignored and f.person_id is None and f.cluster_id is None
+                             for f in faces)
         assert s.get(FaceCluster, c.id).status == "ignored"
 
 
