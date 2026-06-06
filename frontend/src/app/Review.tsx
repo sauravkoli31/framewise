@@ -31,6 +31,7 @@ export function Review() {
   function reloadQueue() {
     setSelected(new Set());
     void qc.invalidateQueries({ queryKey: qkReview.queue });
+    void qc.invalidateQueries({ queryKey: qk.people });   // naming/marking changes the people list
     if (current) void qc.invalidateQueries({ queryKey: qkReview.clusterFaces(cid) });
   }
 
