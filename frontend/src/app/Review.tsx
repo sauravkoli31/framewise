@@ -87,7 +87,11 @@ export function Review() {
       </div>
 
       <FaceGrid faces={faces} selected={selected}
-        onToggle={(id) => setSelected((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; })} />
+        onToggle={(id) => setSelected((s) => {
+          const n = new Set(s);
+          if (n.has(id)) n.delete(id); else n.add(id);
+          return n;
+        })} />
 
       <div className="flex flex-wrap items-center gap-3">
         <div className="w-64">
