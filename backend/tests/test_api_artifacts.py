@@ -24,3 +24,12 @@ def test_artifact_served_and_bad_sha_404(monkeypatch, tmp_path):
         assert client.get(f"/api/artifacts/boguskind/{sha}").status_code == 404
     finally:
         get_engine.cache_clear()
+
+
+def test_artifact_valid_sha_but_absent_404(monkeypatch, tmp_path):
+    client, data = _client(monkeypatch, tmp_path)
+    try:
+        absent = "a" * 64  # well-formed sha, but nothing written
+        assert client.get(f"/api/artifacts/thumbnails/{absent}").status_code == 404
+    finally:
+        get_engine.cache_clear()

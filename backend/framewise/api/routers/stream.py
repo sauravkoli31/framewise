@@ -1,12 +1,13 @@
-from fastapi import APIRouter, Body, Request
+from fastapi import APIRouter, Body
 from fastapi.responses import FileResponse, JSONResponse
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 
 from framewise.api.deps import get_engine
 from framewise.config import get_settings
 from framewise.contracts.envelope import error, ok
 from framewise.contracts.paths import ArtifactKind, artifact_path, is_valid_sha
-from framewise.db.models import Video, WatchHistory
+from framewise.db.models import Video, WatchHistory, utcnow
 from framewise.db.session import make_session_factory
 from framewise.player.stream import StreamError, resolve_video_path
 
@@ -17,7 +18,7 @@ router = APIRouter()
             responses={200: {"description": "Video stream (full or partial)"},
                        206: {"description": "Partial content (range request)"},
                        404: {"description": "Video not found or not available"}})
-def stream(video_id: int, request: Request):
+def stream(video_id: int):
     roots = get_settings().source_roots
     with make_session_factory(get_engine())() as s:
         try:
@@ -44,6 +45,16 @@ def artifact(kind: str, sha: str):
     return FileResponse(str(path), media_type="image/jpeg")
 
 
+def _apply_watch(s, video_id: int, position_s: float, completed: bool) -> None:
+    wh = s.scalar(select(WatchHistory).where(WatchHistory.video_id == video_id))
+    if wh is None:
+        wh = WatchHistory(video_id=video_id)
+        s.add(wh)
+    wh.position_s = position_s
+    wh.completed = completed
+    wh.watched_at = utcnow()
+
+
 @router.post("/videos/{video_id}/watch",
              responses={200: {"description": "Watch position saved"},
                         400: {"description": "Request body parse error"},
@@ -53,12 +64,15 @@ def watch(video_id: int, position_s: float = Body(...), completed: bool = Body(F
         with make_session_factory(get_engine())() as s:
             if s.get(Video, video_id) is None:
                 return JSONResponse(error("not_found", "video not found"), status_code=404)
-            wh = s.scalar(select(WatchHistory).where(WatchHistory.video_id == video_id))
-            if wh is None:
-                wh = WatchHistory(video_id=video_id); s.add(wh)
-            wh.position_s = position_s
-            wh.completed = completed
-            s.commit()
+            _apply_watch(s, video_id, position_s, completed)
+            try:
+                s.commit()
+            except IntegrityError:
+                # a concurrent request inserted the row first; the UNIQUE(video_id)
+                # constraint fired — re-read and update the now-existing row.
+                s.rollback()
+                _apply_watch(s, video_id, position_s, completed)
+                s.commit()
     except (OverflowError, ValueError):
         return JSONResponse(error("not_found", "video not found"), status_code=404)
     return ok({"saved": True})

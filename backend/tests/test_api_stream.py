@@ -39,3 +39,30 @@ def test_stream_missing_video_404(monkeypatch, tmp_path):
         assert client.get("/api/videos/999/stream").status_code == 404
     finally:
         get_engine.cache_clear()
+
+
+def test_stream_deleted_video_404(monkeypatch, tmp_path):
+    client, eng, root = _client(monkeypatch, tmp_path)
+    try:
+        f = root / "a.mp4"; f.write_bytes(b"x" * 10)
+        with make_session_factory(eng)() as s:
+            src = Source(label="m", root_path=str(root)); s.add(src); s.flush()
+            v = Video(source_id=src.id, abs_path=str(f), content_hash="h", filename="a.mp4",
+                      deleted=True); s.add(v); s.commit()
+            vid = v.id
+        assert client.get(f"/api/videos/{vid}/stream").status_code == 404
+    finally:
+        get_engine.cache_clear()
+
+
+def test_stream_path_outside_roots_404(monkeypatch, tmp_path):
+    client, eng, root = _client(monkeypatch, tmp_path)
+    try:
+        outside = tmp_path / "secret.mp4"; outside.write_bytes(b"x" * 10)  # NOT under root
+        with make_session_factory(eng)() as s:
+            src = Source(label="m", root_path=str(root)); s.add(src); s.flush()
+            v = Video(source_id=src.id, abs_path=str(outside), content_hash="h", filename="x"); s.add(v); s.commit()
+            vid = v.id
+        assert client.get(f"/api/videos/{vid}/stream").status_code == 404  # path-safety blocks it
+    finally:
+        get_engine.cache_clear()

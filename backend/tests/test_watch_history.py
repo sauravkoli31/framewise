@@ -33,3 +33,13 @@ def test_watch_upserts_single_row(monkeypatch, tmp_path):
             assert wh.position_s == 42.5 and wh.completed is True
     finally:
         get_engine.cache_clear()
+
+
+def test_watch_missing_video_404(monkeypatch, tmp_path):
+    client, eng = _client(monkeypatch, tmp_path)
+    try:
+        r = client.post("/api/videos/999/watch", json={"position_s": 1.0},
+                        headers={"origin": "http://localhost"})
+        assert r.status_code == 404
+    finally:
+        get_engine.cache_clear()
