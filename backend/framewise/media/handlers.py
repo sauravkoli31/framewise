@@ -18,6 +18,7 @@ from framewise.jobs import queue as q
 from framewise.media import frames as frames_mod
 from framewise.media import probe as probe_mod
 from framewise.media import thumbnail as thumb_mod
+from framewise.jobs.logs import log_event
 from framewise.sources.rescan import tombstone_missing, upsert_video
 from framewise.sources.walk import discover_videos
 from framewise.worker.registry import register
@@ -65,9 +66,11 @@ def scan_source(payload, ctx):
         if src is None:
             raise RuntimeError("source not found")
         seen: set[str] = set()
+        n = 0
         for path in discover_videos(Path(src.root_path)):
             v, created = upsert_video(s, src.id, path)
             seen.add(v.content_hash)
+            n += 1
             # Only (re)process new videos or ones that never finished. A moved
             # video (created=False) keeps its valid metadata/thumbnail/frames —
             # only its path was updated — so it must NOT be reprocessed, and an
@@ -77,6 +80,7 @@ def scan_source(payload, ctx):
         tombstone_missing(s, src.id, seen)
         src.last_scanned_at = datetime.now(timezone.utc)
         s.commit()
+    log_event(ctx["conn"], "scan_source", f"discovered {n} video(s)", job_id=ctx.get("job_id"))
 
 
 @register(JobType.PROBE)
