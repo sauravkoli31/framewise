@@ -692,6 +692,22 @@
           }
         }
       }
+    },
+    "/api/discovery/feed": {
+      "get": {
+        "summary": "Discovery Feed",
+        "operationId": "discovery_feed_api_discovery_feed_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
