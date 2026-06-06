@@ -60,4 +60,16 @@ export const handlers = [
 
   http.post("/api/videos/:id/watch", () =>
     HttpResponse.json({ ok: true, data: { saved: true } })),
+
+  http.get("/api/sources", () =>
+    HttpResponse.json({ ok: true, data: { items: [
+      { id: 1, label: "Home videos", root_path: "/media/home", type: "local", status: "ready" },
+    ] } })),
+  http.post("/api/sources", async ({ request }) => {
+    const b = (await request.json()) as { sub_path: string; label: string };
+    return HttpResponse.json({ ok: true, data: { id: 2, label: b.label, root_path: `/media/${b.sub_path}`,
+      type: "local", status: "pending" } });
+  }),
+  http.post("/api/sources/:id/scan", () =>
+    HttpResponse.json({ ok: true, data: { queued: true } })),
 ];
