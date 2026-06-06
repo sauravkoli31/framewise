@@ -74,15 +74,44 @@ review judged the foundation **READY WITH CAVEATS**; these are the caveats.
   shared `media/ffmpeg.py` helper in a follow-up to eliminate the duplication.
 
 ### Agent B — faces
-- **Bulk-write path:** the `DBWriter` (single-writer thread + two-lane queue)
-  exists but is NOT yet wired into the worker loop — `run_once` hands handlers a
-  direct `ctx["conn"]`. Bulk embedding/face inserts (≤500 rows) MUST route
-  through the DBWriter's bulk lane, NOT `ctx["conn"]`, or they stall the control
-  lane. Wire DBWriter into the worker as Agent B's first task and define the
-  handler→writer contract.
-- **`quality_flags` mapping is unspecified:** `QualityFlag` (LOW_DET/SMALL/
-  BLURRY/BAD_POSE) exists, but the detection-result→flag thresholds/mapping are
-  not contracted. Decide and document them.
+
+**Plan 2a delivered** (branch `framewise-faces`):
+- `buffalo_l` model wrapper (RetinaFace detector + ArcFace embedder, CPU ONNX)
+  with a process-singleton `get_model()` (`faces/model.py`)
+- 5-landmark similarity alignment to 112×112 ArcFace template (`faces/align.py`)
+- Quality gates — `det_score < 0.65 → LOW_DET`, min-bbox `< 50px → SMALL`,
+  Laplacian variance `< 60 → BLURRY`, `|yaw| > 35° → BAD_POSE` — mapping
+  `QualityFlag` values from Plan 0 (`faces/quality.py`)
+- Per-frame pipeline `process_frame(img) -> [FaceResult]` composing detect →
+  align → quality → embed; real-data sanity test: same-person ArcFace cosine
+  0.76 vs different-person 0.03 (`faces/pipeline.py`)
+- `DETECT_FACES` handler: for each `detection_frames` row, reads the
+  content-addressed JPEG, runs `process_frame`, stores one `Face` row per
+  detected face with packed float32[512] embedding + content-addressed crop
+  (ArtifactKind.CROP); `cluster_id` / `person_id` remain NULL (`faces/handlers.py`)
+- `SAMPLE_FRAMES` now sets `status=DETECTING` and enqueues `DETECT_FACES`
+  (instead of going straight to `READY`); `DETECT_FACES` sets `status=READY`
+  as Plan 2a's terminal (Plan 2b will enqueue `RECLUSTER` here instead)
+
+**Remaining for Plan 2b:**
+- Online k-NN assignment: when a new face arrives, assign it to the nearest
+  person cluster medoid (cosine distance) if within threshold, otherwise create
+  a new singleton cluster
+- Batch HDBSCAN reconciliation: periodic bulk re-clustering of all unclustered
+  or low-confidence faces; must-link / cannot-link constraints from user review
+  feed into the distance matrix
+- Calibration / self-tuning: estimate the same-vs-different threshold from the
+  cluster size and within-cluster variance distribution
+- Centroid cache + medoid selection: maintain per-cluster centroid and `k`
+  representative medoid face IDs for fast nearest-neighbour queries
+- Review actions + API: name / merge / split / eject cluster; `409
+  {error:'cluster_superseded', current:Cluster}` on stale-version writes
+- `RECLUSTER` job type: replaces the Plan 2a terminal — `DETECT_FACES` enqueues
+  `RECLUSTER` (not `READY`); `RECLUSTER` runs reconciliation and sets `READY`
+- `DBWriter` bulk-write path: the `DBWriter` (single-writer thread + two-lane
+  queue) exists but is not yet wired into the worker loop. Bulk face-batch
+  inserts (≤500 rows) should route through the DBWriter's bulk lane rather than
+  the handler's direct `ctx["conn"]` to avoid stalling the control lane.
 
 ### Agent C — discovery + player
 - Player relies on `is_browser_playable` (single source — do not reimplement).
