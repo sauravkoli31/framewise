@@ -7,20 +7,23 @@ from sqlalchemy.orm import Session
 from framewise.contracts.embeddings import l2_normalize, pack_embedding, unpack_embedding
 from framewise.db.models import Face, FaceCluster, FaceConstraint, Person
 from framewise.faces import cluster_config as cfg
-from framewise.faces.medoids import person_medoids
+from framewise.faces.medoids import person_medoids, person_representatives
 from framewise.faces.similarity import cosine_to_refs, load_face_matrix
 
 
 def assign_online(session: Session, video_id: int,
                   threshold: float = cfg.ASSIGN_COS) -> int:
-    """Assign each unassigned, quality-passing face of `video_id` to the nearest
-    existing person medoid if cosine >= threshold. Returns the number assigned.
-    Faces with no match stay unassigned for the next batch recluster."""
-    medoids = person_medoids(session)
-    if not medoids:
+    """Assign each unassigned, quality-passing face of `video_id` to the existing
+    person whose nearest REPRESENTATIVE has cosine >= threshold (max over the
+    person's k KMeans-medoid reps). Vectorized: one matmul over all reps with a
+    rep->person index, then per-person max. Returns the number assigned."""
+    reps = person_representatives(session)
+    if not reps:
         return 0
-    pids = list(medoids.keys())
-    refs = np.stack([medoids[p] for p in pids])           # (P, DIM)
+    pids = list(reps.keys())
+    blocks = [reps[p] for p in pids]
+    rep_mat = np.concatenate(blocks, axis=0)                 # (sum_k, DIM)
+    owner = np.concatenate([np.full(len(b), i) for i, b in enumerate(blocks)])
     faces = session.scalars(
         select(Face).where(Face.video_id == video_id, Face.person_id.is_(None),
                            Face.embedding.is_not(None), Face.quality_flags == 0)
@@ -28,10 +31,15 @@ def assign_online(session: Session, video_id: int,
     assigned = 0
     for f in faces:
         vec = unpack_embedding(f.embedding)
-        sims = cosine_to_refs(vec, refs)
-        j = int(np.argmax(sims))
-        if float(sims[j]) >= threshold:
-            f.person_id = pids[j]
+        sims = rep_mat @ vec                                 # (sum_k,)
+        # per-person max via reduce: pick best person over its reps
+        best_i, best_sim = -1, threshold
+        for i in range(len(pids)):
+            ps = float(sims[owner == i].max())
+            if ps >= best_sim:
+                best_i, best_sim = i, ps
+        if best_i >= 0:
+            f.person_id = pids[best_i]
             assigned += 1
     session.flush()
     return assigned
