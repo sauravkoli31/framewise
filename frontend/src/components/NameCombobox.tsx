@@ -23,11 +23,12 @@ export interface NameComboboxProps {
 /**
  * Name ⇄ Merge combobox (spec §F2 hero).
  *
- * A single combobox on its own boxed row. While typing, a dropdown opens
- * ABOVE the input listing `fuzzyRank` matches over the in-memory people
- * (cover + name + "{face_count} faces"), with a "+ Create new person" row
- * last. Full keyboard: ↑/↓ move an `aria-activedescendant` highlight, Enter
- * commits the highlight, Esc closes.
+ * A single combobox on its own boxed row. The dropdown opens only once the
+ * user types (an empty query shows nothing), and auto-positions above or below
+ * the input based on available room. It lists `fuzzyRank` matches over the
+ * in-memory people (cover + name + "{face_count} faces"), with a "+ Create new
+ * person" row last. Full keyboard: ↑/↓ move an `aria-activedescendant`
+ * highlight, Enter commits the highlight, Esc closes.
  *
  * The primary button MORPHS:
  *   - highlighted/typed name == an existing person ⇒ "Merge into {Name} →"
@@ -43,6 +44,9 @@ export const NameCombobox = forwardRef<NameComboboxHandle, NameComboboxProps>(fu
 ) {
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(false);
+  // Render the list above the input when there isn't room below — decided from
+  // the surrounding space the moment the list opens (auto top/bottom).
+  const [dropUp, setDropUp] = useState(false);
   // index into `options`; -1 means "nothing highlighted yet" so the first
   // ArrowDown lands on option 0 (standard combobox behavior).
   const [active, setActive] = useState(-1);
@@ -53,7 +57,12 @@ export const NameCombobox = forwardRef<NameComboboxHandle, NameComboboxProps>(fu
   useImperativeHandle(ref, () => ({ focus: () => inputRef.current?.focus() }), []);
 
   const query = q.trim();
-  const ranked = useMemo(() => fuzzyRank(query, people, (p) => p.name), [query, people]);
+  // Only rank (and therefore only show the list) once the user has typed —
+  // an empty query yields no options, so the dropdown stays closed on focus.
+  const ranked = useMemo(
+    () => (query ? fuzzyRank(query, people, (p) => p.name) : []),
+    [query, people],
+  );
   const exact = useMemo(
     () => people.find((p) => p.name.trim().toLowerCase() === query.toLowerCase()) ?? null,
     [people, query],
@@ -87,6 +96,18 @@ export const NameCombobox = forwardRef<NameComboboxHandle, NameComboboxProps>(fu
         ? activeOption.person
         : null;
 
+  /** Open the list, choosing above/below from the room around the input. */
+  function openList() {
+    const el = inputRef.current;
+    if (el) {
+      const r = el.getBoundingClientRect();
+      const room = 288; // ~ max-h-72 (18rem)
+      const below = window.innerHeight - r.bottom;
+      setDropUp(below < room && r.top > below);
+    }
+    setOpen(true);
+  }
+
   function reset() {
     setQ("");
     setOpen(false);
@@ -116,12 +137,12 @@ export const NameCombobox = forwardRef<NameComboboxHandle, NameComboboxProps>(fu
   function onKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
     if (e.key === "ArrowDown") {
       e.preventDefault();
-      setOpen(true);
+      openList();
       // From "nothing highlighted" (-1) the first ArrowDown lands on 0.
       setActive((i) => (options.length ? (i + 1 + options.length) % options.length : -1));
     } else if (e.key === "ArrowUp") {
       e.preventDefault();
-      setOpen(true);
+      openList();
       // From -1 the first ArrowUp wraps to the last option.
       setActive((i) => (options.length ? (i <= 0 ? options.length - 1 : i - 1) : -1));
     } else if (e.key === "Enter") {
@@ -145,14 +166,14 @@ export const NameCombobox = forwardRef<NameComboboxHandle, NameComboboxProps>(fu
   return (
     <div className="space-y-2">
       <div className="relative">
-        {/* Dropdown opens ABOVE the input (bottom-full) since the field sits low. */}
+        {/* Dropdown auto-positions above/below based on available room. */}
         {showList && (
           <ul
             id={listId}
             role="listbox"
             aria-label="People"
-            className="absolute bottom-full mb-1 z-20 w-full max-h-72 overflow-auto
-                       bg-surface border border-white/15 rounded shadow-lg"
+            className={`absolute ${dropUp ? "bottom-full mb-1" : "top-full mt-1"} z-20 w-full
+                        max-h-72 overflow-auto bg-surface border border-white/15 rounded shadow-lg`}
           >
             {options.map((opt, i) => {
               const isActive = i === activeIdx;
@@ -213,8 +234,14 @@ export const NameCombobox = forwardRef<NameComboboxHandle, NameComboboxProps>(fu
           disabled={disabled}
           value={q}
           placeholder="Name this person…"
-          onChange={(e) => { setQ(e.target.value); setOpen(true); setActive(-1); }}
-          onFocus={() => setOpen(true)}
+          onChange={(e) => {
+            const v = e.target.value;
+            setQ(v);
+            setActive(-1);
+            if (v.trim()) openList();
+            else setOpen(false);
+          }}
+          onFocus={() => { if (q.trim()) openList(); }}
           onKeyDown={onKeyDown}
           className="w-full bg-bg border border-white/15 rounded px-3 py-2 text-sm
                      focus:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-40"

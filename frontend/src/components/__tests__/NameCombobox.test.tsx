@@ -13,6 +13,17 @@ function setup(selectedCount = 4) {
   return { onPick, input: screen.getByRole("combobox") };
 }
 
+test("dropdown stays closed until the user types (not merely on focus)", () => {
+  const { input } = setup();
+  expect(screen.queryByRole("listbox")).toBeNull();      // closed on mount
+  fireEvent.focus(input);
+  expect(screen.queryByRole("listbox")).toBeNull();      // focus alone does NOT open it
+  fireEvent.change(input, { target: { value: "Ma" } });
+  expect(screen.getByRole("listbox")).toBeInTheDocument(); // typing opens it
+  fireEvent.change(input, { target: { value: "" } });
+  expect(screen.queryByRole("listbox")).toBeNull();      // clearing closes it again
+});
+
 test("filters existing people (fuzzy) and selects one via mousedown", () => {
   const { onPick } = setup();
   fireEvent.change(screen.getByRole("combobox"), { target: { value: "Ma" } });
