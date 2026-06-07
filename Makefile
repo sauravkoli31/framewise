@@ -1,4 +1,4 @@
-.PHONY: test-backend test-frontend test-e2e golden egress docker-smoke phase0
+.PHONY: test-backend test-frontend test-e2e golden egress docker-smoke phase0 diagnose-clustering
 
 test-backend:
 	cd backend && . .venv/bin/activate && pytest -q
@@ -20,3 +20,6 @@ docker-smoke:
 
 phase0: test-backend test-frontend test-e2e docker-smoke egress
 	@echo "PHASE 0 DoD: all gates green"
+
+diagnose-clustering:
+	cd backend && . .venv/bin/activate && python -m framewise.faces.diagnostics
