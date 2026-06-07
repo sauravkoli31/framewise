@@ -110,14 +110,14 @@ export function fetchSources() {
 export function addSource(sub_path: string, label: string) {
   return apiPost<SourceItem>("/sources", { sub_path, label });
 }
-export function scanSource(id: number) {
-  return apiPost<{ queued: boolean }>(`/sources/${id}/scan`);
+export function rescanSource(id: number) {   // incremental: pick up new/deleted files
+  return apiPost<{ queued: boolean }>(`/sources/${id}/rescan`);
+}
+export function rebuildSource(id: number) {  // destructive: purge + scan from scratch
+  return apiPost<{ rebuilt: boolean }>(`/sources/${id}/rebuild`);
 }
 export function deleteSource(id: number) {
   return apiDelete<{ deleted: boolean }>(`/sources/${id}`);
-}
-export function rescanSource(id: number) {
-  return apiPost<{ rescanned: boolean }>(`/sources/${id}/rescan`);
 }
 export const qkSources = ["sources"] as const;
 

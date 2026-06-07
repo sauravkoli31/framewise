@@ -73,7 +73,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/sources/{source_id}/scan": {
+    "/api/sources/{source_id}/rescan": {
         parameters: {
             query?: never;
             header?: never;
@@ -82,8 +82,13 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Scan */
-        post: operations["scan_api_sources__source_id__scan_post"];
+        /**
+         * Rescan
+         * @description Incremental rescan: pick up newly added files and tombstone deleted ones.
+         *     Non-destructive — keeps existing videos' metadata/faces (the SCAN_SOURCE
+         *     handler upserts new files and marks missing ones deleted).
+         */
+        post: operations["rescan_api_sources__source_id__rescan_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -107,7 +112,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/sources/{source_id}/rescan": {
+    "/api/sources/{source_id}/rebuild": {
         parameters: {
             query?: never;
             header?: never;
@@ -116,8 +121,12 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Rescan */
-        post: operations["rescan_api_sources__source_id__rescan_post"];
+        /**
+         * Rebuild
+         * @description Rebuild from scratch: purge all of the source's indexed data (keeping the
+         *     source registration) and re-scan. Destructive (confirm-gated in the UI).
+         */
+        post: operations["rebuild_api_sources__source_id__rebuild_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -764,7 +773,7 @@ export interface operations {
             };
         };
     };
-    scan_api_sources__source_id__scan_post: {
+    rescan_api_sources__source_id__rescan_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -840,7 +849,7 @@ export interface operations {
             };
         };
     };
-    rescan_api_sources__source_id__rescan_post: {
+    rebuild_api_sources__source_id__rebuild_post: {
         parameters: {
             query?: never;
             header?: never;
