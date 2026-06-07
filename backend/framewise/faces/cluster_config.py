@@ -1,9 +1,13 @@
-# Shippable clustering defaults (spec §7). Overridable per call; per-library
-# self-tuning from user merge/split pairs is a later refinement.
-ASSIGN_COS = 0.50           # online: assign a new face to a person if cosine >= this
-CLUSTER_COS = 0.50          # batch grouping: a face joins a group iff cosine to the
-                            # group centroid >= this (no single-linkage chaining)
-HDBSCAN_MIN_CLUSTER_SIZE = 3
+# Shippable clustering defaults. ASSIGN/CLUSTER/MERGE are DEFAULTS pending the
+# Task-1 diagnostic on the real library; set MERGE_COS from operating_points
+# .suggested_merge_cos (FAR=1%) before merge. Invariant: MERGE_COS >= CLUSTER_COS.
+ASSIGN_COS = 0.45           # online: assign a face to a person if max-over-reps cosine >= this
+CLUSTER_COS = 0.45          # batch grouping: a face joins a group iff cosine to centroid >= this
+MERGE_COS = 0.50            # clique auto-merge: EVERY person-pair in a group must be >= this
+REP_K = 3                   # KMeans modes (representatives) kept per person
+REP_MIN_SUPPORT = 2         # drop a representative mode with fewer than this many faces (noise)
+MERGE_WARN_P = 5000         # warn-log before the O(P^2) merge scan above this many persons
+HDBSCAN_MIN_CLUSTER_SIZE = 2
 # Spec §7 suggested min_samples=1, but with sklearn HDBSCAN that enables
 # single-linkage chaining which absorbs outliers into the nearest cluster —
 # i.e. it MANUFACTURES false merges, the exact failure the spec warns against

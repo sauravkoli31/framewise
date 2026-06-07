@@ -1,0 +1,11 @@
+# backend/tests/test_cluster_config.py
+from framewise.faces import cluster_config as cfg
+
+
+def test_threshold_invariants():
+    assert cfg.MERGE_COS >= cfg.CLUSTER_COS          # never merge below the grouping bar
+    assert 1 <= cfg.REP_K <= 10
+    assert cfg.REP_MIN_SUPPORT >= 1
+    assert cfg.HDBSCAN_MIN_CLUSTER_SIZE >= 2
+    assert 0.0 < cfg.ASSIGN_COS <= 1.0
+    assert cfg.MERGE_WARN_P > 0
