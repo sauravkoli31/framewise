@@ -136,10 +136,11 @@
         }
       }
     },
-    "/api/sources/{source_id}/scan": {
+    "/api/sources/{source_id}/rescan": {
       "post": {
-        "summary": "Scan",
-        "operationId": "scan_api_sources__source_id__scan_post",
+        "summary": "Rescan",
+        "description": "Incremental rescan: pick up newly added files and tombstone deleted ones.\nNon-destructive \u2014 keeps existing videos' metadata/faces (the SCAN_SOURCE\nhandler upserts new files and marks missing ones deleted).",
+        "operationId": "rescan_api_sources__source_id__rescan_post",
         "parameters": [
           {
             "name": "source_id",
@@ -216,10 +217,11 @@
         }
       }
     },
-    "/api/sources/{source_id}/rescan": {
+    "/api/sources/{source_id}/rebuild": {
       "post": {
-        "summary": "Rescan",
-        "operationId": "rescan_api_sources__source_id__rescan_post",
+        "summary": "Rebuild",
+        "description": "Rebuild from scratch: purge all of the source's indexed data (keeping the\nsource registration) and re-scan. Destructive (confirm-gated in the UI).",
+        "operationId": "rebuild_api_sources__source_id__rebuild_post",
         "parameters": [
           {
             "name": "source_id",

@@ -82,10 +82,9 @@ export const handlers = [
     return HttpResponse.json({ ok: true, data: { id: 2, label: b.label, root_path: `/media/${b.sub_path}`,
       type: "local", status: "pending" } });
   }),
-  http.post("/api/sources/:id/scan", () =>
-    HttpResponse.json({ ok: true, data: { queued: true } })),
+  http.post("/api/sources/:id/rescan", () => HttpResponse.json({ ok: true, data: { queued: true } })),
+  http.post("/api/sources/:id/rebuild", () => HttpResponse.json({ ok: true, data: { rebuilt: true } })),
   http.delete("/api/sources/:id", () => HttpResponse.json({ ok: true, data: { deleted: true } })),
-  http.post("/api/sources/:id/rescan", () => HttpResponse.json({ ok: true, data: { rescanned: true } })),
 
   http.post("/api/clusters/:cid/name", () =>
     HttpResponse.json({ ok: true, data: { undo_token: "tok-name", person_id: 1, cluster_version: 2 } })),

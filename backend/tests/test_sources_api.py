@@ -39,10 +39,10 @@ def test_add_source_outside_root_is_400(monkeypatch, tmp_path):
         get_engine.cache_clear()
 
 
-def test_scan_nonexistent_source_is_404(monkeypatch, tmp_path):
+def test_rescan_nonexistent_source_is_404(monkeypatch, tmp_path):
     client, root = _client(monkeypatch, tmp_path)
     try:
-        r = client.post("/api/sources/999/scan", headers={"origin": "http://localhost"})
+        r = client.post("/api/sources/999/rescan", headers={"origin": "http://localhost"})
         assert r.status_code == 404 and r.json()["ok"] is False
     finally:
         get_engine.cache_clear()

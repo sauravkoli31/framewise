@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { addSource, deleteSource, fetchSources, qkSources, rescanSource, scanSource } from "../lib/api/client";
+import { addSource, deleteSource, fetchSources, qkSources, rebuildSource, rescanSource } from "../lib/api/client";
 
 export function Settings() {
   const qc = useQueryClient();
@@ -15,12 +15,13 @@ export function Settings() {
       void qc.invalidateQueries({ queryKey: qkSources }); },
     onError: (e: Error) => setErr(e.message),
   });
-  const scan = useMutation({
-    mutationFn: (id: number) => scanSource(id),
+  const rescan = useMutation({   // incremental: pick up new/deleted files
+    mutationFn: (id: number) => rescanSource(id),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: qkSources }),
     onError: (e: Error) => setErr(e.message),
   });
-  const rescan = useMutation({
-    mutationFn: (id: number) => rescanSource(id),
+  const rebuild = useMutation({  // destructive: purge + scan from scratch
+    mutationFn: (id: number) => rebuildSource(id),
     onSuccess: () => void qc.invalidateQueries({ queryKey: qkSources }),
     onError: (e: Error) => setErr(e.message),
   });
@@ -43,14 +44,16 @@ export function Settings() {
                 <p className="text-xs opacity-60">{s.root_path} · {s.status}</p>
               </div>
               <div className="flex gap-2">
-                <button type="button" onClick={() => scan.mutate(s.id)}
-                  className="px-3 py-1 text-sm bg-bg border border-white/15 rounded hover:ring-1 hover:ring-accent">
-                  Scan
-                </button>
-                <button type="button"
-                  onClick={() => { if (window.confirm(`Rescan "${s.label}"? This purges its indexed data and rebuilds from scratch.`)) rescan.mutate(s.id); }}
+                <button type="button" onClick={() => rescan.mutate(s.id)}
+                  title="Pick up newly added or removed files (keeps existing data)"
                   className="px-3 py-1 text-sm bg-bg border border-white/15 rounded hover:ring-1 hover:ring-accent">
                   Rescan
+                </button>
+                <button type="button"
+                  onClick={() => { if (window.confirm(`Rebuild "${s.label}" from scratch? This purges all of its indexed data and re-processes every file.`)) rebuild.mutate(s.id); }}
+                  title="Purge all indexed data and re-process from scratch"
+                  className="px-3 py-1 text-sm bg-bg border border-white/15 rounded hover:ring-1 hover:ring-accent">
+                  Rebuild
                 </button>
                 <button type="button"
                   onClick={() => { if (window.confirm(`Delete "${s.label}"? This removes all indexed data (your video files are NOT touched).`)) del.mutate(s.id); }}

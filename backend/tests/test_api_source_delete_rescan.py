@@ -36,15 +36,15 @@ def test_delete_source_endpoint(monkeypatch, tmp_path):
         get_engine.cache_clear()
 
 
-def test_rescan_endpoint(monkeypatch, tmp_path):
+def test_rebuild_endpoint(monkeypatch, tmp_path):
     client, eng = _client(monkeypatch, tmp_path); sid = _seed(eng); h = {"origin": "http://localhost"}
     try:
-        r = client.post(f"/api/sources/{sid}/rescan", json={}, headers=h)
-        assert r.status_code == 200 and r.json()["data"]["rescanned"] is True
+        r = client.post(f"/api/sources/{sid}/rebuild", json={}, headers=h)
+        assert r.status_code == 200 and r.json()["data"]["rebuilt"] is True
         with make_session_factory(eng)() as s:
-            assert s.get(Source, sid) is not None                          # kept
-            assert s.scalar(select(func.count()).select_from(Video)) == 0   # purged
+            assert s.get(Source, sid) is not None                          # source kept
+            assert s.scalar(select(func.count()).select_from(Video)) == 0   # videos purged
             assert s.scalar(select(func.count()).select_from(Job).where(Job.type == "scan_source")) == 1  # re-enqueued
-        assert client.post("/api/sources/9999/rescan", json={}, headers=h).status_code == 404
+        assert client.post("/api/sources/9999/rebuild", json={}, headers=h).status_code == 404
     finally:
         get_engine.cache_clear()

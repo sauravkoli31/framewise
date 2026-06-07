@@ -63,9 +63,12 @@ def post_source(sub_path: str = Body(..., embed=True),
             return JSONResponse(error("invalid_source", str(exc)), status_code=400)
 
 
-@router.post("/sources/{source_id}/scan",
+@router.post("/sources/{source_id}/rescan",
              responses={404: {"description": "Source not found"}})
-def scan(source_id: int):
+def rescan(source_id: int):
+    """Incremental rescan: pick up newly added files and tombstone deleted ones.
+    Non-destructive — keeps existing videos' metadata/faces (the SCAN_SOURCE
+    handler upserts new files and marks missing ones deleted)."""
     Session = make_session_factory(get_engine())
     with Session() as s:
         # A source id outside SQLite's 64-bit INTEGER range can't exist; treat
@@ -97,9 +100,11 @@ def delete_source(source_id: int):
     return ok({"deleted": True, **counts})
 
 
-@router.post("/sources/{source_id}/rescan",
+@router.post("/sources/{source_id}/rebuild",
              responses={404: {"description": "Source not found"}})
-def rescan(source_id: int):
+def rebuild(source_id: int):
+    """Rebuild from scratch: purge all of the source's indexed data (keeping the
+    source registration) and re-scan. Destructive (confirm-gated in the UI)."""
     Session = make_session_factory(get_engine())
     with Session() as s:
         try:
@@ -110,4 +115,4 @@ def rescan(source_id: int):
             return JSONResponse(error("source_not_found", "no such source"), status_code=404)
         except (OverflowError, ValueError):
             return JSONResponse(error("source_not_found", "no such source"), status_code=404)
-    return ok({"rescanned": True, **counts})
+    return ok({"rebuilt": True, **counts})

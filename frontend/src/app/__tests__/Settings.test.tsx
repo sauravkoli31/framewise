@@ -24,12 +24,12 @@ test("lists sources and can add one", async () => {
   await waitFor(() => expect(added).toEqual({ sub_path: "trips", label: "Trips" }));
 });
 
-test("scan button enqueues a scan", async () => {
+test("rescan button enqueues an incremental scan (no confirm)", async () => {
   let scanned = false;
-  server.use(http.post("/api/sources/1/scan", () => { scanned = true;
+  server.use(http.post("/api/sources/1/rescan", () => { scanned = true;
     return HttpResponse.json({ ok: true, data: { queued: true } }); }));
   renderSettings();
-  fireEvent.click(await screen.findByRole("button", { name: "Scan" }));  // exact: not "Rescan"
+  fireEvent.click(await screen.findByRole("button", { name: "Rescan" }));  // incremental, non-destructive
   await waitFor(() => expect(scanned).toBe(true));
 });
 
@@ -44,14 +44,14 @@ test("delete source calls the API after confirm", async () => {
   vi.restoreAllMocks();
 });
 
-test("rescan source calls the API after confirm", async () => {
-  let rescanned = false;
+test("rebuild source calls the API after confirm", async () => {
+  let rebuilt = false;
   vi.spyOn(window, "confirm").mockReturnValue(true);
-  server.use(http.post("/api/sources/1/rescan", () => { rescanned = true;
-    return HttpResponse.json({ ok: true, data: { rescanned: true } }); }));
+  server.use(http.post("/api/sources/1/rebuild", () => { rebuilt = true;
+    return HttpResponse.json({ ok: true, data: { rebuilt: true } }); }));
   renderSettings();
-  fireEvent.click(await screen.findByRole("button", { name: "Rescan" }));
-  await waitFor(() => expect(rescanned).toBe(true));
+  fireEvent.click(await screen.findByRole("button", { name: "Rebuild" }));
+  await waitFor(() => expect(rebuilt).toBe(true));
   vi.restoreAllMocks();
 });
 
