@@ -146,7 +146,7 @@ New/extended `backend/tests/` (pytest), TDD per task:
 
 ## 8. Deferred: Model Swap (AdaFace)
 
-If, and only if, §4.1 shows genuine same-person cross-video cosines clustered **below ~0.3** (i.e. the embeddings themselves are weak on this library's low-quality video frames), revisit swapping the recognition model to **AdaFace** (ONNX), which is purpose-built for low-quality faces. That work would add an embedding-version stamp + full re-embed/re-cluster migration and is **out of scope here**.
+If, and only if, §4.1 shows **genuine cross-video same-person cosine p50 < ~0.45 OR the genuine/impostor distributions overlap** (genuine-p5 < impostor-p95 under the production max-over-reps operator) — i.e. no threshold separates same-person from impostor on this library's footage — revisit swapping the recognition model to **AdaFace** (ONNX), which is purpose-built for low-quality faces. (The earlier "<0.3" trigger was too pessimistic: ~0.3 is roughly the ArcFace verification floor even on a good model.) That work would add an embedding-version stamp + full re-embed/re-cluster migration and is **out of scope here**. Note AdaFace is not threshold-compatible with ArcFace — a swap requires re-running this diagnostic and re-tuning.
 
 ---
 
@@ -159,3 +159,30 @@ If, and only if, §4.1 shows genuine same-person cross-video cosines clustered *
 | Threshold lowering raises false positives | `MERGE_COS ≥ CLUSTER_COS` invariant; values seeded from measured separation, not guessed |
 | O(P²) merge cost on huge libraries | Acceptable for local scale; warn-log when P large; representatives cap comparisons |
 | Behavior change surprises existing data | Auto-merge is reversible; no schema change; named/confirmed people untouched |
+
+---
+
+## 10. Persona Review Revisions (v2)
+
+After four senior-persona reviews (Solution Architect, ML Engineer, Vision/Face-Recognition ML Engineer, Senior SWE), the following decisions **supersede** the v1 sections above where they conflict. The implementation plan ([../plans/2026-06-07-cross-video-clustering.md](../plans/2026-06-07-cross-video-clustering.md)) reflects v2.
+
+**Blocking fixes (verified):**
+1. **Diagnostic location** — lives in `backend/framewise/faces/diagnostics.py` (importable as `framewise.faces.diagnostics`), run via `python -m framewise.faces.diagnostics`. (A repo-root `scripts/` module is NOT importable from the `backend/`-cwd pytest context and would error the whole suite at collection.)
+2. **Diagnostic methodology** — genuine and impostor cosines are both measured with the **same max-over-representatives operator** the merge pass uses (not face-pairs vs mean-to-mean, which over-states separation). Output reports the **EER threshold** and a **FAR-target threshold** (FAR≈0.1% and 1% on the impostor distribution) with the genuine recall implied at each; the conservative auto-merge uses the FAR-target value. Pairs are capped/aggregated per person to avoid prolific-identity skew, and genuine cosine is stratified by face size and blur. The report carries a survivorship-bias caveat (genuine measured on already-merged easy pairs).
+3. **Auto-merge is complete-linkage (clique), not connected-components.** A set of persons merges only if **every** pairwise person similarity ≥ `MERGE_COS` (and no cross CANNOT-link, ≤1 confirmed person). This removes the single-linkage chaining that connected-components/union-find would reintroduce — the exact failure the greedy grouper already avoids.
+4. **Task-8 integration test** uses the real `fixtures/faces/` embeddings via `process_frame`, splitting each identity across two "videos", asserting same-person → one Person AND the two identities are **never merged** (negative/false-merge check). Synthetic data uses realistic variance (perturbation scale ≈0.02–0.05, not 0.15+, which is near-orthogonal in 512-d).
+
+**Design refinements:**
+5. **Representatives via KMeans-medoid** (sklearn, already a dependency), not farthest-point sampling: per person, KMeans(`REP_K`) over quality faces; each mode's representative is the member nearest its mode mean; modes with < `REP_MIN_SUPPORT` members are dropped as likely noise (fallback: overall medoid). This gives appearance-mode coverage **without** selecting outlier crops (farthest-point seeks extrema, which become impostor bridges under max-over-reps).
+6. **`MERGE_COS` seed = 0.50** (down from 0.55), final value from the corrected diagnostic's FAR-target. Clique-merge + clean reps make a lower threshold safe. Invariant unchanged: `MERGE_COS ≥ CLUSTER_COS`.
+7. **`assign_online` vectorized** — one matmul over a stacked rep matrix with a rep→person index + per-person max, not a Python loop over persons.
+8. **No survivor centroid/medoid recompute** in auto-merge (v1 §4.4.5 dropped): `assign_online` derives matching from `person_representatives` (recomputed from faces), so stored cluster centroids are off the hot path; recomputing them would require snapshotting for undo with no benefit.
+9. **Undo id-reuse safety** — auto-merge snapshots each removed person's `created_at`; `undo()` recreates persons before restoring faces/clusters (FK order), and if an id has been reused by a *different* person since the merge it **raises `undo_unsafe`** rather than silently reattaching faces to the wrong person.
+10. **Warn-log** when person count exceeds `MERGE_WARN_P` (default 5000) before the O(P²·k²) pair scan.
+
+**Deferred (with rationale):**
+- Promoting `_log`/`_snapshot_*` into a shared `snapshots.py` module — architectural nicety, not correctness; `merge.py` imports the helpers from `review.py` for now to keep the change focused.
+- An indexed `ActionLog.token` column — schema migration, against the no-migration goal; instead `undo()` re-verifies exact token equality after the substring `LIKE` match.
+- Formal clustering metrics (BCubed/V-measure) in the diagnostic — beyond MVP needs; the EER/FAR operating-point analysis is sufficient.
+
+**Undo granularity (documented):** one auto-merge ActionLog row covers a whole merged group; undo restores the entire group to separate provisional persons (not pairwise).
