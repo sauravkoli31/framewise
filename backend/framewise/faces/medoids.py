@@ -34,9 +34,13 @@ def _representatives(mat: np.ndarray, k: int, min_support: int) -> np.ndarray:
     n = len(mat)
     if n <= k:
         return mat.copy()
-    labels = KMeans(n_clusters=k, random_state=0, n_init=10).fit(mat).labels_
+    k_eff = min(k, int(np.unique(mat, axis=0).shape[0]))
+    if k_eff < 2:
+        center = l2_normalize(mat.mean(axis=0))
+        return mat[int(np.argmax(mat @ center))].reshape(1, -1).copy()
+    labels = KMeans(n_clusters=k_eff, random_state=0, n_init=10).fit(mat).labels_
     reps = []
-    for c in range(k):
+    for c in range(k_eff):
         members = mat[labels == c]
         if len(members) < min_support:
             continue

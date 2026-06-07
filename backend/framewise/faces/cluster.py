@@ -7,8 +7,8 @@ from sqlalchemy.orm import Session
 from framewise.contracts.embeddings import l2_normalize, pack_embedding, unpack_embedding
 from framewise.db.models import Face, FaceCluster, FaceConstraint, Person
 from framewise.faces import cluster_config as cfg
-from framewise.faces.medoids import person_medoids, person_representatives
-from framewise.faces.similarity import cosine_to_refs, load_face_matrix
+from framewise.faces.medoids import person_representatives
+from framewise.faces.similarity import load_face_matrix
 
 
 def assign_online(session: Session, video_id: int,

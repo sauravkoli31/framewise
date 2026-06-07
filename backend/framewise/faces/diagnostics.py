@@ -21,9 +21,7 @@ from framewise.contracts.embeddings import unpack_embedding
 from framewise.db.models import Face, FaceCluster
 from framewise.db.session import make_engine, make_session_factory
 from framewise.faces import cluster_config as cfg
-from framewise.faces.medoids import person_representatives
-
-MAX_PAIRS_PER_PERSON = 200   # cap genuine pairs per person to avoid prolific-id skew
+from framewise.faces.medoids import _representatives, person_representatives
 
 
 def _pct(a, q):
@@ -35,8 +33,8 @@ def _stats(a):
 
 
 def analyze(session, *, rep_k: int = cfg.REP_K) -> dict:
-    # genuine cross-video pairs (raw face pairs across videos, per person) +
-    # size/blur stratification of the lower genuine tail
+    # collect per-person, per-video quality-passing embeddings; genuine is then
+    # measured under the same max-over-reps operator the merge pass uses
     rows = session.execute(
         select(Face.person_id, Face.video_id, Face.embedding, Face.bbox, Face.quality_flags)
         .where(Face.person_id.is_not(None), Face.embedding.is_not(None),
@@ -45,20 +43,22 @@ def analyze(session, *, rep_k: int = cfg.REP_K) -> dict:
     for pid, vid, blob, _bbox, _qf in rows:
         per_person_vids[pid][vid].append(unpack_embedding(blob))
 
-    genuine = []                 # per-person mean of cross-video pair cosines, pooled
+    # genuine = max-over-reps cosine between a person's PER-VIDEO representative
+    # sets (same operator the merge pass uses); faithfully simulates "would these
+    # two per-video sub-persons merge?".
+    genuine = []
     single_video_persons = 0
     for pid, vids in per_person_vids.items():
         if len(vids) < 2:
             single_video_persons += 1
             continue
-        sims = []
-        vlist = list(vids)
+        # per-video representative sets (same operator the merge uses)
+        vreps = {v: _representatives(np.stack(faces).astype(np.float32), rep_k, cfg.REP_MIN_SUPPORT)
+                 for v, faces in vids.items()}
+        vlist = list(vreps)
         for i in range(len(vlist)):
             for j in range(i + 1, len(vlist)):
-                A = np.stack(vids[vlist[i]]); B = np.stack(vids[vlist[j]])
-                sims.extend((A @ B.T).ravel().tolist())
-        if sims:
-            genuine.extend(sims[:MAX_PAIRS_PER_PERSON])
+                genuine.append(float(np.max(vreps[vlist[i]] @ vreps[vlist[j]].T)))
 
     # impostor + genuine, BOTH under the production max-over-reps operator
     reps = person_representatives(session, k=rep_k)
