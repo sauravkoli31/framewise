@@ -17,7 +17,9 @@ export function FaceGrid({ faces, selected, onToggle }: {
   return (
     <div
       data-testid="face-grid"
-      className="grid gap-1.5 grid-cols-4 sm:grid-cols-6 md:grid-cols-8 lg:grid-cols-10 xl:grid-cols-12"
+      // Auto-fill as many ~72px tiles as the available width allows, so the grid
+      // fills the full page on wide screens while keeping the tiles small.
+      className="grid gap-1.5 grid-cols-[repeat(auto-fill,minmax(72px,1fr))]"
     >
       {faces.map((f) => {
         const on = selected.has(f.id);

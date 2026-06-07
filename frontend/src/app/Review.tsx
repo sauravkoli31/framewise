@@ -232,7 +232,7 @@ export function Review() {
     "hover:ring-1 hover:ring-accent disabled:opacity-40";
 
   return (
-    <div data-testid="review" className="space-y-4 max-w-4xl">
+    <div data-testid="review" className="space-y-4">
       <div className="flex items-center justify-between gap-3">
         <h1 className="text-xl font-bold">Who is this?</h1>
         <ReviewNav
@@ -259,8 +259,9 @@ export function Review() {
 
       <FaceGrid faces={faces} selected={selected} onToggle={toggle} />
 
-      {/* Hero: Name ⇄ Merge combobox on its own boxed row. */}
-      <div className="border border-white/15 rounded-lg p-3 bg-surface/40">
+      {/* Hero: Name ⇄ Merge combobox on its own boxed row (kept at a readable
+          width — a full-page-wide text input would be awkward). */}
+      <div className="border border-white/15 rounded-lg p-3 bg-surface/40 max-w-2xl">
         <NameCombobox
           ref={comboRef}
           people={people?.items ?? []}
