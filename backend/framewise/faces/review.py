@@ -207,6 +207,25 @@ def undo(session: Session, token: str) -> dict:
     if log is None:
         raise ReviewError("unknown or already-undone token")
     snap = json.loads(log.snapshot)
+    # exact-token re-verify (defensive: the LIKE match above is a substring query)
+    if snap.get("token") != token:
+        raise ReviewError("unknown or already-undone token")
+    # recreate persons an auto_merge removed (must precede face/cluster restore:
+    # foreign_keys=ON requires the referenced person row to exist first)
+    from datetime import datetime
+    for ps in snap.get("removed_persons", []):
+        existing = session.get(Person, ps["id"])
+        if existing is None:
+            p = Person(id=ps["id"], name=ps["name"], cover_face_id=ps.get("cover_face_id"))
+            if ps.get("created_at"):
+                p.created_at = datetime.fromisoformat(ps["created_at"])
+            session.add(p)
+        elif ps.get("created_at") and existing.created_at \
+                and existing.created_at.isoformat() != ps["created_at"]:
+            # id was reused by a DIFFERENT person since the merge: reattaching the
+            # snapshotted faces here would corrupt that person. Refuse loudly.
+            raise ReviewError(f"undo_unsafe: person id {ps['id']} was reused")
+    session.flush()
     # restore face state
     for fs in snap.get("faces", []):
         f = session.get(Face, fs["id"])
