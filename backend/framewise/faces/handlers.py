@@ -87,6 +87,8 @@ def recluster_job(payload: dict, ctx: dict) -> None:
     from framewise.faces.cluster import recluster
     with Session(bind=ctx["conn"]) as s:
         recluster(s)
+        from framewise.faces.merge import auto_merge_persons
+        auto_merge_persons(s)
         # Flip any video still in CLUSTERING to READY. Plan-2b simplification:
         # single serialized worker makes this safe. Plan 2c makes it per-video-precise.
         s.execute(update(Video).where(Video.status == VS.CLUSTERING.value)
