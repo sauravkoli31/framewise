@@ -38,3 +38,38 @@ def test_real_faces_cluster_into_two_pure_people(tmp_path):
             idents = {truth[f.id] for f in members}
             assert len(idents) == 1 and len(members) == 2
         assert s.scalar(select(func.count()).select_from(Face).where(Face.person_id.is_(None))) == 0
+
+
+def test_same_person_across_videos_one_person_two_identities_separate(tmp_path):
+    """Real ArcFace embeddings: personA split across two 'videos' and personB
+    across two 'videos'. After recluster + auto_merge: exactly 2 pure people
+    (A->1, B->1) and A is NEVER merged with B (false-merge negative check)."""
+    if not (FACES / "personA_1.jpg").exists():
+        import pytest; pytest.skip("face fixtures missing")
+    from framewise.faces.merge import auto_merge_persons
+    eng = make_engine(f"sqlite:///{tmp_path/'db.sqlite'}"); Base.metadata.create_all(eng)
+    Session = make_session_factory(eng)
+    with Session() as s:
+        src = Source(label="s", root_path="/x"); s.add(src); s.flush()
+        v1 = Video(source_id=src.id, abs_path="/a", content_hash="h1", filename="a"); s.add(v1)
+        v2 = Video(source_id=src.id, abs_path="/b", content_hash="h2", filename="b"); s.add(v2); s.flush()
+        fr1 = DetectionFrame(video_id=v1.id, ts_seconds=1, image_sha="a"*64); s.add(fr1)
+        fr2 = DetectionFrame(video_id=v2.id, ts_seconds=1, image_sha="b"*64); s.add(fr2); s.flush()
+        # personA_1 + personB_1 in "video 1"; personA_2 + personB_2 in "video 2"
+        placement = [("personA_1.jpg", "A", v1, fr1), ("personB_1.jpg", "B", v1, fr1),
+                     ("personA_2.jpg", "A", v2, fr2), ("personB_2.jpg", "B", v2, fr2)]
+        truth = {}
+        for idx, (fname, ident, v, fr) in enumerate(placement):
+            r = process_frame(cv2.imread(str(FACES / fname)))[0]
+            f = Face(video_id=v.id, frame_id=fr.id, det_index=idx, bbox="[]",
+                     det_score=float(r.det_score), crop_sha=f"{idx:064d}",
+                     embedding=pack_embedding(r.embedding), quality_flags=0, aligned=True)
+            s.add(f); s.flush(); truth[f.id] = ident
+        recluster(s, min_cluster_size=2)
+        auto_merge_persons(s)
+        s.commit()
+        people = list(s.scalars(select(Person)))
+        assert len(people) == 2, f"expected 2 people, got {len(people)}"
+        for p in people:
+            idents = {truth[f.id] for f in s.scalars(select(Face).where(Face.person_id == p.id))}
+            assert len(idents) == 1, "a person mixes two identities (false merge)"
