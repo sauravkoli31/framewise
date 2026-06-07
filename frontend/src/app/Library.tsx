@@ -1,56 +1,85 @@
-import { useInfiniteQuery } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
-import { EmptyState } from "../components/EmptyState";
-import { PeopleFilter } from "../components/PeopleFilter";
-import { VideoCard } from "../components/VideoCard";
-import { VirtualGrid } from "../components/VirtualGrid";
-import { fetchVideos, qk } from "../lib/api/client";
-import type { MatchMode } from "../lib/api/models";
-
-function parsePeople(raw: string | null): number[] {
-  return raw ? raw.split(",").map(Number).filter((n) => Number.isFinite(n)) : [];
-}
+import { useCallback, useMemo } from "react";
+import { SearchBar } from "../components/SearchBar";
+import { TypeFilter } from "../components/TypeFilter";
+import { SizeFilter } from "../components/SizeFilter";
+import { SortMenu } from "../components/SortMenu";
+import { PeopleStrip } from "../components/PeopleStrip";
+import { VideoResults } from "../components/VideoResults";
+import type { VideoFilters } from "../lib/api/models";
+import { filtersFromParams, DEFAULT_SORT } from "../lib/videoFilters";
 
 export function Library() {
   const [params, setParams] = useSearchParams();
-  const people = parsePeople(params.get("people"));
-  const match = (params.get("match") === "OR" ? "OR" : "AND") as MatchMode;
+  const filters = useMemo(() => filtersFromParams(params), [params]);
 
-  const { data, isLoading, fetchNextPage, hasNextPage, isFetchingNextPage } = useInfiniteQuery({
-    queryKey: qk.videos(people.join(","), match),
-    queryFn: ({ pageParam }) => fetchVideos({ people, match, cursor: pageParam }),
-    initialPageParam: null as string | null,
-    getNextPageParam: (last) => last.next_cursor,
-  });
-  const items = data?.pages.flatMap((p) => p.items) ?? [];
+  // Merge a partial change into the URL, pruning empties so the URL stays clean.
+  const update = useCallback(
+    (patch: Partial<VideoFilters>) => {
+      setParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          const cur = filtersFromParams(prev);
+          const merged: VideoFilters = { ...cur, ...patch };
 
-  function applyFilter(sel: number[], m?: MatchMode) {
-    const next = new URLSearchParams(params);
-    if (sel.length) next.set("people", sel.join(",")); else next.delete("people");
-    if (sel.length >= 2) next.set("match", m ?? match); else next.delete("match");
-    setParams(next);
-  }
+          const setCsv = (k: string, v: number[] | string[] | undefined) =>
+            v?.length ? next.set(k, v.join(",")) : next.delete(k);
+          const setNum = (k: string, v: number | undefined) =>
+            v != null ? next.set(k, String(v)) : next.delete(k);
+
+          setCsv("people", merged.people);
+          setCsv("clusters", merged.clusters);
+          setCsv("filetype", merged.filetype);
+          setNum("size_min", merged.size_min);
+          setNum("size_max", merged.size_max);
+
+          if (merged.q) next.set("q", merged.q);
+          else next.delete("q");
+
+          if (merged.sort && merged.sort !== DEFAULT_SORT) next.set("sort", merged.sort);
+          else next.delete("sort");
+
+          // match only matters when 2+ entities are selected.
+          const entityCount = (merged.people?.length ?? 0) + (merged.clusters?.length ?? 0);
+          if (entityCount >= 2 && merged.match) next.set("match", merged.match);
+          else next.delete("match");
+
+          return next;
+        },
+        { replace: true },
+      );
+    },
+    [setParams],
+  );
 
   return (
     <div data-testid="library" className="space-y-4">
-      <PeopleFilter selected={people} match={match} onChange={applyFilter} />
-      {isLoading ? (
-        <div className="opacity-60">Loading…</div>
-      ) : items.length === 0 ? (
-        <EmptyState title="No videos match"
-          hint={people.length ? "Try removing a person or switching AND/OR." : "Add a source to get started."} />
-      ) : (
-        <div style={{ height: "70vh" }}>
-          <VirtualGrid items={items} columns={4} minColWidth={180} rowHeight={170}
-            renderItem={(c) => <VideoCard card={c} />} />
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="w-full max-w-[340px]">
+          <SearchBar value={filters.q ?? ""} onChange={(q) => update({ q })} />
         </div>
-      )}
-      {hasNextPage && (
-        <button type="button" onClick={() => fetchNextPage()} disabled={isFetchingNextPage}
-          className="px-3 py-2 bg-surface rounded hover:ring-1 hover:ring-accent disabled:opacity-40">
-          {isFetchingNextPage ? "Loading…" : "Load more"}
-        </button>
-      )}
+        <div className="flex items-center gap-2 ml-auto">
+          <TypeFilter
+            selected={filters.filetype ?? []}
+            onChange={(filetype) => update({ filetype })}
+          />
+          <SizeFilter
+            sizeMin={filters.size_min}
+            sizeMax={filters.size_max}
+            onChange={({ size_min, size_max }) => update({ size_min, size_max })}
+          />
+          <SortMenu value={filters.sort ?? DEFAULT_SORT} onChange={(sort) => update({ sort })} />
+        </div>
+      </div>
+
+      <PeopleStrip
+        people={filters.people ?? []}
+        clusters={filters.clusters ?? []}
+        match={filters.match ?? "AND"}
+        onChange={({ people, clusters, match }) => update({ people, clusters, match })}
+      />
+
+      <VideoResults filters={filters} />
     </div>
   );
 }

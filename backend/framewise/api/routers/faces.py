@@ -2,7 +2,7 @@ import json
 
 from fastapi import APIRouter, Body
 from fastapi.responses import JSONResponse
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from framewise.api.deps import get_engine
 from framewise.contracts.envelope import error, ok, encode_cursor, decode_cursor
@@ -81,7 +81,12 @@ def review_list(cursor: str | None = None):
                   "status": c.status, "sample_crops": _sample_crops(s, c)}
                  for c in rows[:PAGE]]
         nxt = encode_cursor(off + PAGE) if len(rows) > PAGE else None
-    return ok({"items": items, "next_cursor": nxt})
+        # total = ALL unreviewed clusters (same filter as the page, no offset/limit)
+        total = s.scalar(
+            select(func.count()).select_from(FaceCluster)
+            .where(FaceCluster.status == "unreviewed")
+        ) or 0
+    return ok({"items": items, "next_cursor": nxt, "total": total})
 
 
 def _run(fn, *a, **k):
@@ -99,10 +104,11 @@ def _run(fn, *a, **k):
              responses={200: {"description": "Named successfully"},
                         **_400_404_409_422})
 def name(cid: int, version: int = Body(...), name: str | None = Body(None),
-         person_id: int | None = Body(None)):
+         person_id: int | None = Body(None), face_ids: list[int] | None = Body(None)):
     # Guard against huge ints that can't map to a DB row (schemathesis generates them)
     try:
-        return _run(rv.name_cluster, cid, version, name=name, person_id=person_id)
+        return _run(rv.name_cluster, cid, version, name=name, person_id=person_id,
+                    face_ids=face_ids)
     except (OverflowError, ValueError):
         return JSONResponse(error("not_found", "cluster not found"), status_code=404)
 

@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { http, HttpResponse } from "msw";
@@ -37,4 +37,32 @@ test("empty state when no people", async () => {
     HttpResponse.json({ ok: true, data: { items: [] } })));
   renderPeople();
   expect(await screen.findByTestId("empty-state")).toBeInTheDocument();
+});
+
+test("review banner shows count + link when total > 0", async () => {
+  server.use(http.get("/api/clusters/review", () =>
+    HttpResponse.json({ ok: true, data: { items: [], next_cursor: null, total: 3 } })));
+  renderPeople();
+  const banner = await screen.findByTestId("review-banner");
+  expect(banner).toHaveTextContent("3 face groups waiting to be named");
+  const link = within(banner).getByRole("link", { name: /review now/i });
+  expect(link).toHaveAttribute("href", "/review");
+});
+
+test("review banner uses singular for a single group", async () => {
+  server.use(http.get("/api/clusters/review", () =>
+    HttpResponse.json({ ok: true, data: { items: [], next_cursor: null, total: 1 } })));
+  renderPeople();
+  const banner = await screen.findByTestId("review-banner");
+  expect(banner).toHaveTextContent("1 face group waiting to be named");
+  expect(banner).not.toHaveTextContent("face groups");
+});
+
+test("review banner hidden when total is 0", async () => {
+  server.use(http.get("/api/clusters/review", () =>
+    HttpResponse.json({ ok: true, data: { items: [], next_cursor: null, total: 0 } })));
+  renderPeople();
+  // people grid renders, but no banner
+  await screen.findByTestId("people");
+  expect(screen.queryByTestId("review-banner")).not.toBeInTheDocument();
 });

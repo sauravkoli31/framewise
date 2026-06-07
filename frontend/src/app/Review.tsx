@@ -1,71 +1,221 @@
-import { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  ApiError, ejectFaces, fetchClusterFaces, fetchPeople, fetchReviewQueue,
+  ApiError, fetchClusterFaces, fetchPeople, fetchReviewQueue,
   nameCluster, notAPerson, qk, qkReview, undoAction,
 } from "../lib/api/client";
-import type { NamePick } from "../components/NameCombobox";
+import type { NameComboboxHandle, NamePick } from "../components/NameCombobox";
 import { NameCombobox } from "../components/NameCombobox";
 import { FaceGrid } from "../components/FaceGrid";
+import { ReviewToolbar } from "../components/ReviewToolbar";
+import { ReviewNav, type SkippedItem } from "../components/ReviewNav";
 import { Toast } from "../components/Toast";
 import { EmptyState } from "../components/EmptyState";
+import type { ClusterReviewItem } from "../lib/api/models";
 
 type ToastState = { message: string; token?: string };
+type LastNamed = { id: number; name: string };
 
 export function Review() {
   const qc = useQueryClient();
-  const [selected, setSelected] = useState<Set<number>>(new Set());
   const [toast, setToast] = useState<ToastState | null>(null);
+  const [selected, setSelected] = useState<Set<number>>(new Set());
+  /** Client-side cursor over the loaded queue (prev/next/skip move this). */
+  const [pointer, setPointer] = useState(0);
+  /** Cluster ids the user skipped this session (client-side only). */
+  const [skipSet, setSkipSet] = useState<Set<number>>(new Set());
+  /** Last person named/merged this session — powers the "Same as" quick action. */
+  const [lastNamed, setLastNamed] = useState<LastNamed | null>(null);
+  const comboRef = useRef<NameComboboxHandle>(null);
 
-  const { data: queue, isLoading } = useQuery({ queryKey: qkReview.queue, queryFn: () => fetchReviewQueue() });
-  const { data: people } = useQuery({ queryKey: qk.people, queryFn: fetchPeople });
-  const current = queue?.items[0] ?? null;
+  // --- Queue: load the WHOLE backlog via the cursor so prev/next/skip is local.
+  const queueQ = useInfiniteQuery({
+    queryKey: qkReview.queue,
+    queryFn: ({ pageParam }) => fetchReviewQueue(pageParam),
+    initialPageParam: null as string | null,
+    getNextPageParam: (last) => last.next_cursor,
+  });
+  const { fetchNextPage, hasNextPage, isFetchingNextPage } = queueQ;
+  useEffect(() => {
+    if (hasNextPage && !isFetchingNextPage) void fetchNextPage();
+  }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
+
+  const items: ClusterReviewItem[] = useMemo(
+    () => queueQ.data?.pages.flatMap((p) => p.items) ?? [],
+    [queueQ.data],
+  );
+  const total = queueQ.data?.pages[0]?.total ?? items.length;
+
+  // Clamp the pointer whenever the queue shrinks (server actions remove items)
+  // — render-phase adjustment, not an effect.
+  const safePointer = items.length === 0 ? 0 : Math.min(pointer, items.length - 1);
+  if (pointer !== safePointer) setPointer(safePointer);
+
+  const current = items[safePointer] ?? null;
   const cid = current?.cluster_id ?? 0;
 
-  const { data: faceData } = useQuery({
+  const { data: people } = useQuery({ queryKey: qk.people, queryFn: fetchPeople });
+
+  // --- Faces: load ALL faces of the current cluster (page through the cursor)
+  // so the rendered set matches the header count (fixes the silent 50-cap).
+  const facesQ = useInfiniteQuery({
     queryKey: qkReview.clusterFaces(cid),
-    queryFn: () => fetchClusterFaces(cid),
+    queryFn: ({ pageParam }) => fetchClusterFaces(cid, pageParam),
+    initialPageParam: null as string | null,
+    getNextPageParam: (last) => last.next_cursor,
     enabled: !!current,
   });
+  const facesHasNext = facesQ.hasNextPage;
+  const facesFetchingNext = facesQ.isFetchingNextPage;
+  const facesFetchNext = facesQ.fetchNextPage;
+  useEffect(() => {
+    if (current && facesHasNext && !facesFetchingNext) void facesFetchNext();
+  }, [current, facesHasNext, facesFetchingNext, facesFetchNext]);
 
-  function reloadQueue() {
-    setSelected(new Set());
+  const faces = useMemo(
+    () => facesQ.data?.pages.flatMap((p) => p.faces) ?? [],
+    [facesQ.data],
+  );
+  const facesLoaded = !!facesQ.data && !facesHasNext;
+
+  // --- Default-selected: when a cluster's faces finish loading, select all.
+  // Keyed on the cluster id so switching groups re-selects everything.
+  const selKeyRef = useRef<string>("");
+  useEffect(() => {
+    if (!current || !facesLoaded) return;
+    const key = `${current.cluster_id}`;
+    if (selKeyRef.current === key) return;
+    selKeyRef.current = key;
+    setSelected(new Set(faces.map((f) => f.id)));
+  }, [current, facesLoaded, faces]);
+
+  // Move focus to the combobox when the cluster changes (keyboard-continuous).
+  useEffect(() => {
+    if (current) comboRef.current?.focus();
+  }, [current]);
+
+  // --- Selection helpers ----------------------------------------------------
+  const toggle = useCallback((id: number) => {
+    setSelected((s) => {
+      const n = new Set(s);
+      if (n.has(id)) n.delete(id); else n.add(id);
+      return n;
+    });
+  }, []);
+  const selectAll = useCallback(() => setSelected(new Set(faces.map((f) => f.id))), [faces]);
+  const deselectAll = useCallback(() => setSelected(new Set()), []);
+  const invert = useCallback(() => {
+    setSelected((s) => new Set(faces.filter((f) => !s.has(f.id)).map((f) => f.id)));
+  }, [faces]);
+
+  // --- Queue mutations ------------------------------------------------------
+  function reloadAfterAction() {
+    // The acted-on cluster is removed server-side; refetch the queue. The
+    // pointer stays put, so it now points at the next cluster in line.
+    selKeyRef.current = "";
     void qc.invalidateQueries({ queryKey: qkReview.queue });
-    void qc.invalidateQueries({ queryKey: qk.people });   // naming/marking changes the people list
-    if (current) void qc.invalidateQueries({ queryKey: qkReview.clusterFaces(cid) });
+    void qc.invalidateQueries({ queryKey: qk.people });
+    void qc.invalidateQueries({ queryKey: qkReview.clusterFaces(cid) });
   }
 
   function onActionError(e: unknown) {
     if (e instanceof ApiError && e.code === "cluster_superseded") {
       setToast({ message: "This group changed — reloaded." });
-      reloadQueue();
+      reloadAfterAction();
     } else {
       setToast({ message: e instanceof Error ? e.message : "Action failed." });
     }
   }
 
   const nameMut = useMutation({
-    mutationFn: (pick: NamePick) => nameCluster(cid, current!.version, pick),
-    onSuccess: (r) => { setToast({ message: "Named.", token: r.undo_token }); reloadQueue(); },
-    onError: onActionError,
-  });
-  const napMut = useMutation({
-    mutationFn: () => notAPerson(cid, current!.version),
-    onSuccess: (r) => { setToast({ message: "Marked not a person.", token: r.undo_token }); reloadQueue(); },
-    onError: onActionError,
-  });
-  const ejectMut = useMutation({
-    mutationFn: () => ejectFaces(cid, current!.version, [...selected]),
-    onSuccess: (r) => { setToast({ message: `Removed ${r.ejected} face(s).`, token: r.undo_token }); reloadQueue(); },
-    onError: onActionError,
-  });
-  const undoMut = useMutation({
-    mutationFn: (token: string) => undoAction(token),
-    onSuccess: () => { setToast(null); reloadQueue(); },
+    // Always pass face_ids so the backend ejects deselected faces atomically.
+    mutationFn: (pick: NamePick) =>
+      nameCluster(cid, current!.version, { ...pick, face_ids: [...selected] }),
+    onSuccess: (r, pick) => {
+      setToast({ message: "Named.", token: r.undo_token });
+      // Remember who we just named for the "Same as" quick action.
+      if ("person_id" in pick) {
+        const p = people?.items.find((pp) => pp.id === pick.person_id);
+        if (p) setLastNamed({ id: p.id, name: p.name });
+      } else if ("name" in pick) {
+        setLastNamed({ id: r.person_id, name: pick.name });
+      }
+      reloadAfterAction();
+    },
     onError: onActionError,
   });
 
-  if (isLoading) return <div className="opacity-60">Loading…</div>;
+  const napMut = useMutation({
+    mutationFn: () => notAPerson(cid, current!.version),
+    onSuccess: (r) => { setToast({ message: "Marked not a person.", token: r.undo_token }); reloadAfterAction(); },
+    onError: onActionError,
+  });
+
+  const undoMut = useMutation({
+    mutationFn: (token: string) => undoAction(token),
+    onSuccess: () => { setToast(null); reloadAfterAction(); },
+    onError: onActionError,
+  });
+
+  const busy = nameMut.isPending || napMut.isPending || undoMut.isPending;
+
+  // --- Navigation (client-side) ---------------------------------------------
+  const goPrev = useCallback(() => setPointer((p) => Math.max(0, p - 1)), []);
+  const goNext = useCallback(
+    () => setPointer((p) => Math.min(items.length - 1, p + 1)),
+    [items.length],
+  );
+  const skip = useCallback(() => {
+    if (!current) return;
+    setSkipSet((s) => new Set(s).add(current.cluster_id));
+    setPointer((p) => Math.min(items.length - 1, p + 1));
+  }, [current, items.length]);
+  const jumpTo = useCallback((clusterId: number) => {
+    const idx = items.findIndex((it) => it.cluster_id === clusterId);
+    if (idx >= 0) {
+      setSkipSet((s) => { const n = new Set(s); n.delete(clusterId); return n; });
+      setPointer(idx);
+    }
+  }, [items]);
+
+  const sameAsLast = useCallback(() => {
+    if (!current || !lastNamed) return;
+    nameMut.mutate({ person_id: lastNamed.id });
+  }, [current, lastNamed, nameMut]);
+
+  // Skipped list for the nav menu (1-based position within the loaded queue).
+  const skippedItems: SkippedItem[] = useMemo(
+    () => items
+      .map((it, i) => ({ it, i }))
+      .filter(({ it }) => skipSet.has(it.cluster_id))
+      .map(({ it, i }) => ({ cluster_id: it.cluster_id, position: i + 1, size: it.size })),
+    [items, skipSet],
+  );
+
+  // --- Keyboard shortcuts ---------------------------------------------------
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (!current || busy) return;
+      // Don't hijack typing in the combobox (it handles its own keys).
+      const t = e.target as HTMLElement | null;
+      const typing = t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable);
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.key === "ArrowLeft") { e.preventDefault(); goPrev(); return; }
+      if (e.key === "ArrowRight") { e.preventDefault(); goNext(); return; }
+      if (typing) return; // letter shortcuts only when not typing
+      const k = e.key.toLowerCase();
+      if (k === "a") { e.preventDefault(); selectAll(); }
+      else if (k === "s") { e.preventDefault(); skip(); }
+      else if (k === "x") { e.preventDefault(); napMut.mutate(); }
+      else if (k === "p" && lastNamed) { e.preventDefault(); sameAsLast(); }
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [current, busy, goPrev, goNext, selectAll, skip, napMut, lastNamed, sameAsLast]);
+
+  // --- Render ---------------------------------------------------------------
+  if (queueQ.isLoading) return <div className="opacity-60">Loading…</div>;
+
   if (!current) {
     return (
       <>
@@ -77,34 +227,61 @@ export function Review() {
     );
   }
 
-  const faces = faceData?.faces ?? [];
-  const busy = nameMut.isPending || napMut.isPending || ejectMut.isPending || undoMut.isPending;
+  const quickBtn =
+    "px-3 py-1.5 text-sm bg-surface rounded border border-white/15 " +
+    "hover:ring-1 hover:ring-accent disabled:opacity-40";
 
   return (
     <div data-testid="review" className="space-y-4 max-w-4xl">
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-3">
         <h1 className="text-xl font-bold">Who is this?</h1>
-        <span className="text-sm opacity-60">{queue?.items.length} group(s) left · {current.size} faces</span>
+        <ReviewNav
+          position={safePointer + 1}
+          total={total}
+          canPrev={safePointer > 0}
+          canNext={safePointer < items.length - 1}
+          onPrev={goPrev}
+          onNext={goNext}
+          skipped={skippedItems}
+          onJump={jumpTo}
+          disabled={busy}
+        />
       </div>
 
-      <FaceGrid faces={faces} selected={selected}
-        onToggle={(id) => setSelected((s) => {
-          const n = new Set(s);
-          if (n.has(id)) n.delete(id); else n.add(id);
-          return n;
-        })} />
+      <ReviewToolbar
+        selectedCount={selected.size}
+        total={faces.length}
+        onSelectAll={selectAll}
+        onDeselectAll={deselectAll}
+        onInvert={invert}
+        disabled={busy}
+      />
 
+      <FaceGrid faces={faces} selected={selected} onToggle={toggle} />
+
+      {/* Hero: Name ⇄ Merge combobox on its own boxed row. */}
+      <div className="border border-white/15 rounded-lg p-3 bg-surface/40">
+        <NameCombobox
+          ref={comboRef}
+          people={people?.items ?? []}
+          selectedCount={selected.size}
+          disabled={busy}
+          onPick={(pick) => nameMut.mutate(pick)}
+        />
+      </div>
+
+      {/* Quick actions row. */}
       <div className="flex flex-wrap items-center gap-3">
-        <div className="w-64">
-          <NameCombobox people={people?.items ?? []} disabled={busy} onPick={(pick) => nameMut.mutate(pick)} />
-        </div>
-        <button type="button" disabled={busy} onClick={() => napMut.mutate()}
-          className="px-3 py-1.5 text-sm bg-surface rounded border border-white/15 hover:ring-1 hover:ring-accent disabled:opacity-40">
-          Not a person
+        {lastNamed && (
+          <button type="button" className={quickBtn} disabled={busy} onClick={sameAsLast}>
+            Same as "{lastNamed.name}" <span className="opacity-50">(P)</span>
+          </button>
+        )}
+        <button type="button" className={quickBtn} disabled={busy} onClick={skip}>
+          Skip <span className="opacity-50">(S)</span>
         </button>
-        <button type="button" disabled={busy || selected.size === 0} onClick={() => ejectMut.mutate()}
-          className="px-3 py-1.5 text-sm bg-surface rounded border border-white/15 hover:ring-1 hover:ring-accent disabled:opacity-40">
-          Remove {selected.size > 0 ? `${selected.size} ` : ""}selected
+        <button type="button" className={quickBtn} disabled={busy} onClick={() => napMut.mutate()}>
+          Not a person <span className="opacity-50">(X)</span>
         </button>
       </div>
 

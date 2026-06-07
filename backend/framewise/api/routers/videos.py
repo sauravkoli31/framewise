@@ -1,6 +1,6 @@
-from fastapi import APIRouter, Query
+from fastapi import APIRouter
 from fastapi.responses import JSONResponse
-from sqlalchemy import select, func, distinct
+from sqlalchemy import select, func, distinct, union_all, case, or_, and_, String
 
 from framewise.api.deps import get_engine
 from framewise.contracts.envelope import ok, error, encode_cursor, decode_cursor
@@ -12,6 +12,29 @@ from framewise.discovery.rows import same_folder, with_same_people
 router = APIRouter()
 PAGE = 60
 _INT64_MAX = 2**63 - 1   # SQLite INTEGER is signed 64-bit; binding a larger int raises OverflowError
+_SORTS = {"newest", "oldest", "longest", "recent_watch", "largest"}
+
+
+def _parse_csv(raw: str) -> list[str]:
+    """Parse a comma-separated string into stripped, lower-cased, deduped tokens."""
+    out: list[str] = []
+    for tok in raw.split(","):
+        tok = tok.strip().lower()
+        if tok:
+            out.append(tok)
+    return list(dict.fromkeys(out))
+
+
+def _clamp_size(raw: int | None) -> int | None:
+    """Clamp a size bound (bytes) into the SQLite signed-64 range; None passes through.
+    Negatives become 0 so an absurd lower bound can't accidentally exclude everything."""
+    if raw is None:
+        return None
+    if raw < 0:
+        return 0
+    if raw > _INT64_MAX:
+        return _INT64_MAX
+    return raw
 
 
 def _parse_ids(raw: str) -> list[int]:
@@ -44,42 +67,135 @@ def _safe_decode_cursor(cursor: str | None) -> int:
 
 
 @router.get("/videos",
-            responses={200: {"description": "Videos, optionally filtered by people or ids"},
+            responses={200: {"description": "Videos, optionally filtered/searched/sorted"},
                        422: {"description": "Request validation error"}})
 def list_videos(people: str | None = None, match: str = "AND",
-                ids: str | None = None, cursor: str | None = None):
+                ids: str | None = None, cursor: str | None = None,
+                q: str | None = None, clusters: str | None = None,
+                filetype: str | None = None,
+                size_min: int | None = None, size_max: int | None = None,
+                sort: str = "newest"):
     off = _safe_decode_cursor(cursor)
+    is_and = match.upper() == "AND"
+    sort = sort if sort in _SORTS else "newest"
     with make_session_factory(get_engine())() as s:
         stmt = select(Video).where(Video.deleted == False)  # noqa: E712
         if ids is not None:
             # batch fetch by id (e.g. a detail page's same_folder/similar lists) —
             # an explicit empty/all-invalid set correctly yields no rows.
             stmt = stmt.where(Video.id.in_(_parse_ids(ids)))
-        if people:
-            pids = _parse_ids(people)   # dedupe so AND's len(pids) matches DISTINCT count
+
+        # --- union match across people + clusters selectors ---------------------
+        pids = _parse_ids(people) if people else []
+        cids = _parse_ids(clusters) if clusters else []
+        n_selectors = len(pids) + len(cids)
+        if n_selectors:
+            # Each (video_id, selector_key) row marks one selector a video satisfies.
+            # selector_key is namespaced ("p:<id>" / "c:<id>") so a person id and a
+            # cluster id with the same numeric value never collide.
+            legs = []
             if pids:
-                sub = (select(Face.video_id)
-                       .where(Face.person_id.in_(pids), Face.ignored == False)  # noqa: E712
-                       .group_by(Face.video_id))
-                if match.upper() == "AND":
-                    sub = sub.having(func.count(distinct(Face.person_id)) == len(pids))
-                stmt = stmt.where(Video.id.in_(sub))
-        rows = s.scalars(stmt.order_by(Video.id).offset(off).limit(PAGE + 1)).all()
-        items = []
-        for v in rows[:PAGE]:
-            playable = bool(v.playable)
-            try:
-                vs = VideoStatus(v.status)
-                cs = CardStatus.from_video(vs)
-                if vs == VideoStatus.READY and not playable:
-                    cs = CardStatus.PREVIEW_ONLY
-                status = cs.value
-            except ValueError:
-                status = CardStatus.PROBING.value
-            items.append({"id": v.id, "filename": v.filename, "thumb_sha": v.thumbnail_sha,
-                          "status": status, "playable": playable, "duration": v.duration})
+                legs.append(
+                    select(Face.video_id.label("vid"),
+                           ("p:" + func.cast(Face.person_id, String)).label("sel"))
+                    .where(Face.person_id.in_(pids), Face.ignored == False)  # noqa: E712
+                    .distinct())
+            if cids:
+                legs.append(
+                    select(Face.video_id.label("vid"),
+                           ("c:" + func.cast(Face.cluster_id, String)).label("sel"))
+                    .where(Face.cluster_id.in_(cids), Face.ignored == False)  # noqa: E712
+                    .distinct())
+            matched = union_all(*legs).subquery()
+            sub = select(matched.c.vid).group_by(matched.c.vid)
+            if is_and:
+                # AND ⇒ every selected selector matched (count distinct == n).
+                sub = sub.having(func.count(distinct(matched.c.sel)) == n_selectors)
+            stmt = stmt.where(Video.id.in_(sub))
+
+        # --- q: filename OR associated non-ignored person name ------------------
+        rank = None
+        if q and q.strip():
+            ql = q.strip().lower()
+            like = f"%{ql}%"
+            prefix = f"{ql}%"
+            name_match = (select(Face.video_id)
+                          .join(Person, Person.id == Face.person_id)
+                          .where(Face.ignored == False,  # noqa: E712
+                                 func.lower(Person.name).like(like)))
+            stmt = stmt.where(or_(func.lower(Video.filename).like(like),
+                                  Video.id.in_(name_match)))
+            # Rank: exact filename (0) < prefix filename (1) < other substring (2).
+            rank = case(
+                (func.lower(Video.filename) == ql, 0),
+                (func.lower(Video.filename).like(prefix), 1),
+                else_=2,
+            )
+
+        # --- filetype: container (fallback to filename extension) ---------------
+        if filetype:
+            exts = _parse_csv(filetype)
+            if exts:
+                conds = [func.lower(Video.container).in_(exts)]
+                # Accept the trailing filename extension when container is null/blank.
+                blank = or_(Video.container.is_(None), Video.container == "")
+                for ext in exts:
+                    conds.append(and_(blank, func.lower(Video.filename).like(f"%.{ext}")))
+                stmt = stmt.where(or_(*conds))
+
+        # --- size bounds (bytes, inclusive) ------------------------------------
+        smin, smax = _clamp_size(size_min), _clamp_size(size_max)
+        if smin is not None:
+            stmt = stmt.where(Video.size >= smin)
+        if smax is not None:
+            stmt = stmt.where(Video.size <= smax)
+
+        # --- sort (always end with Video.id for stable offset pagination) ------
+        if sort == "recent_watch":
+            stmt = stmt.outerjoin(WatchHistory, WatchHistory.video_id == Video.id)
+
+        order = list(_order_by(sort))
+        if rank is not None:
+            order = [rank.asc()] + order
+        stmt = stmt.order_by(*order)
+
+        rows = s.scalars(stmt.offset(off).limit(PAGE + 1)).all()
+        items = [_card(v) for v in rows[:PAGE]]
         nxt = encode_cursor(off + PAGE) if len(rows) > PAGE else None
     return ok({"items": items, "next_cursor": nxt})
+
+
+def _order_by(sort: str):
+    """Order-by clauses for a sort, with Video.id appended as a stable tiebreaker.
+    fs_created uses NULLS-LAST emulation (a flag column first) so unset dates and
+    unwatched videos always sink to the bottom regardless of asc/desc direction."""
+    if sort == "oldest":
+        return (Video.fs_created.is_(None).asc(), Video.fs_created.asc(), Video.id.asc())
+    if sort == "longest":
+        return (Video.duration.is_(None).asc(), Video.duration.desc(), Video.id.desc())
+    if sort == "recent_watch":
+        return (WatchHistory.watched_at.is_(None).asc(),
+                WatchHistory.watched_at.desc(), Video.id.desc())
+    if sort == "largest":
+        return (Video.size.is_(None).asc(), Video.size.desc(), Video.id.desc())
+    # newest (default)
+    return (Video.fs_created.is_(None).asc(), Video.fs_created.desc(), Video.id.desc())
+
+
+def _card(v: Video) -> dict:
+    playable = bool(v.playable)
+    try:
+        vs = VideoStatus(v.status)
+        cs = CardStatus.from_video(vs)
+        if vs == VideoStatus.READY and not playable:
+            cs = CardStatus.PREVIEW_ONLY
+        status = cs.value
+    except ValueError:
+        status = CardStatus.PROBING.value
+    return {"id": v.id, "filename": v.filename, "thumb_sha": v.thumbnail_sha,
+            "status": status, "playable": playable, "duration": v.duration,
+            "size": v.size,
+            "fs_created": v.fs_created.isoformat() if v.fs_created else None}
 
 
 @router.get("/videos/{video_id}", responses={404: {"description": "Video not found"}})

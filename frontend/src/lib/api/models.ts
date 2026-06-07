@@ -7,6 +7,14 @@ export interface VideoCard {
   status: CardStatus;
   playable: boolean;
   duration: number | null;
+  /**
+   * Bytes on disk (spec §5.2). Optional for backward compatibility with
+   * existing call sites; the API always populates it. Treat absent/`undefined`
+   * the same as "unknown" in UI.
+   */
+  size?: number;
+  /** ISO capture/created date (spec §5.2), or null when unknown. */
+  fs_created?: string | null;
 }
 
 export interface FeedRow {
@@ -40,6 +48,17 @@ export interface ClusterFace {
   det_score: number;
 }
 
+/**
+ * Response shape for `GET /clusters/review`. `total` is the count of ALL
+ * unreviewed clusters (the backlog), used by the People banner and the
+ * Shell nav badge — distinct from the page length of `items`.
+ */
+export interface ReviewQueueResponse {
+  items: ClusterReviewItem[];
+  next_cursor: string | null;
+  total: number;
+}
+
 export interface VideoDetail {
   id: number;
   filename: string;
@@ -61,6 +80,26 @@ export interface VideoDetail {
 }
 
 export type MatchMode = "AND" | "OR";
+
+/** Library/Home result ordering. Default is "newest". */
+export type SortMode = "newest" | "oldest" | "longest" | "recent_watch" | "largest";
+
+/**
+ * Full filter set for the Library/Home results grid. Lives in the URL
+ * (see spec §7) and is consumed by `fetchVideos`. All fields optional so
+ * callers can build it up incrementally; `cursor` carries pagination.
+ */
+export interface VideoFilters {
+  people?: number[];
+  clusters?: number[];
+  match?: MatchMode;
+  q?: string;
+  filetype?: string[];
+  size_min?: number;
+  size_max?: number;
+  sort?: SortMode;
+  cursor?: string | null;
+}
 
 export interface JobRow {
   id: number; type: string; status: string; attempts: number;
