@@ -120,6 +120,11 @@ export function renamePerson(id: number, name: string) {
 
 export const qkReview = {
   queue: ["clusters", "review"] as const,
+  // Lightweight "first page + total" read for the nav badge / People banner /
+  // Library people-strip. MUST be a distinct key from `queue` (which Review uses
+  // as an infinite query) so the two result shapes never share a cache entry —
+  // it's still prefix-matched by invalidations of `queue`.
+  summary: ["clusters", "review", "summary"] as const,
   clusterFaces: (cid: number) => ["clusters", cid, "faces"] as const,
 };
 

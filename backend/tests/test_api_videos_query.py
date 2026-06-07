@@ -175,6 +175,26 @@ def test_filetype_container_and_extension_fallback(monkeypatch, tmp_path):
         get_engine.cache_clear()
 
 
+def test_filetype_matches_ffprobe_multi_container(monkeypatch, tmp_path):
+    """ffprobe stores container as a comma-joined format list, e.g.
+    'mov,mp4,m4a,3gp,3g2,mj2' — never a bare 'mp4'. filetype=mp4 must still
+    match such a video (via the filename extension and/or a container token).
+    Regression for the live bug where these returned 0 items."""
+    client, eng = _client(monkeypatch, tmp_path)
+    try:
+        with make_session_factory(eng)() as s:
+            src = Source(label="m", root_path="/m"); s.add(src); s.flush()
+            v = Video(source_id=src.id, abs_path="/clip.mp4", content_hash="clip",
+                      filename="clip.mp4", status="ready",
+                      container="mov,mp4,m4a,3gp,3g2,mj2", size=1000)
+            s.add(v); s.commit(); vid_id = v.id
+        assert set(_ids(client.get("/api/videos?filetype=mp4"))) == {vid_id}
+        assert set(_ids(client.get("/api/videos?filetype=mov"))) == {vid_id}
+        assert _ids(client.get("/api/videos?filetype=mkv")) == []
+    finally:
+        get_engine.cache_clear()
+
+
 # --- size bounds -------------------------------------------------------------
 
 def test_size_min_max_bounds(monkeypatch, tmp_path):

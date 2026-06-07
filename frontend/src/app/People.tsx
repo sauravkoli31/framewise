@@ -8,7 +8,7 @@ import { EmptyState } from "../components/EmptyState";
 
 function ReviewBanner() {
   const { data, isLoading, isError } = useQuery({
-    queryKey: qkReview.queue,
+    queryKey: qkReview.summary,
     queryFn: () => fetchReviewQueue(),
   });
   const total = data?.total ?? 0;

@@ -1,6 +1,6 @@
 from fastapi import APIRouter
 from fastapi.responses import JSONResponse
-from sqlalchemy import select, func, distinct, union_all, case, or_, and_, String
+from sqlalchemy import select, func, distinct, union_all, case, or_, String
 
 from framewise.api.deps import get_engine
 from framewise.contracts.envelope import ok, error, encode_cursor, decode_cursor
@@ -132,15 +132,20 @@ def list_videos(people: str | None = None, match: str = "AND",
                 else_=2,
             )
 
-        # --- filetype: container (fallback to filename extension) ---------------
+        # --- filetype: match the real filename extension, or the requested type
+        #     as a token in ffprobe's comma-joined container list (e.g.
+        #     "mov,mp4,m4a,3gp,3g2,mj2") — container is rarely a bare "mp4". -----
         if filetype:
-            exts = _parse_csv(filetype)
+            exts = [e.lower() for e in _parse_csv(filetype)]
             if exts:
-                conds = [func.lower(Video.container).in_(exts)]
-                # Accept the trailing filename extension when container is null/blank.
-                blank = or_(Video.container.is_(None), Video.container == "")
+                conds = []
                 for ext in exts:
-                    conds.append(and_(blank, func.lower(Video.filename).like(f"%.{ext}")))
+                    conds.append(func.lower(Video.filename).like(f"%.{ext}"))
+                    c = func.lower(func.coalesce(Video.container, ""))
+                    conds.append(c == ext)
+                    conds.append(c.like(f"{ext},%"))
+                    conds.append(c.like(f"%,{ext}"))
+                    conds.append(c.like(f"%,{ext},%"))
                 stmt = stmt.where(or_(*conds))
 
         # --- size bounds (bytes, inclusive) ------------------------------------

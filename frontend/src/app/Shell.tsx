@@ -7,7 +7,7 @@ const link = ({ isActive }: { isActive: boolean }) =>
   `px-2 py-1 rounded ${isActive ? "text-accent" : "opacity-70 hover:opacity-100"}`;
 
 function useReviewTotal() {
-  const { data } = useQuery({ queryKey: qkReview.queue, queryFn: () => fetchReviewQueue() });
+  const { data } = useQuery({ queryKey: qkReview.summary, queryFn: () => fetchReviewQueue() });
   return data?.total ?? 0;
 }
 

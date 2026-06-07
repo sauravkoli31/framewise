@@ -25,7 +25,7 @@ export function PeopleStrip({
   onChange: (next: { people: number[]; clusters: number[]; match?: MatchMode }) => void;
 }) {
   const peopleQ = useQuery({ queryKey: qk.people, queryFn: fetchPeople });
-  const reviewQ = useQuery({ queryKey: qkReview.queue, queryFn: () => fetchReviewQueue() });
+  const reviewQ = useQuery({ queryKey: qkReview.summary, queryFn: () => fetchReviewQueue() });
 
   const named = peopleQ.data?.items ?? [];
   const groups = reviewQ.data?.items ?? [];

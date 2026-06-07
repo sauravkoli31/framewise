@@ -24,3 +24,13 @@ test("/people renders the People screen", async () => {
   renderAt("/people");
   expect(await screen.findByTestId("people")).toBeInTheDocument();
 });
+
+// Regression: Shell's nav badge reads the review queue with a plain useQuery
+// while Review reads it as an infinite query. They must use DISTINCT cache keys
+// or TanStack's createResult throws ("can't access property length") because the
+// non-infinite cache entry has no `.pages`. Mounting /review inside Shell (one
+// QueryClient) reproduces it.
+test("/review renders inside Shell without a query-key shape clash", async () => {
+  renderAt("/review");
+  expect(await screen.findByTestId("review")).toBeInTheDocument();
+});
