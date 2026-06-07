@@ -1,10 +1,32 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { fetchPeople, qk, renamePerson } from "../lib/api/client";
+import { fetchPeople, fetchReviewQueue, qk, qkReview, renamePerson } from "../lib/api/client";
 import type { Person } from "../lib/api/models";
 import { artifactUrl } from "../lib/format";
 import { EmptyState } from "../components/EmptyState";
+
+function ReviewBanner() {
+  const { data, isLoading, isError } = useQuery({
+    queryKey: qkReview.queue,
+    queryFn: () => fetchReviewQueue(),
+  });
+  const total = data?.total ?? 0;
+  if (isLoading || isError || total <= 0) return null;
+  return (
+    <div
+      data-testid="review-banner"
+      className="mb-4 flex items-center justify-between gap-3 rounded-lg border border-accent/30 bg-accent/10 px-4 py-3"
+    >
+      <span className="text-sm">
+        {total} face group{total === 1 ? "" : "s"} waiting to be named
+      </span>
+      <Link to="/review" className="shrink-0 text-sm font-medium text-accent hover:underline">
+        Review now →
+      </Link>
+    </div>
+  );
+}
 
 function PersonCard({ p }: { p: Person }) {
   const qc = useQueryClient();
@@ -50,12 +72,20 @@ export function People() {
   if (isLoading) return <div className="opacity-60">Loading…</div>;
   const people = data?.items ?? [];
   if (people.length === 0) {
-    return <EmptyState title="No people yet"
-      hint="Once videos are scanned, recognized faces are grouped here for naming." />;
+    return (
+      <>
+        <ReviewBanner />
+        <EmptyState title="No people yet"
+          hint="Once videos are scanned, recognized faces are grouped here for naming." />
+      </>
+    );
   }
   return (
-    <div data-testid="people" className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-3">
-      {people.map((p) => <PersonCard key={p.id} p={p} />)}
-    </div>
+    <>
+      <ReviewBanner />
+      <div data-testid="people" className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-3">
+        {people.map((p) => <PersonCard key={p.id} p={p} />)}
+      </div>
+    </>
   );
 }

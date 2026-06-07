@@ -2,7 +2,8 @@ import { http, HttpResponse } from "msw";
 
 const card = (id: number, over: Record<string, unknown> = {}) => ({
   id, filename: `video-${id}.mp4`, thumb_sha: null,
-  status: "ready", playable: true, duration: 42, ...over,
+  status: "ready", playable: true, duration: 42,
+  size: id * 1_000_000, fs_created: `2026-01-0${(id % 9) + 1}T00:00:00Z`, ...over,
 });
 
 export const handlers = [
@@ -32,12 +33,45 @@ export const handlers = [
 
   http.get("/api/videos", ({ request }) => {
     const url = new URL(request.url);
-    if (url.searchParams.get("ids")) {
-      const ids = (url.searchParams.get("ids") ?? "").split(",").map(Number);
+    const sp = url.searchParams;
+    if (sp.get("ids")) {
+      const ids = (sp.get("ids") ?? "").split(",").map(Number);
       return HttpResponse.json({ ok: true, data: { items: ids.map((i) => card(i)), next_cursor: null } });
     }
-    return HttpResponse.json({ ok: true,
-      data: { items: [card(1), card(2), card(3)], next_cursor: null } });
+
+    // Base set; the new query params are honored minimally so feature-agent
+    // tests can exercise them. Existing default behavior (no params) is intact.
+    let items = [card(1), card(2), card(3)];
+
+    const q = sp.get("q");
+    if (q) items = items.filter((c) => c.filename.toLowerCase().includes(q.toLowerCase()));
+
+    const filetype = sp.get("filetype");
+    if (filetype) {
+      const exts = filetype.split(",").map((s) => s.trim().toLowerCase());
+      items = items.filter((c) => exts.some((ext) => c.filename.toLowerCase().endsWith(`.${ext}`)));
+    }
+
+    const sizeMin = sp.get("size_min");
+    if (sizeMin) items = items.filter((c) => c.size >= Number(sizeMin));
+    const sizeMax = sp.get("size_max");
+    if (sizeMax) items = items.filter((c) => c.size <= Number(sizeMax));
+
+    // clusters filter: presence narrows to a single representative card so
+    // multi-select group flows have something deterministic to assert on.
+    if (sp.get("clusters")) {
+      const first = Number((sp.get("clusters") ?? "").split(",")[0]);
+      const matched = items.filter((c) => c.id === first);
+      items = matched.length ? matched : [card(first)];
+    }
+
+    const sort = sp.get("sort");
+    if (sort === "oldest") items = [...items].sort((a, b) => a.id - b.id);
+    else if (sort === "largest") items = [...items].sort((a, b) => b.size - a.size);
+    else if (sort === "longest") items = [...items].sort((a, b) => (b.duration ?? 0) - (a.duration ?? 0));
+    else if (sort === "newest") items = [...items].sort((a, b) => b.id - a.id);
+
+    return HttpResponse.json({ ok: true, data: { items, next_cursor: null } });
   }),
 
   http.get("/api/people", () =>
@@ -49,7 +83,7 @@ export const handlers = [
   http.get("/api/clusters/review", () =>
     HttpResponse.json({ ok: true, data: { items: [
       { cluster_id: 1, version: 1, size: 5, status: "unreviewed", sample_crops: ["aa", "bb"] },
-    ], next_cursor: null } })),
+    ], next_cursor: null, total: 1 } })),
   http.get("/api/clusters/:cid/faces", () =>
     HttpResponse.json({ ok: true, data: { faces: [
       { id: 1, crop_sha: "aa", det_score: 0.9 }, { id: 2, crop_sha: "bb", det_score: 0.8 },

@@ -1,6 +1,7 @@
 import type {
   ActivitySnapshot,
-  ClusterFace, ClusterReviewItem, FeedRow, MatchMode, Person, VideoCard, VideoDetail,
+  ClusterFace, FeedRow, MatchMode, Person, ReviewQueueResponse, SortMode,
+  VideoCard, VideoDetail,
 } from "./models";
 
 async function parseJson(res: Response) {
@@ -70,10 +71,30 @@ export function fetchVideo(id: number) {
   return apiGet<VideoDetail>(`/videos/${id}`);
 }
 
-export function fetchVideos(opts: { people?: number[]; match?: MatchMode; ids?: number[]; cursor?: string | null }) {
+export function fetchVideos(opts: {
+  people?: number[];
+  match?: MatchMode;
+  ids?: number[];
+  cursor?: string | null;
+  q?: string;
+  clusters?: number[];
+  filetype?: string[];
+  size_min?: number;
+  size_max?: number;
+  sort?: SortMode;
+}) {
   const p = new URLSearchParams();
   if (opts.people?.length) { p.set("people", opts.people.join(",")); p.set("match", opts.match ?? "AND"); }
+  if (opts.clusters?.length) {
+    p.set("clusters", opts.clusters.join(","));
+    if (!opts.people?.length) p.set("match", opts.match ?? "AND");
+  }
   if (opts.ids?.length) p.set("ids", opts.ids.join(","));
+  if (opts.q) p.set("q", opts.q);
+  if (opts.filetype?.length) p.set("filetype", opts.filetype.join(","));
+  if (opts.size_min != null) p.set("size_min", String(opts.size_min));
+  if (opts.size_max != null) p.set("size_max", String(opts.size_max));
+  if (opts.sort) p.set("sort", opts.sort);
   if (opts.cursor) p.set("cursor", opts.cursor);
   const q = p.toString();
   return apiGet<VideoPage>(`/videos${q ? `?${q}` : ""}`);
@@ -85,7 +106,7 @@ export function saveWatch(id: number, position_s: number, completed = false) {
 
 export function fetchReviewQueue(cursor?: string | null) {
   const q = cursor ? `?cursor=${encodeURIComponent(cursor)}` : "";
-  return apiGet<{ items: ClusterReviewItem[]; next_cursor: string | null }>(`/clusters/review${q}`);
+  return apiGet<ReviewQueueResponse>(`/clusters/review${q}`);
 }
 
 export function fetchClusterFaces(cid: number, cursor?: string | null) {
@@ -124,8 +145,11 @@ export const qkSources = ["sources"] as const;
 export interface NameResult { undo_token: string; person_id: number; cluster_version: number; }
 
 export function nameCluster(cid: number, version: number,
-                            opts: { person_id?: number; name?: string }) {
-  return apiPost<NameResult>(`/clusters/${cid}/name`, { version, ...opts });
+                            opts: { person_id?: number; name?: string; face_ids?: number[] }) {
+  const { face_ids, ...rest } = opts;
+  const body: Record<string, unknown> = { version, ...rest };
+  if (face_ids) body.face_ids = face_ids;
+  return apiPost<NameResult>(`/clusters/${cid}/name`, body);
 }
 export function notAPerson(cid: number, version: number) {
   return apiPost<{ undo_token: string }>(`/clusters/${cid}/not-a-person`, { version });

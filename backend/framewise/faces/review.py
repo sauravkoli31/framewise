@@ -37,10 +37,18 @@ def _log(session: Session, kind: str, snapshot: dict) -> str:
 
 
 def name_cluster(session: Session, cluster_id: int, version: int,
-                 name: str | None = None, person_id: int | None = None) -> dict:
-    """Assign every face in the cluster to a person (existing `person_id` or a new
-    one named `name`), LOCK them (person_id authoritative + locked=True), mark the
-    cluster 'named', bump its version, and record an undo snapshot."""
+                 name: str | None = None, person_id: int | None = None,
+                 face_ids: list[int] | None = None) -> dict:
+    """Assign faces in the cluster to a person (existing `person_id` or a new one
+    named `name`), LOCK them (person_id authoritative + locked=True), mark the
+    cluster 'named', bump its version, and record an undo snapshot.
+
+    When `face_ids` is None (default): assign EVERY face in the cluster.
+    When `face_ids` is provided: assign ONLY those faces (stray ids that don't
+    belong to this cluster are ignored), and eject every OTHER face in the cluster
+    back to unsorted (person_id/cluster_id NULL, unlocked) + add CANNOT-link
+    constraints to a kept representative — all in ONE transaction with a SINGLE
+    version bump and a SINGLE undo token that reverses the whole operation."""
     c = session.get(FaceCluster, cluster_id)
     if c is None:
         raise ReviewError("cluster not found")
@@ -53,13 +61,35 @@ def name_cluster(session: Session, cluster_id: int, version: int,
         person = Person(name=name); session.add(person); session.flush()
     else:
         raise ReviewError("name or person_id required")
-    faces = list(session.scalars(select(Face).where(Face.cluster_id == cluster_id)))
-    snap = {"kind": "name", "cluster_id": cluster_id, "faces": _snapshot_faces(faces),
+    all_faces = list(session.scalars(select(Face).where(Face.cluster_id == cluster_id)))
+
+    if face_ids is None:
+        assigned, ejected = all_faces, []
+    else:
+        keep = set(face_ids)
+        assigned = [f for f in all_faces if f.id in keep]
+        ejected = [f for f in all_faces if f.id not in keep]
+        if not assigned:
+            raise ReviewError("no matching faces to assign")
+
+    # one snapshot covering BOTH the assigned faces and the ejected faces so a
+    # single undo restores the entire operation
+    snap = {"kind": "name", "cluster_id": cluster_id,
+            "faces": _snapshot_faces(assigned + ejected),
             "clusters": _snapshot_clusters([c]),
-            "created_person_id": (person.id if name and person_id is None else None)}
-    for f in faces:
+            "created_person_id": (person.id if name and person_id is None else None),
+            "constraints": []}
+    for f in assigned:
         f.person_id = person.id
         f.locked = True
+    rep = assigned[0].id if assigned else None
+    for f in ejected:
+        f.person_id = None
+        f.cluster_id = None
+        f.locked = False
+        if rep is not None:
+            session.add(FaceConstraint(face_a=f.id, face_b=rep, type="CANNOT"))
+            snap["constraints"].append([f.id, rep])
     c.status = "named"
     c.version += 1
     c.person_id = person.id                 # point the cluster at the canonical person
