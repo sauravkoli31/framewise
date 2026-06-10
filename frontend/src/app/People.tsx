@@ -5,6 +5,8 @@ import { fetchPeople, fetchReviewQueue, qk, qkReview, renamePerson } from "../li
 import type { Person } from "../lib/api/models";
 import { artifactUrl } from "../lib/format";
 import { EmptyState } from "../components/EmptyState";
+import { ImageSizeSlider } from "../components/ImageSizeSlider";
+import { useTileSize } from "../hooks/useTileSize";
 
 function ReviewBanner() {
   const { data, isLoading, isError } = useQuery({
@@ -69,6 +71,8 @@ function PersonCard({ p }: { p: Person }) {
 
 export function People() {
   const { data, isLoading } = useQuery({ queryKey: qk.people, queryFn: fetchPeople });
+  /** Person-card min width (px), user-adjustable + persisted. */
+  const [tile, setTile] = useTileSize("people-tile", 150);
   if (isLoading) return <div className="opacity-60">Loading…</div>;
   const people = data?.items ?? [];
   if (people.length === 0) {
@@ -83,7 +87,14 @@ export function People() {
   return (
     <>
       <ReviewBanner />
-      <div data-testid="people" className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-3">
+      <div className="mb-3 flex items-center justify-end">
+        <ImageSizeSlider value={tile} onChange={setTile} min={110} max={280} />
+      </div>
+      <div
+        data-testid="people"
+        className="grid gap-3"
+        style={{ gridTemplateColumns: `repeat(auto-fill,minmax(${tile}px,1fr))` }}
+      >
         {people.map((p) => <PersonCard key={p.id} p={p} />)}
       </div>
     </>

@@ -11,15 +11,18 @@ import { artifactUrl } from "../lib/format";
  * the cluster-faces cursor) so the rendered set always matches the header
  * count — no silent 50-cap, and the denser tiles keep large clusters usable.
  */
-export function FaceGrid({ faces, selected, onToggle }: {
+export function FaceGrid({ faces, selected, onToggle, tileMin = 72 }: {
   faces: ClusterFace[]; selected: Set<number>; onToggle: (id: number) => void;
+  /** Min tile width in px (driven by the image-size slider). */
+  tileMin?: number;
 }) {
   return (
     <div
       data-testid="face-grid"
-      // Auto-fill as many ~72px tiles as the available width allows, so the grid
-      // fills the full page on wide screens while keeping the tiles small.
-      className="grid gap-1.5 grid-cols-[repeat(auto-fill,minmax(72px,1fr))]"
+      // Auto-fill as many tiles as the available width allows, so the grid fills
+      // the full page on wide screens; the per-tile min width is user-adjustable.
+      className="grid gap-1.5"
+      style={{ gridTemplateColumns: `repeat(auto-fill,minmax(${tileMin}px,1fr))` }}
     >
       {faces.map((f) => {
         const on = selected.has(f.id);

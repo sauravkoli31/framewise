@@ -39,7 +39,7 @@ export function VideoDetail() {
     );
   }
   return (
-    <div className="space-y-6 max-w-5xl">
+    <div className="space-y-6">
       <Player videoId={v.id} resumeAt={v.watch_position_s} />
       <div>
         <h1 className="text-xl font-bold">{v.filename}</h1>

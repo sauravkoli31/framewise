@@ -7,6 +7,8 @@ import {
 import type { NameComboboxHandle, NamePick } from "../components/NameCombobox";
 import { NameCombobox } from "../components/NameCombobox";
 import { FaceGrid } from "../components/FaceGrid";
+import { ImageSizeSlider } from "../components/ImageSizeSlider";
+import { useTileSize } from "../hooks/useTileSize";
 import { ReviewToolbar } from "../components/ReviewToolbar";
 import { ReviewNav, type SkippedItem } from "../components/ReviewNav";
 import { Toast } from "../components/Toast";
@@ -27,6 +29,8 @@ export function Review() {
   /** Last person named/merged this session — powers the "Same as" quick action. */
   const [lastNamed, setLastNamed] = useState<LastNamed | null>(null);
   const comboRef = useRef<NameComboboxHandle>(null);
+  /** Face-tile min width (px), user-adjustable + persisted. */
+  const [tile, setTile] = useTileSize("review-tile", 72);
 
   // --- Queue: load the WHOLE backlog via the cursor so prev/next/skip is local.
   const queueQ = useInfiniteQuery({
@@ -248,16 +252,19 @@ export function Review() {
         />
       </div>
 
-      <ReviewToolbar
-        selectedCount={selected.size}
-        total={faces.length}
-        onSelectAll={selectAll}
-        onDeselectAll={deselectAll}
-        onInvert={invert}
-        disabled={busy}
-      />
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <ReviewToolbar
+          selectedCount={selected.size}
+          total={faces.length}
+          onSelectAll={selectAll}
+          onDeselectAll={deselectAll}
+          onInvert={invert}
+          disabled={busy}
+        />
+        <ImageSizeSlider value={tile} onChange={setTile} min={48} max={160} />
+      </div>
 
-      <FaceGrid faces={faces} selected={selected} onToggle={toggle} />
+      <FaceGrid faces={faces} selected={selected} onToggle={toggle} tileMin={tile} />
 
       {/* Hero: Name ⇄ Merge combobox on its own boxed row (kept at a readable
           width — a full-page-wide text input would be awkward). */}

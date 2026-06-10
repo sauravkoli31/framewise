@@ -6,18 +6,23 @@ from framewise.api.deps import get_engine
 from framewise.contracts.envelope import error, ok
 from framewise.db.models import Person, Face
 from framewise.db.session import make_session_factory
+from framewise.faces.identity import confirmed_person_ids_subq
 
 router = APIRouter()
 
 
 @router.get("/people",
-            responses={200: {"description": "People with non-ignored faces, by face count"}})
+            responses={200: {"description": "Confirmed people with non-ignored faces, by face count"}})
 def list_people():
+    # Only USER-CONFIRMED people (named/merged) are listed — provisional persons
+    # auto-created by clustering are internal plumbing and stay hidden. Face count
+    # still includes every non-ignored face (locked + later auto-assigned ones).
     with make_session_factory(get_engine())() as s:
         rows = s.execute(
             select(Person.id, Person.name, Person.cover_face_id, func.count(Face.id))
             .join(Face, Face.person_id == Person.id)
-            .where(Face.ignored == False)  # noqa: E712
+            .where(Face.ignored == False,  # noqa: E712
+                   Person.id.in_(confirmed_person_ids_subq()))
             .group_by(Person.id).order_by(func.count(Face.id).desc())
         ).all()
         cover_ids = [cover for _, _, cover, _ in rows if cover is not None]

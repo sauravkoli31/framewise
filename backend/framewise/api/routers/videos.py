@@ -8,6 +8,7 @@ from framewise.contracts.enums import CardStatus, VideoStatus
 from framewise.db.models import Video, Face, Person, WatchHistory
 from framewise.db.session import make_session_factory
 from framewise.discovery.rows import same_folder, with_same_people
+from framewise.faces.identity import confirmed_person_ids_subq
 
 router = APIRouter()
 PAGE = 60
@@ -119,9 +120,12 @@ def list_videos(people: str | None = None, match: str = "AND",
             ql = q.strip().lower()
             like = f"%{ql}%"
             prefix = f"{ql}%"
+            # Match only CONFIRMED people by name — provisional "Person N" rows
+            # auto-created by clustering must not surface in search.
             name_match = (select(Face.video_id)
                           .join(Person, Person.id == Face.person_id)
                           .where(Face.ignored == False,  # noqa: E712
+                                 Person.id.in_(confirmed_person_ids_subq()),
                                  func.lower(Person.name).like(like)))
             stmt = stmt.where(or_(func.lower(Video.filename).like(like),
                                   Video.id.in_(name_match)))
@@ -215,7 +219,8 @@ def video_detail(video_id: int):
         people = s.execute(
             select(Person.id, Person.name, Person.cover_face_id)
             .join(Face, Face.person_id == Person.id)
-            .where(Face.video_id == video_id, Face.ignored == False)  # noqa: E712
+            .where(Face.video_id == video_id, Face.ignored == False,  # noqa: E712
+                   Person.id.in_(confirmed_person_ids_subq()))
             .group_by(Person.id)).all()
         cover_ids = [cover for _, _, cover in people if cover is not None]
         crops: dict[int, str] = {}

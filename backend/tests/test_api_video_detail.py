@@ -25,7 +25,8 @@ def test_video_detail_has_metadata_people_and_position(monkeypatch, tmp_path):
             fr = DetectionFrame(video_id=v.id, ts_seconds=1, image_sha="z"*64); s.add(fr); s.flush()
             p = Person(name="Mom"); s.add(p); s.flush()
             face = Face(video_id=v.id, frame_id=fr.id, det_index=0, bbox="[]", det_score=0.9,
-                        crop_sha="0"*64, quality_flags=0, aligned=True, person_id=p.id)
+                        crop_sha="0"*64, quality_flags=0, aligned=True, person_id=p.id,
+                        locked=True)   # locked => user-confirmed person
             s.add(face); s.flush()
             p.cover_face_id = face.id   # cover face whose crop_sha we assert below
             s.add(WatchHistory(video_id=v.id, position_s=7.5))

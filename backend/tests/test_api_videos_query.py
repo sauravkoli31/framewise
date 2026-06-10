@@ -50,10 +50,12 @@ def _seed(eng):
 
         def face(v, fr, person=None, cluster=None, ignored=False):
             i[0] += 1
+            # A person assignment here simulates a user-confirmed person => locked,
+            # so it surfaces in name-search and /people (provisional persons don't).
             s.add(Face(video_id=v.id, frame_id=fr.id, det_index=i[0], bbox="[]", det_score=0.9,
                        crop_sha=f"{i[0]:064d}", quality_flags=0, aligned=True,
                        person_id=(person.id if person else None),
-                       cluster_id=cluster, ignored=ignored))
+                       locked=bool(person), cluster_id=cluster, ignored=ignored))
 
         # v1: filename "vacation.mp4", Rahul + Mom, cluster 10, big, newest, longest
         v1, f1 = vid("vacation.mp4", "mp4", 5_000_000_000, _dt(2025, 1, 1), 300.0)

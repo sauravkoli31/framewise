@@ -27,9 +27,11 @@ def _seed(eng):
             fr = DetectionFrame(video_id=v.id, ts_seconds=1, image_sha="a"*64); s.add(fr); s.flush()
             return v, fr
         def face(v, fr, p, i):
+            # locked=True => a user-confirmed person (named people are listed; only
+            # provisional clustering persons are hidden).
             s.add(Face(video_id=v.id, frame_id=fr.id, det_index=i, bbox="[]", det_score=0.9,
                        crop_sha=f"{v.id}{i:063d}", embedding=pack_embedding(e), quality_flags=0,
-                       aligned=True, person_id=p.id))
+                       aligned=True, person_id=p.id, locked=True))
         v1, f1 = vid("both.mp4"); face(v1, f1, rahul, 0); face(v1, f1, mom, 1)   # both
         v2, f2 = vid("rahul.mp4"); face(v2, f2, rahul, 0)                          # rahul only
         s.commit()
