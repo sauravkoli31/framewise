@@ -7,12 +7,14 @@ export interface FilmstripItem {
   sample: string | null;
 }
 
-export function HeroFilmstrip({ items, overflow, onJump, disabled }: {
+export interface HeroFilmstripProps {
   items: FilmstripItem[];
   overflow: number;
   onJump: (clusterId: number) => void;
   disabled?: boolean;
-}) {
+}
+
+export function HeroFilmstrip({ items, overflow, onJump, disabled }: HeroFilmstripProps) {
   if (items.length === 0) return null;
   return (
     <div data-testid="hero-filmstrip" className="flex items-center justify-center gap-2">

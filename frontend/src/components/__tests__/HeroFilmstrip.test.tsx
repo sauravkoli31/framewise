@@ -24,6 +24,15 @@ it("tile image src prefers hero_crops/<hero_sha>", () => {
   expect(img).toHaveAttribute("src", `/api/artifacts/hero_crops/${HERO_SHA}`);
 });
 
+it("prefers hero_crops when both hero_sha and sample are non-null", () => {
+  const bothItem: FilmstripItem = { cluster_id: 99, hero_sha: HERO_SHA, sample: SAMPLE_SHA };
+  render(<HeroFilmstrip items={[bothItem]} overflow={0} onJump={() => {}} />);
+  const tile = screen.getByRole("button", { name: /group 99/i });
+  const img = tile.querySelector("img");
+  expect(img).not.toBeNull();
+  expect(img).toHaveAttribute("src", `/api/artifacts/hero_crops/${HERO_SHA}`);
+});
+
 it("tile falls back to crops/<sample> when no hero_sha", () => {
   render(<HeroFilmstrip items={[items[1]]} overflow={0} onJump={() => {}} />);
   const tile = screen.getByRole("button", { name: /group 2/i });

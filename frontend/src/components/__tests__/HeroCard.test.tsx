@@ -10,6 +10,11 @@ it("renders the hero image and counts badge", () => {
   expect(screen.getByText("42 faces · 3 videos")).toBeInTheDocument();
 });
 
+it("prefers the hero over the fallback when both are present", () => {
+  render(<HeroCard heroSha={HERO} fallbackSha={CROP} faces={5} videos={2} onExpand={() => {}} />);
+  expect(screen.getByRole("img")).toHaveAttribute("src", `/api/artifacts/hero_crops/${HERO}`);
+});
+
 it("falls back to the sample crop when no hero", () => {
   render(<HeroCard heroSha={null} fallbackSha={CROP} faces={1} videos={1} onExpand={() => {}} />);
   expect(screen.getByRole("img")).toHaveAttribute("src", `/api/artifacts/crops/${CROP}`);
