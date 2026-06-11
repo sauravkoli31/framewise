@@ -24,7 +24,7 @@ export function ImageSizeSlider({
         value={value}
         onChange={(e) => onChange(Number(e.target.value))}
         aria-label={label}
-        className="w-24 sm:w-32 accent-accent cursor-pointer"
+        className="w-24 sm:w-32 accent-brand cursor-pointer"
       />
       <span aria-hidden className="text-base leading-none">▪</span>
     </label>

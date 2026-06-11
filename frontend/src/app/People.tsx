@@ -18,12 +18,12 @@ function ReviewBanner() {
   return (
     <div
       data-testid="review-banner"
-      className="mb-4 flex items-center justify-between gap-3 rounded-lg border border-accent/30 bg-accent/10 px-4 py-3"
+      className="mb-4 flex items-center justify-between gap-3 rounded-lg border border-brand/30 bg-brand/10 px-4 py-3"
     >
       <span className="text-sm">
         {total} face group{total === 1 ? "" : "s"} waiting to be named
       </span>
-      <Link to="/review" className="shrink-0 text-sm font-medium text-accent hover:underline">
+      <Link to="/review" className="shrink-0 text-sm font-medium text-brand hover:underline">
         Review now →
       </Link>
     </div>
@@ -54,11 +54,11 @@ function PersonCard({ p }: { p: Person }) {
               aria-label={`New name for ${p.name}`}
               className="min-w-0 flex-1 bg-bg border border-white/15 rounded px-1 text-sm" />
             <button type="submit" disabled={rename.isPending}
-              className="text-xs text-accent disabled:opacity-40">save</button>
+              className="text-xs text-brand disabled:opacity-40">save</button>
           </form>
         ) : (
           <div className="flex items-center justify-between gap-2">
-            <Link to={`/library?people=${p.id}`} className="truncate text-sm hover:text-accent">{p.name}</Link>
+            <Link to={`/library?people=${p.id}`} className="truncate text-sm hover:text-brand">{p.name}</Link>
             <button type="button" onClick={() => { setName(p.name); setEditing(true); }}
               className="text-xs opacity-60 hover:opacity-100" aria-label={`Rename ${p.name}`}>rename</button>
           </div>

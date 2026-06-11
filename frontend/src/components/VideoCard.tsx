@@ -8,7 +8,7 @@ export function VideoCard({ card }: { card: Card }) {
   const dur = formatDuration(card.duration);
   return (
     <Link to={`/library/${card.id}`}
-          className="block bg-surface rounded-lg overflow-hidden hover:ring-1 hover:ring-accent transition">
+          className="block bg-surface rounded-lg overflow-hidden hover:ring-1 hover:ring-brand transition">
       <div className="relative aspect-video bg-black/40">
         {thumb
           ? <img src={thumb} alt={card.filename} loading="lazy"

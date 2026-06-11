@@ -190,7 +190,7 @@ export const NameCombobox = forwardRef<NameComboboxHandle, NameComboboxProps>(fu
                     onMouseEnter={() => setActive(i)}
                     onMouseDown={(e) => { e.preventDefault(); commit(opt); }}
                     className={`flex items-center gap-2 px-2 py-1.5 text-sm cursor-pointer ${
-                      isActive ? "bg-accent text-black" : "hover:bg-white/5"
+                      isActive ? "bg-brand text-black" : "hover:bg-white/5"
                     }`}
                   >
                     {cover ? (
@@ -212,7 +212,7 @@ export const NameCombobox = forwardRef<NameComboboxHandle, NameComboboxProps>(fu
                   onMouseEnter={() => setActive(i)}
                   onMouseDown={(e) => { e.preventDefault(); commit(opt); }}
                   className={`px-2 py-1.5 text-sm cursor-pointer ${
-                    isActive ? "bg-accent text-black" : "text-accent hover:bg-white/5"
+                    isActive ? "bg-brand text-black" : "text-brand hover:bg-white/5"
                   }`}
                 >
                   + Create new person "{opt.name}"
@@ -244,7 +244,7 @@ export const NameCombobox = forwardRef<NameComboboxHandle, NameComboboxProps>(fu
           onFocus={() => { if (q.trim()) openList(); }}
           onKeyDown={onKeyDown}
           className="w-full bg-bg border border-white/15 rounded px-3 py-2 text-sm
-                     focus:outline-hidden focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-40"
+                     focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-40"
         />
       </div>
 
@@ -256,7 +256,7 @@ export const NameCombobox = forwardRef<NameComboboxHandle, NameComboboxProps>(fu
         className={`w-full px-4 py-2 text-sm font-medium rounded transition disabled:opacity-40 ${
           mergeTarget
             ? "bg-violet-500 text-white hover:bg-violet-400"
-            : "bg-accent text-black hover:brightness-110"
+            : "bg-brand text-black hover:brightness-110"
         }`}
       >
         {primaryLabel}

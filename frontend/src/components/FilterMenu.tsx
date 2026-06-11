@@ -49,14 +49,14 @@ export function FilterMenu({
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
         className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm
-                    ring-1 transition ${hasBadge ? "ring-accent text-accent" : "ring-white/10 hover:ring-white/25"}`}
+                    ring-1 transition ${hasBadge ? "ring-brand text-brand" : "ring-white/10 hover:ring-white/25"}`}
       >
         {label}
         {hasBadge && (
           <span
             data-testid={testid ? `${testid}-badge` : undefined}
             className="min-w-[1.1rem] h-[1.1rem] px-1 grid place-items-center rounded-full
-                       bg-accent text-black text-[10px] font-semibold leading-none"
+                       bg-brand text-black text-[10px] font-semibold leading-none"
           >
             {typeof badge === "number" ? badge : ""}
           </span>

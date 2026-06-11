@@ -23,7 +23,7 @@ export function Activity() {
     <div data-testid="activity" className="space-y-6 max-w-5xl">
       <div className="flex items-center gap-3">
         <h1 className="text-xl font-bold">Activity</h1>
-        <span className={`text-xs px-2 py-0.5 rounded ${connected ? "bg-accent text-black" : "bg-surface opacity-60"}`}>
+        <span className={`text-xs px-2 py-0.5 rounded ${connected ? "bg-brand text-black" : "bg-surface opacity-60"}`}>
           {connected ? "live" : "polling"}
         </span>
         <span className="ml-auto text-xs opacity-70">
@@ -37,7 +37,7 @@ export function Activity() {
           <ul className="space-y-1">
             {running.map((j) => (
               <li key={j.id} className="flex items-center gap-3 bg-surface rounded px-3 py-2 text-sm">
-                <span className="inline-block w-2 h-2 rounded-full bg-accent animate-pulse" />
+                <span className="inline-block w-2 h-2 rounded-full bg-brand animate-pulse" />
                 <span className="font-medium">{j.type}</span>
                 <span className="truncate opacity-80">{j.filename ?? (j.video_id ? `video ${j.video_id}` : "—")}</span>
                 <span className="ml-auto opacity-50">{elapsed(j.started_at)}</span>
@@ -75,7 +75,7 @@ export function Activity() {
           {logs.length === 0 ? <p className="opacity-40">Waiting for activity…</p> : logs.map((l) => (
             <div key={l.id} className={LEVEL[l.level] ?? "opacity-80"}>
               <span className="opacity-40">{l.created_at?.slice(11, 19) ?? ""}</span>{" "}
-              <span className="text-accent">{l.kind}</span>{" "}
+              <span className="text-brand">{l.kind}</span>{" "}
               {l.video_id ? <span className="opacity-50">v{l.video_id} </span> : null}
               {l.message}
             </div>

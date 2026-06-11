@@ -14,7 +14,7 @@ export function Toast({ message, onUndo, onDismiss, timeoutMs = 6000 }: {
                  bg-surface border border-white/15 rounded-lg px-4 py-2 text-sm shadow-lg">
       <span>{message}</span>
       {onUndo && (
-        <button type="button" onClick={onUndo} className="text-accent font-medium">Undo</button>
+        <button type="button" onClick={onUndo} className="text-brand font-medium">Undo</button>
       )}
       <button type="button" onClick={onDismiss} aria-label="Dismiss" className="opacity-50 hover:opacity-100">✕</button>
     </div>

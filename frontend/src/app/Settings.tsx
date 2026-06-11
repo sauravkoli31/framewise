@@ -46,13 +46,13 @@ export function Settings() {
               <div className="flex gap-2">
                 <button type="button" onClick={() => rescan.mutate(s.id)}
                   title="Pick up newly added or removed files (keeps existing data)"
-                  className="px-3 py-1 text-sm bg-bg border border-white/15 rounded hover:ring-1 hover:ring-accent">
+                  className="px-3 py-1 text-sm bg-bg border border-white/15 rounded hover:ring-1 hover:ring-brand">
                   Rescan
                 </button>
                 <button type="button"
                   onClick={() => { if (window.confirm(`Rebuild "${s.label}" from scratch? This purges all of its indexed data and re-processes every file.`)) rebuild.mutate(s.id); }}
                   title="Purge all indexed data and re-process from scratch"
-                  className="px-3 py-1 text-sm bg-bg border border-white/15 rounded hover:ring-1 hover:ring-accent">
+                  className="px-3 py-1 text-sm bg-bg border border-white/15 rounded hover:ring-1 hover:ring-brand">
                   Rebuild
                 </button>
                 <button type="button"
@@ -80,7 +80,7 @@ export function Settings() {
           </label>
           {err && <p className="text-sm text-red-400">{err}</p>}
           <button type="submit" disabled={add.isPending || !subPath || !label}
-            className="px-4 py-2 bg-accent text-black rounded disabled:opacity-40">Add source</button>
+            className="px-4 py-2 bg-brand text-black rounded disabled:opacity-40">Add source</button>
         </form>
       </section>
     </div>

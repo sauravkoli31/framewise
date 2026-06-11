@@ -35,7 +35,7 @@ export function SortMenu({
                   close();
                 }}
                 className={`flex w-full items-center justify-between gap-3 text-sm text-left
-                            px-2 py-1 rounded hover:bg-white/5 ${on ? "text-accent" : ""}`}
+                            px-2 py-1 rounded hover:bg-white/5 ${on ? "text-brand" : ""}`}
               >
                 {o.label}
                 {on && <span aria-hidden>✓</span>}

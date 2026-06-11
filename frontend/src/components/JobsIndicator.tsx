@@ -14,7 +14,7 @@ export function JobsIndicator() {
   return (
     <span data-testid="jobs-indicator" className="ml-auto text-xs px-2 py-1 rounded bg-surface">
       {active > 0
-        ? <span className="text-accent">● {active} processing</span>
+        ? <span className="text-brand">● {active} processing</span>
         : <span className="opacity-50">● idle</span>}
       {t && t.failed > 0 && <span className="ml-2 text-red-400">{t.failed} failed</span>}
     </span>

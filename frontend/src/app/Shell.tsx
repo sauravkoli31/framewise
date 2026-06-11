@@ -4,7 +4,7 @@ import { fetchReviewQueue, qkReview } from "../lib/api/client";
 import { JobsIndicator } from "../components/JobsIndicator";
 
 const link = ({ isActive }: { isActive: boolean }) =>
-  `px-2 py-1 rounded ${isActive ? "text-accent" : "opacity-70 hover:opacity-100"}`;
+  `px-2 py-1 rounded ${isActive ? "text-brand" : "opacity-70 hover:opacity-100"}`;
 
 function useReviewTotal() {
   const { data } = useQuery({ queryKey: qkReview.summary, queryFn: () => fetchReviewQueue() });
@@ -16,7 +16,7 @@ export function Shell() {
   return (
     <div className="min-h-screen bg-bg text-white">
       <header className="flex items-center gap-3 px-4 py-3 border-b border-white/10">
-        <span className="font-bold text-accent">◢ Framewise</span>
+        <span className="font-bold text-brand">◢ Framewise</span>
         <nav className="flex gap-1 text-sm">
           <NavLink to="/" end className={link}>Home</NavLink>
           <NavLink to="/library" className={link}>Library</NavLink>
@@ -27,7 +27,7 @@ export function Shell() {
               {reviewTotal > 0 && (
                 <span
                   data-testid="review-badge"
-                  className="inline-flex min-w-[1.25rem] items-center justify-center rounded-full bg-accent px-1.5 text-xs font-semibold leading-none text-black"
+                  className="inline-flex min-w-[1.25rem] items-center justify-center rounded-full bg-brand px-1.5 text-xs font-semibold leading-none text-black"
                 >
                   <span aria-hidden="true">{reviewTotal}</span>
                   <span className="sr-only">{reviewTotal} groups to review</span>

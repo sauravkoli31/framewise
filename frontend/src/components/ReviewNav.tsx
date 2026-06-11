@@ -37,7 +37,7 @@ export function ReviewNav({
   const [menuOpen, setMenuOpen] = useState(false);
   const navBtn =
     "px-2 py-1 text-sm rounded border border-white/15 bg-surface " +
-    "hover:ring-1 hover:ring-accent disabled:opacity-40";
+    "hover:ring-1 hover:ring-brand disabled:opacity-40";
 
   return (
     <div data-testid="review-nav" className="flex items-center gap-2">

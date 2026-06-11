@@ -20,7 +20,7 @@ export function ReviewToolbar({
 }: ReviewToolbarProps) {
   const btn =
     "px-2.5 py-1 text-xs rounded border border-white/15 bg-surface " +
-    "hover:ring-1 hover:ring-accent disabled:opacity-40";
+    "hover:ring-1 hover:ring-brand disabled:opacity-40";
   return (
     <div data-testid="review-toolbar" className="flex flex-wrap items-center gap-2">
       <button type="button" className={btn} disabled={disabled} onClick={onSelectAll}>

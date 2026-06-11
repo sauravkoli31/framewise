@@ -233,7 +233,7 @@ export function Review() {
 
   const quickBtn =
     "px-3 py-1.5 text-sm bg-surface rounded border border-white/15 " +
-    "hover:ring-1 hover:ring-accent disabled:opacity-40";
+    "hover:ring-1 hover:ring-brand disabled:opacity-40";
 
   return (
     <div data-testid="review" className="space-y-4">
