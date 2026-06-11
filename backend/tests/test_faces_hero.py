@@ -316,7 +316,10 @@ def test_compute_cluster_heroes_populates_and_skips_done(tmp_path, monkeypatch):
         assert c1.hero_sha is not None
         assert c2.hero_sha is not None
         assert c3.hero_sha is None, "Non-unreviewed cluster must not get a hero"
+        assert c1.hero_face_id is not None, "hero_face_id must be set on first populated cluster"
+        assert c2.hero_face_id is not None, "hero_face_id must be set on second populated cluster"
         sha1 = c1.hero_sha
+        hfid1 = c1.hero_face_id
         s.commit()
 
     # Second call: heroes already set → returns 0 and leaves sha unchanged
@@ -325,6 +328,7 @@ def test_compute_cluster_heroes_populates_and_skips_done(tmp_path, monkeypatch):
         assert done2 == 0, "Second pass should skip already-done clusters"
         c1_again = s.get(FaceCluster, cid1)
         assert c1_again.hero_sha == sha1, "hero_sha must not change on second pass"
+        assert c1_again.hero_face_id == hfid1, "hero_face_id must not change on second pass"
         s.commit()
 
 
@@ -360,4 +364,80 @@ def test_missing_frame_artifact_falls_to_next_candidate(tmp_path, monkeypatch):
         assert face_id == fid_real, (
             f"Expected fallback face (id={fid_real}) to win when top candidate's frame is missing"
         )
+        s.commit()
+
+
+# ---------------------------------------------------------------------------
+# Test 8: when ALL candidates are blurry, pick_hero returns the sharpest one
+# ---------------------------------------------------------------------------
+
+def test_all_blurry_picks_sharpest_of_k(tmp_path, monkeypatch):
+    """When every candidate is below SHARP_MIN, pick_hero must return the face
+    from the LESS blurry frame (the one with higher Laplacian variance).
+
+    Two distinct blur levels:
+      - light-blurry:  GaussianBlur(31,31, sigma=12)  — moderately blurry
+      - heavy-blurry:  GaussianBlur applied twice with (61,61, sigma=30) — very blurry
+
+    Pre-flight: both crop variances < SHARP_MIN, and var(light) > var(heavy).
+    """
+    monkeypatch.setattr(hero, "DATA_DIR", tmp_path)
+    eng, Session = _make_db(tmp_path)
+
+    # Build two blurry images with clearly different blur levels (600×600 for reliability)
+    base = _sharp_img(600, 600)
+    light_blurry = cv2.GaussianBlur(base, (31, 31), 12)
+    heavy_blurry = cv2.GaussianBlur(base, (61, 61), 30)
+    heavy_blurry = cv2.GaussianBlur(heavy_blurry, (61, 61), 30)  # applied twice
+
+    # --- Pre-flight: measure variance after JPEG round-trip (same as hero.py does) ---
+    def _roundtrip_var(img: np.ndarray) -> float:
+        ok, buf = cv2.imencode(".jpg", img)
+        assert ok
+        reloaded = cv2.imdecode(np.frombuffer(buf.tobytes(), np.uint8), cv2.IMREAD_COLOR)
+        gray = cv2.cvtColor(reloaded, cv2.COLOR_BGR2GRAY)
+        return float(cv2.Laplacian(gray, cv2.CV_64F).var())
+
+    var_light = _roundtrip_var(light_blurry)
+    var_heavy = _roundtrip_var(heavy_blurry)
+
+    assert var_light < hero.SHARP_MIN, (
+        f"Fixture error: light-blurry variance={var_light:.2f} not < SHARP_MIN={hero.SHARP_MIN}"
+    )
+    assert var_heavy < hero.SHARP_MIN, (
+        f"Fixture error: heavy-blurry variance={var_heavy:.2f} not < SHARP_MIN={hero.SHARP_MIN}"
+    )
+    assert var_light > var_heavy, (
+        f"Fixture error: light-blurry variance={var_light:.2f} should be > "
+        f"heavy-blurry variance={var_heavy:.2f}"
+    )
+
+    sha_light = _save_frame(tmp_path, light_blurry)
+    sha_heavy = _save_frame(tmp_path, heavy_blurry)
+
+    with Session() as s:
+        _, vid = _add_source_video(s)
+        cid = _add_cluster(s)
+        fr_heavy = _add_detection_frame(s, vid, sha_heavy)
+        fr_light = _add_detection_frame(s, vid, sha_light)
+        # Give heavy-blurry face a HIGHER score×area so it ranks first in candidates
+        fid_heavy = _add_face(s, vid, fr_heavy, cid,
+                               det_score=0.99, bbox=[50.0, 50.0, 250.0, 250.0])
+        # Light-blurry face has lower score×area — ranks second
+        fid_light = _add_face(s, vid, fr_light, cid,
+                               det_score=0.70, bbox=[10.0, 10.0, 110.0, 110.0])
+        clust = s.get(FaceCluster, cid)
+        result = hero.pick_hero(s, clust)
+        assert result is not None, (
+            "pick_hero must return a hero even when all candidates are blurry"
+        )
+        face_id, art_sha = result
+        assert face_id == fid_light, (
+            f"Expected the less-blurry face (id={fid_light}, var={var_light:.2f}) to win "
+            f"over heavier-blurry face (id={fid_heavy}, var={var_heavy:.2f})"
+        )
+        art_path = artifact_path(tmp_path, ArtifactKind.HERO, art_sha)
+        assert art_path.exists(), "Hero artifact must be written to disk"
+        decoded = cv2.imread(str(art_path))
+        assert decoded is not None, "Hero artifact must be a valid image"
         s.commit()
