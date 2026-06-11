@@ -236,6 +236,8 @@ def test_bbox_at_frame_edge_is_clamped(tmp_path, monkeypatch):
         assert max(h, w) <= 768
         # Crop must be within original frame bounds (no negative or oversized coords used)
         assert h > 0 and w > 0
+        aspect = w / h
+        assert 0.70 <= aspect <= 0.80, f"Expected ~3:4 portrait, got w={w} h={h} ratio={aspect:.3f}"
         s.commit()
 
 
@@ -363,6 +365,108 @@ def test_missing_frame_artifact_falls_to_next_candidate(tmp_path, monkeypatch):
         face_id, sha = result
         assert face_id == fid_real, (
             f"Expected fallback face (id={fid_real}) to win when top candidate's frame is missing"
+        )
+        s.commit()
+
+
+# ---------------------------------------------------------------------------
+# Test 9: sharpness is measured on the FACE region, not the whole portrait crop
+# ---------------------------------------------------------------------------
+
+def test_sharpness_measured_on_face_not_background(tmp_path, monkeypatch):
+    """The sharpness gate must use the face sub-region, not the whole portrait crop.
+
+    Fixture design:
+    - Frame A (top candidate by score×area): sharp-noise background, but the
+      face bbox region is heavily blurred → face-region var < 60, whole-crop var > 60.
+    - Frame B (runner-up): entire frame including face region is sharp → face-region var > 60.
+
+    Pre-flight assertions prove the asymmetry:
+      1. Whole portrait crop of A has var > SHARP_MIN (background is sharp).
+      2. Face sub-region of A has var < SHARP_MIN (face is blurry).
+      3. Face sub-region of B has var > SHARP_MIN (face is sharp).
+
+    Old (buggy) behaviour: gate sees sharp background on A → A wins.
+    Correct behaviour:     gate sees blurry face on A → B (runner-up) wins.
+    """
+    monkeypatch.setattr(hero, "DATA_DIR", tmp_path)
+    eng, Session = _make_db(tmp_path)
+
+    H, W = 600, 600
+    # Face bbox for candidate A — centred in the frame, 120×120 pixels
+    bx1, by1, bx2, by2 = 240, 240, 360, 360  # face region
+
+    # --- Build frame A: sharp noise everywhere, then blur ONLY the face bbox ---
+    frame_a = RNG.integers(0, 255, (H, W, 3), dtype=np.uint8)
+    face_region_a = frame_a[by1:by2, bx1:bx2].copy()
+    face_region_a = cv2.GaussianBlur(face_region_a, (31, 31), 12)
+    frame_a[by1:by2, bx1:bx2] = face_region_a
+
+    # --- Build frame B: entirely sharp noise ---
+    frame_b = RNG.integers(0, 255, (H, W, 3), dtype=np.uint8)
+
+    # --- Pre-flight: measure variances via JPEG round-trip ---
+    def _roundtrip(img: np.ndarray) -> np.ndarray:
+        ok, buf = cv2.imencode(".jpg", img)
+        assert ok
+        return cv2.imdecode(np.frombuffer(buf.tobytes(), np.uint8), cv2.IMREAD_COLOR)
+
+    def _lapvar(img: np.ndarray) -> float:
+        return float(cv2.Laplacian(cv2.cvtColor(img, cv2.COLOR_BGR2GRAY), cv2.CV_64F).var())
+
+    rt_a = _roundtrip(frame_a)
+    rt_b = _roundtrip(frame_b)
+
+    # Compute portrait box for A (mirrors _portrait_box logic with bbox [bx1,by1,bx2,by2])
+    bbox_a = [float(bx1), float(by1), float(bx2), float(by2)]
+    px1, py1, px2, py2 = hero._portrait_box(bbox_a, W, H)
+    portrait_crop_a = rt_a[py1:py2, px1:px2]
+    whole_crop_var_a = _lapvar(portrait_crop_a)
+
+    # Face sub-region of portrait crop of A (crop-local coordinates)
+    face_in_crop_a = rt_a[by1:by2, bx1:bx2]
+    face_region_var_a = _lapvar(face_in_crop_a)
+
+    # Face sub-region of B (same bbox position)
+    face_in_b = rt_b[by1:by2, bx1:bx2]
+    face_region_var_b = _lapvar(face_in_b)
+
+    assert whole_crop_var_a > hero.SHARP_MIN, (
+        f"Pre-flight: whole portrait crop of A should be sharp (background), "
+        f"got var={whole_crop_var_a:.2f} — not > SHARP_MIN={hero.SHARP_MIN}"
+    )
+    assert face_region_var_a < hero.SHARP_MIN, (
+        f"Pre-flight: face region of A should be blurry, "
+        f"got var={face_region_var_a:.2f} — not < SHARP_MIN={hero.SHARP_MIN}"
+    )
+    assert face_region_var_b > hero.SHARP_MIN, (
+        f"Pre-flight: face region of B should be sharp, "
+        f"got var={face_region_var_b:.2f} — not > SHARP_MIN={hero.SHARP_MIN}"
+    )
+
+    sha_a = _save_frame(tmp_path, frame_a)
+    sha_b = _save_frame(tmp_path, frame_b)
+
+    with Session() as s:
+        _, vid = _add_source_video(s)
+        cid = _add_cluster(s)
+        fr_a = _add_detection_frame(s, vid, sha_a)
+        fr_b = _add_detection_frame(s, vid, sha_b)
+        # Candidate A: higher score×area (0.99, 120×120 = 14400 * 0.99 ≈ 14256)
+        fid_a = _add_face(s, vid, fr_a, cid,
+                           det_score=0.99, bbox=bbox_a)
+        # Candidate B: lower score×area (0.70, 100×100 = 10000 * 0.70 = 7000)
+        fid_b = _add_face(s, vid, fr_b, cid,
+                           det_score=0.70, bbox=[10.0, 10.0, 110.0, 110.0])
+        clust = s.get(FaceCluster, cid)
+        result = hero.pick_hero(s, clust)
+        assert result is not None
+        face_id, art_sha = result
+        assert face_id == fid_b, (
+            f"Expected sharp-faced runner-up (id={fid_b}) to win because "
+            f"candidate A has blurry face region (face_var={face_region_var_a:.2f}) "
+            f"even though its whole-crop var ({whole_crop_var_a:.2f}) > SHARP_MIN. "
+            f"Got face_id={face_id}."
         )
         s.commit()
 
