@@ -82,8 +82,16 @@ export const handlers = [
 
   http.get("/api/clusters/review", () =>
     HttpResponse.json({ ok: true, data: { items: [
-      { cluster_id: 1, version: 1, size: 5, status: "unreviewed", sample_crops: ["aa", "bb"] },
-    ], next_cursor: null, total: 1 } })),
+      { cluster_id: 1, version: 1, size: 5, status: "unreviewed", sample_crops: ["aa", "bb"],
+        hero_sha: "abababababababababababababababababababababababababababababababab", videos: 3 },
+      { cluster_id: 2, version: 1, size: 2, status: "unreviewed", sample_crops: ["cc"],
+        hero_sha: null, videos: 1 },
+    ], next_cursor: null, total: 2 } })),
+  http.get("/api/clusters/:cid/hero", () =>
+    HttpResponse.json({ ok: true, data: {
+      face_id: 1,
+      hero_sha: "abababababababababababababababababababababababababababababababab",
+    } })),
   http.get("/api/clusters/:cid/faces", () =>
     HttpResponse.json({ ok: true, data: { faces: [
       { id: 1, crop_sha: "aa", det_score: 0.9 }, { id: 2, crop_sha: "bb", det_score: 0.8 },

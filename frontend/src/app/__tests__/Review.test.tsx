@@ -15,7 +15,7 @@ function queueOf(...clusters: Array<{ id: number; version?: number; size?: numbe
     HttpResponse.json({ ok: true, data: {
       items: clusters.map((c) => ({
         cluster_id: c.id, version: c.version ?? 1, size: c.size ?? 5,
-        status: "unreviewed", sample_crops: [],
+        status: "unreviewed", sample_crops: [], hero_sha: null, videos: 1,
       })),
       next_cursor: null, total: clusters.length,
     } }));

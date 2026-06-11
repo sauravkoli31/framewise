@@ -114,6 +114,10 @@ export function fetchClusterFaces(cid: number, cursor?: string | null) {
   return apiGet<{ faces: ClusterFace[]; next_cursor: string | null }>(`/clusters/${cid}/faces${q}`);
 }
 
+export function fetchClusterHero(cid: number) {
+  return apiGet<{ face_id: number | null; hero_sha: string | null }>(`/clusters/${cid}/hero`);
+}
+
 export function renamePerson(id: number, name: string) {
   return apiPost<{ id: number; name: string }>(`/people/${id}/rename`, { name });
 }

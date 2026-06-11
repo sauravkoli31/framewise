@@ -40,6 +40,8 @@ export interface ClusterReviewItem {
   size: number;
   status: string;
   sample_crops: string[];
+  hero_sha: string | null;
+  videos: number;
 }
 
 export interface ClusterFace {
