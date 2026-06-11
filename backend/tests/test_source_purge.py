@@ -121,3 +121,104 @@ def test_purge_missing_source_raises(tmp_path):
     with Session() as s:
         with pytest.raises(SourceError):
             purge_source(s, 999, tmp_path / "data", keep_source=False)
+
+
+# ---------------------------------------------------------------------------
+# Hero artifact purge tests
+# ---------------------------------------------------------------------------
+
+def test_purge_source_removes_exclusive_hero_artifact(tmp_path):
+    """Purging a source whose cluster becomes orphaned must delete the hero artifact
+    when no other cluster references that hero_sha (exclusive hero).
+
+    Mirrors the crop-purge semantics: unlink only if no surviving FaceCluster row
+    references the sha.
+    """
+    data = tmp_path / "data"
+    Session = _session(tmp_path)
+    with Session() as s:
+        src = Source(label="A", root_path="/a"); s.add(src); s.flush()
+        v = Video(source_id=src.id, abs_path="/a/v", content_hash="h", filename="a.mp4")
+        s.add(v); s.flush()
+        fr = DetectionFrame(video_id=v.id, ts_seconds=1, image_sha="d" * 64)
+        s.add(fr); s.flush()
+        hero_sha = "a1" * 32  # valid lowercase hex, 64 chars
+        p = Person(name="Solo"); s.add(p); s.flush()
+        cl = FaceCluster(person_id=p.id, size=1, status="unreviewed", version=1,
+                         hero_sha=hero_sha, hero_face_id=None)
+        s.add(cl); s.flush()
+        s.add(Face(video_id=v.id, frame_id=fr.id, det_index=0, bbox="[]",
+                   det_score=0.9, crop_sha="c" * 64, quality_flags=0,
+                   aligned=True, person_id=p.id, cluster_id=cl.id))
+        s.flush()
+        # Write the hero artifact
+        _write_artifact(data, ArtifactKind.HERO, hero_sha)
+        s.commit()
+
+        hero_path = artifact_path(data, ArtifactKind.HERO, hero_sha)
+        assert hero_path.exists(), "Pre-condition: hero artifact must exist before purge"
+
+        counts = purge_source(s, src.id, data, keep_source=False)
+        s.commit()
+
+        assert not hero_path.exists(), (
+            "Hero artifact must be deleted when its cluster is orphaned and no "
+            "other cluster references the sha"
+        )
+        assert counts.get("heroes", 0) == 1, (
+            f"purge_source should report 1 hero deleted, got counts={counts}"
+        )
+
+
+def test_purge_source_keeps_shared_hero_artifact(tmp_path):
+    """A hero_sha referenced by BOTH a purged cluster (source A) and a surviving
+    cluster (source B) must NOT be deleted — cross-source content-address dedup.
+
+    Mirrors the crop-purge 'shared sha' semantics exactly.
+    """
+    data = tmp_path / "data"
+    Session = _session(tmp_path)
+    with Session() as s:
+        a = Source(label="A", root_path="/a")
+        b = Source(label="B", root_path="/b")
+        s.add_all([a, b]); s.flush()
+        va = Video(source_id=a.id, abs_path="/a/v", content_hash="ha", filename="a.mp4")
+        vb = Video(source_id=b.id, abs_path="/b/v", content_hash="hb", filename="b.mp4")
+        s.add_all([va, vb]); s.flush()
+        fra = DetectionFrame(video_id=va.id, ts_seconds=1, image_sha="d" * 64)
+        frb = DetectionFrame(video_id=vb.id, ts_seconds=1, image_sha="e" * 64)
+        s.add_all([fra, frb]); s.flush()
+
+        shared_hero_sha = "fa" * 32  # valid lowercase hex, 64 chars; shared by two clusters
+
+        pa = Person(name="PersonA"); pb = Person(name="PersonB")
+        s.add_all([pa, pb]); s.flush()
+        # Cluster A: will be orphaned after source A purge
+        cl_a = FaceCluster(person_id=pa.id, size=1, status="unreviewed", version=1,
+                           hero_sha=shared_hero_sha)
+        # Cluster B: survives — same hero_sha (shared portrait, content-addressed)
+        cl_b = FaceCluster(person_id=pb.id, size=1, status="unreviewed", version=1,
+                           hero_sha=shared_hero_sha)
+        s.add_all([cl_a, cl_b]); s.flush()
+
+        s.add(Face(video_id=va.id, frame_id=fra.id, det_index=0, bbox="[]",
+                   det_score=0.9, crop_sha="c" * 64, quality_flags=0,
+                   aligned=True, person_id=pa.id, cluster_id=cl_a.id))
+        s.add(Face(video_id=vb.id, frame_id=frb.id, det_index=0, bbox="[]",
+                   det_score=0.9, crop_sha="d" * 64, quality_flags=0,
+                   aligned=True, person_id=pb.id, cluster_id=cl_b.id))
+        s.flush()
+        _write_artifact(data, ArtifactKind.HERO, shared_hero_sha)
+        s.commit()
+
+        hero_path = artifact_path(data, ArtifactKind.HERO, shared_hero_sha)
+        assert hero_path.exists(), "Pre-condition: shared hero artifact must exist"
+
+        purge_source(s, a.id, data, keep_source=False)
+        s.commit()
+
+        assert hero_path.exists(), (
+            "Shared hero artifact must NOT be deleted while cluster B still references it"
+        )
+        # Cluster B must still be alive
+        assert s.get(FaceCluster, cl_b.id) is not None

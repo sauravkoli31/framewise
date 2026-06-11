@@ -78,7 +78,8 @@ def purge_source(session: Session, source_id: int, data_dir: Path, *,
     video_ids = [v for (v,) in session.execute(
         select(Video.id).where(Video.source_id == source_id)).all()]
     counts = {"videos": len(video_ids), "thumbnails": 0, "preview_frames": 0,
-              "detection_frames": 0, "crops": 0, "people_removed": 0, "clusters_removed": 0}
+              "detection_frames": 0, "crops": 0, "heroes": 0,
+              "people_removed": 0, "clusters_removed": 0}
 
     if video_ids:
         face_ids = [f for (f,) in session.execute(
@@ -118,8 +119,13 @@ def purge_source(session: Session, source_id: int, data_dir: Path, *,
         session.flush()
 
         # orphan cleanup — only remove people/clusters with no faces left anywhere
+        # Collect hero shas from clusters that will be deleted (for artifact purge below)
+        orphaned_hero_shas = set()
         for cid in cluster_ids:
             if not session.scalar(select(func.count()).select_from(Face).where(Face.cluster_id == cid)):
+                hero_sha = session.scalar(select(FaceCluster.hero_sha).where(FaceCluster.id == cid))
+                if hero_sha:
+                    orphaned_hero_shas.add(hero_sha)
                 session.execute(sa_delete(FaceCluster).where(FaceCluster.id == cid))
                 counts["clusters_removed"] += 1
         for pid in person_ids:
@@ -152,6 +158,8 @@ def purge_source(session: Session, source_id: int, data_dir: Path, *,
             lambda s: session.scalar(select(func.count()).select_from(DetectionFrame).where(DetectionFrame.image_sha == s)))
         counts["crops"] = _purge(crop, ArtifactKind.CROP,
             lambda s: session.scalar(select(func.count()).select_from(Face).where(Face.crop_sha == s)))
+        counts["heroes"] = _purge(orphaned_hero_shas, ArtifactKind.HERO,
+            lambda s: session.scalar(select(func.count()).select_from(FaceCluster).where(FaceCluster.hero_sha == s)))
 
     if not keep_source:
         session.execute(sa_delete(Source).where(Source.id == source_id))

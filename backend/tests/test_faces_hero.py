@@ -10,6 +10,8 @@ import pytest
 from sqlalchemy import select
 
 import framewise.faces.hero as hero
+import framewise.faces.handlers as FH  # noqa: F401 — registers RECLUSTER handler
+from framewise.contracts.embeddings import l2_normalize, pack_embedding, DIM
 from framewise.contracts.paths import ArtifactKind, artifact_path
 from framewise.db.models import Base, DetectionFrame, Face, FaceCluster, Source, Video
 from framewise.db.session import make_engine, make_session_factory
@@ -545,3 +547,80 @@ def test_all_blurry_picks_sharpest_of_k(tmp_path, monkeypatch):
         decoded = cv2.imread(str(art_path))
         assert decoded is not None, "Hero artifact must be a valid image"
         s.commit()
+
+
+# ---------------------------------------------------------------------------
+# Test 10: recluster_job populates heroes for every resulting cluster
+# ---------------------------------------------------------------------------
+
+def test_recluster_job_populates_heroes(tmp_path, monkeypatch):
+    """After recluster_job finishes, every unreviewed cluster must have hero_sha set
+    and the hero artifact file must exist on disk.
+
+    Arrange: two faces with similar (but distinct) embeddings + real detection-frame
+    JPEG artifacts in the test data dir. The embeddings are close enough for
+    recluster() to group them into a single cluster (cosine similarity >> threshold).
+    Run the RECLUSTER handler via its direct callable (mirroring
+    test_faces_recluster_handler_automerge.py). Assert hero_sha is set on every
+    resulting unreviewed cluster and the artifact files exist.
+
+    Must FAIL before compute_cluster_heroes is wired into recluster_job.
+    """
+    data = tmp_path / "data"
+    monkeypatch.setattr(hero, "DATA_DIR", data)
+    monkeypatch.setattr(FH, "DATA_DIR", data)
+
+    eng = make_engine(f"sqlite:///{tmp_path / 'db.sqlite'}")
+    Base.metadata.create_all(eng)
+    Session = make_session_factory(eng)
+
+    # Build two sharp detection-frame JPEG artifacts
+    img_a = _sharp_img(300, 300)
+    img_b = _sharp_img(300, 300)
+    sha_a = _save_frame(data, img_a)
+    sha_b = _save_frame(data, img_b)
+
+    # Two embeddings that are very similar (will be grouped by recluster)
+    rng = np.random.default_rng(7)
+    base_vec = l2_normalize(rng.standard_normal(DIM).astype(np.float32))
+    # Perturb slightly — cosine similarity will be ~0.999 >> CLUSTER_COS (0.45)
+    emb_a = l2_normalize(base_vec + rng.standard_normal(DIM).astype(np.float32) * 0.01)
+    emb_b = l2_normalize(base_vec + rng.standard_normal(DIM).astype(np.float32) * 0.01)
+
+    with Session() as s:
+        src = Source(label="test", root_path="/tmp/test")
+        s.add(src); s.flush()
+        vid = Video(source_id=src.id, abs_path="/tmp/test/v.mp4",
+                    content_hash="a" * 64, filename="v.mp4")
+        s.add(vid); s.flush()
+        fr_a = DetectionFrame(video_id=vid.id, ts_seconds=0.0, image_sha=sha_a)
+        fr_b = DetectionFrame(video_id=vid.id, ts_seconds=1.0, image_sha=sha_b)
+        s.add_all([fr_a, fr_b]); s.flush()
+        # Faces with embeddings, quality_flags=0, person_id=None (so recluster picks them up)
+        fa = Face(video_id=vid.id, frame_id=fr_a.id, det_index=0,
+                  bbox=json.dumps([10.0, 10.0, 110.0, 110.0]),
+                  det_score=0.9, crop_sha="b" * 64, quality_flags=0,
+                  aligned=True, embedding=pack_embedding(emb_a))
+        fb = Face(video_id=vid.id, frame_id=fr_b.id, det_index=0,
+                  bbox=json.dumps([10.0, 10.0, 110.0, 110.0]),
+                  det_score=0.85, crop_sha="c" * 64, quality_flags=0,
+                  aligned=True, embedding=pack_embedding(emb_b))
+        s.add_all([fa, fb]); s.commit()
+
+    # Run the RECLUSTER handler directly (same pattern as automerge test)
+    with eng.connect() as conn:
+        FH.recluster_job({}, {"conn": conn})
+        conn.commit()
+
+    with Session() as s:
+        clusters = list(s.scalars(
+            select(FaceCluster).where(FaceCluster.status == "unreviewed")))
+        assert len(clusters) >= 1, "recluster must produce at least one cluster from similar embeddings"
+        for c in clusters:
+            assert c.hero_sha is not None, (
+                f"Cluster {c.id} has hero_sha=None after recluster_job")
+            assert c.hero_face_id is not None, (
+                f"Cluster {c.id} has hero_face_id=None after recluster_job")
+            art = artifact_path(data, ArtifactKind.HERO, c.hero_sha)
+            assert art.exists(), (
+                f"Hero artifact {art} missing for cluster {c.id} after recluster_job")
