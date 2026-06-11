@@ -1,9 +1,10 @@
 import { defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
+import tailwindcss from '@tailwindcss/vite'
 
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), tailwindcss()],
   server: {
     // dev-only: `npm run dev` (vite on :5173) reaches the FastAPI backend on :8000.
     // changeOrigin rewrites Host -> 127.0.0.1 (passes the Host allowlist); stripping

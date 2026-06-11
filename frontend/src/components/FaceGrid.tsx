@@ -34,7 +34,7 @@ export function FaceGrid({ faces, selected, onToggle, tileMin = 72 }: {
             aria-label={on ? `face ${f.id} (selected)` : `face ${f.id} (unsorted)`}
             onClick={() => onToggle(f.id)}
             className={`group relative aspect-square rounded overflow-hidden border-2 transition
-              focus:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+              focus:outline-hidden focus-visible:ring-2 focus-visible:ring-accent ${
                 on
                   ? "border-accent"
                   : "border-transparent opacity-40 hover:opacity-70 hover:border-white/30"

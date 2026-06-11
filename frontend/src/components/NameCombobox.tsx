@@ -244,7 +244,7 @@ export const NameCombobox = forwardRef<NameComboboxHandle, NameComboboxProps>(fu
           onFocus={() => { if (q.trim()) openList(); }}
           onKeyDown={onKeyDown}
           className="w-full bg-bg border border-white/15 rounded px-3 py-2 text-sm
-                     focus:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-40"
+                     focus:outline-hidden focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-40"
         />
       </div>
 

@@ -1,6 +1,10 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import "tailwindcss";
+
+@theme {
+  --color-bg: #0b0d10;
+  --color-surface: #15191f;
+  --color-accent: #7dd3fc;
+}
 
 :root {
   color-scheme: dark;
