@@ -1,8 +1,11 @@
 # Benchmarks
 
-Offline evaluation harness for the face-identity algorithms in
-`backend/framewise/faces/core.py`. Runs the SAME pure functions the backend
-uses in production — no database, no API, no fixtures.
+Offline evaluation harness for the face pipeline. `run_clustering.py` runs the
+SAME pure functions the backend uses in production (`faces/core.py`) — no
+database, no API, no fixtures. `run_pipeline.py` benchmarks the detect+embed
+stage (insightface buffalo_l) on a real video across onnxruntime execution
+providers (CPU vs CoreML on Apple Silicon), including cross-provider embedding
+parity — cosine drift between providers feeds the clustering thresholds.
 
 ## Setup (reuses the backend venv)
 
@@ -11,9 +14,11 @@ uses in production — no database, no API, no fixtures.
 ## Run
 
     make bench-clustering        # CLUSTER_COS sweep over synthetic datasets
+    make bench-pipeline VIDEO=/path/to/video.mov   # CPU vs CoreML detect+embed
     make test-benchmarks         # harness self-tests
 
-Results land in `benchmarks/results/` (gitignored).
+Results land in `benchmarks/results/` (gitignored). Videos passed to
+bench-pipeline are read in place — never copied into the repo.
 
 ## Datasets
 
