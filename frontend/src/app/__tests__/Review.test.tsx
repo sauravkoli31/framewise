@@ -1,12 +1,20 @@
 import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { http, HttpResponse } from "msw";
+import { Toaster } from "@/components/ui/sonner";
 import { server } from "../../mocks/server";
 import { Review } from "../Review";
 
 function renderReview() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(<QueryClientProvider client={client}><Review /></QueryClientProvider>);
+  // Toaster must be mounted so sonner's portal is present in the DOM;
+  // without it, toast text and Undo buttons are invisible to queries.
+  return render(
+    <QueryClientProvider client={client}>
+      <Toaster />
+      <Review />
+    </QueryClientProvider>,
+  );
 }
 
 /** Land on the hero, then click it to expand into the full review screen. */

@@ -2,6 +2,7 @@ import { NavLink, Outlet } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { fetchReviewQueue, qkReview } from "../lib/api/client";
 import { JobsIndicator } from "../components/JobsIndicator";
+import { Toaster } from "@/components/ui/sonner";
 
 const link = ({ isActive }: { isActive: boolean }) =>
   `px-2 py-1 rounded ${isActive ? "text-brand" : "opacity-70 hover:opacity-100"}`;
@@ -43,6 +44,7 @@ export function Shell() {
       <main className="p-4">
         <Outlet />
       </main>
+      <Toaster position="bottom-center" />
     </div>
   );
 }
