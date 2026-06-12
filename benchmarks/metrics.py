@@ -13,7 +13,13 @@ def evaluate(true_labels, pred_labels) -> dict:
     counts (no O(N^2) loop). Noise predictions (-1) are scored as singletons:
     a noise face pairs with nothing, so excess noise costs RECALL, never
     precision — matching the product bias (favor splitting; a false merge is
-    silent and bad, per cluster_config.py)."""
+    silent and bad, per cluster_config.py).
+
+    ARI is computed on the same noise-remapped labels (singletons slightly
+    depress ARI vs dropping noise — intentional, consistent with P/R).
+
+    n_clusters counts predicted non-noise clusters. Empty input scores as
+    vacuously perfect (all 1.0)."""
     true = np.asarray(true_labels)
     pred = np.asarray(pred_labels).copy()
     noise = pred == -1

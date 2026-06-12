@@ -28,3 +28,9 @@ def test_all_noise():
     m = evaluate([0, 0], [-1, -1])
     assert m["recall"] == 0.0 and m["precision"] == 1.0
     assert m["noise_rate"] == 1.0 and m["n_clusters"] == 0
+
+
+def test_empty_input_is_vacuously_perfect():
+    m = evaluate([], [])
+    assert m["precision"] == m["recall"] == m["f1"] == 1.0
+    assert m["noise_rate"] == 0.0 and m["n_clusters"] == 0

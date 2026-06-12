@@ -1,4 +1,4 @@
-.PHONY: test-backend test-frontend test-e2e golden egress docker-smoke phase0 diagnose-clustering
+.PHONY: test-backend test-frontend test-e2e golden egress docker-smoke phase0 diagnose-clustering test-benchmarks bench-clustering
 
 test-backend:
 	cd backend && . .venv/bin/activate && pytest -q
@@ -23,3 +23,9 @@ phase0: test-backend test-frontend test-e2e docker-smoke egress
 
 diagnose-clustering:
 	cd backend && . .venv/bin/activate && python -m framewise.faces.diagnostics
+
+test-benchmarks:
+	cd benchmarks && . ../backend/.venv/bin/activate && pytest -q
+
+bench-clustering:
+	cd benchmarks && . ../backend/.venv/bin/activate && python run_clustering.py
