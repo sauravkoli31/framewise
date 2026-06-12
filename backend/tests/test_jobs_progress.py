@@ -41,3 +41,55 @@ def test_compute_rates_uses_measured_detect_per_frame(tmp_path):
         r = compute_rates(s)
         assert abs(r["detect_per_frame_s"] - 0.5) < 1e-6
         assert r["calibrated"] is True
+
+
+from framewise.jobs.progress import build_progress_snapshot
+
+
+def _video(s, src_id, status, dur=20.0, err=None, name="v.mp4"):
+    v = Video(source_id=src_id, abs_path=f"/{name}{status}", content_hash=f"h{name}{status}",
+              filename=name, duration=dur, status=status.value, error=err); s.add(v); s.flush()
+    return v
+
+
+def test_snapshot_steps_validity_and_eta(tmp_path):
+    with _sf(tmp_path)() as s:
+        src = Source(label="Movies", root_path="/m"); s.add(src); s.flush()
+        # one fully-done video (READY), all 4 jobs done
+        done = _video(s, src.id, VideoStatus.READY, dur=20.0, name="done.mp4")
+        for jt, secs in [(JobType.PROBE, 1), (JobType.THUMBNAIL, 1),
+                         (JobType.SAMPLE_FRAMES, 3), (JobType.DETECT_FACES, 5)]:
+            _job(s, jt, done.id, secs)
+        for i in range(10):
+            s.add(DetectionFrame(video_id=done.id, ts_seconds=float(i), image_sha=f"d{i}"))
+        # one mid-flight video: probe+thumb done, detect running
+        mid = _video(s, src.id, VideoStatus.DETECTING, dur=40.0, name="mid.mp4")
+        _job(s, JobType.PROBE, mid.id, 1)
+        _job(s, JobType.THUMBNAIL, mid.id, 1)
+        _job(s, JobType.SAMPLE_FRAMES, mid.id, 3)
+        _job(s, JobType.DETECT_FACES, mid.id, 0, status=JobStatus.RUNNING)
+        # one invalid video: probe failed
+        bad = _video(s, src.id, VideoStatus.FAILED, dur=None, err="no video stream", name="bad.mkv")
+        _job(s, JobType.PROBE, bad.id, 0, status=JobStatus.FAILED)
+        s.commit()
+
+        snap = build_progress_snapshot(s)
+        assert len(snap["sources"]) == 1
+        source = snap["sources"][0]
+        assert source["label"] == "Movies"
+        assert source["counts"] == {"discovered": 3, "valid": 2, "invalid": 1,
+                                    "pending": 0, "done": 1}
+        assert source["invalid_files"] == [{"filename": "bad.mkv", "reason": "no video stream"}]
+
+        by_name = {v["filename"]: v for v in source["videos"]}
+        # done video: all 5 steps done, eta 0, current_step None
+        d = by_name["done.mp4"]
+        assert [st["state"] for st in d["steps"]] == ["done", "done", "done", "done", "done"]
+        assert d["current_step"] is None and d["eta_seconds"] == 0
+        assert d["steps"][3]["duration_s"] == 5.0   # detect duration surfaced
+        # mid video: detect running -> current_step DETECT_FACES, eta > 0
+        m = by_name["mid.mp4"]
+        assert m["current_step"] == "DETECT_FACES" and m["eta_seconds"] > 0
+        # bad video: invalid
+        assert by_name["bad.mkv"]["valid"] is False
+        assert snap["totals"]["invalid"] == 1

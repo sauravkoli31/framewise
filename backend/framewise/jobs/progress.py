@@ -1,6 +1,7 @@
 """Read-only scan progress + adaptive ETA. Pure functions over Job/Video/
 DetectionFrame; recomputed each request (no persistence). No worker changes."""
 import json
+from datetime import datetime, timezone
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -30,6 +31,12 @@ def _dur_s(started, finished) -> float | None:
     if started and finished:
         return max(0.0, (finished - started).total_seconds())
     return None
+
+
+def _as_utc(dt):
+    """SQLite returns naive datetimes (tzinfo stripped on round-trip). Coerce to
+    aware-UTC so subtraction against `datetime.now(timezone.utc)` is safe."""
+    return dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt
 
 
 def _frame_counts(session: Session) -> dict[int, int]:
@@ -72,4 +79,146 @@ def compute_rates(session: Session) -> dict:
         "thumbnail_s": rate(th_s, th_n, SEED_RATES["thumbnail_s"]),
         "recluster_s": rate(rc_s, rc_n, SEED_RATES["recluster_s"]),
         "calibrated": bool(det_n),
+    }
+
+
+# Per-video step chain (job-backed) + a derived CLUSTER step from Video.status.
+_STEP_CHAIN = [
+    ("PROBE", JobType.PROBE.value),
+    ("THUMBNAIL", JobType.THUMBNAIL.value),
+    ("SAMPLE_FRAMES", JobType.SAMPLE_FRAMES.value),
+    ("DETECT_FACES", JobType.DETECT_FACES.value),
+]
+_JOB_STATE = {JobStatus.DONE.value: "done", JobStatus.RUNNING.value: "running",
+              JobStatus.FAILED.value: "failed", JobStatus.QUEUED.value: "pending"}
+_TOTAL_STEPS = len(_STEP_CHAIN) + 1   # + CLUSTER
+
+
+def _est_frames(video_id: int, frames: dict[int, int], duration) -> int | None:
+    n = frames.get(video_id)
+    if n:
+        return n
+    if duration and duration > 0:
+        return min(600, max(1, int(duration // 2)))
+    return None
+
+
+def _step_estimate_s(name: str, frames: int | None, rates: dict) -> float:
+    if name == "PROBE":
+        return rates["probe_s"]
+    if name == "THUMBNAIL":
+        return rates["thumbnail_s"]
+    if name == "SAMPLE_FRAMES":
+        return (frames or 1) * rates["sample_per_frame_s"]
+    if name == "DETECT_FACES":
+        return (frames or 1) * rates["detect_per_frame_s"]
+    return rates["recluster_s"]   # CLUSTER
+
+
+def _cluster_state(video) -> str:
+    if video.status == VideoStatus.READY.value:
+        return "done"
+    if video.status == VideoStatus.CLUSTERING.value:
+        return "running"
+    if video.status == VideoStatus.FAILED.value:
+        return "failed"
+    return "pending"
+
+
+def _video_progress(video, jobs_by_type: dict, frames: dict, rates: dict, now) -> dict:
+    steps, running_elapsed = [], {}
+    for name, jtype in _STEP_CHAIN:
+        job = jobs_by_type.get(jtype)
+        state = _JOB_STATE.get(job.status, "pending") if job else "pending"
+        dur = _dur_s(job.started_at, job.finished_at) if (job and state == "done") else None
+        if job and state == "running" and job.started_at:
+            running_elapsed[name] = max(0.0, (now - _as_utc(job.started_at)).total_seconds())
+        steps.append({"name": name, "state": state, "duration_s": dur})
+    steps.append({"name": "CLUSTER", "state": _cluster_state(video), "duration_s": None})
+
+    current = next((st["name"] for st in steps if st["state"] == "running"), None)
+    nf = _est_frames(video.id, frames, video.duration)
+    remaining = 0.0
+    for st in steps:
+        if st["state"] in ("done", "failed"):
+            continue
+        est = _step_estimate_s(st["name"], nf, rates)
+        if st["state"] == "running":
+            est = max(0.0, est - running_elapsed.get(st["name"], 0.0))
+        remaining += est
+
+    probe = jobs_by_type.get(JobType.PROBE.value)
+    if video.status == VideoStatus.FAILED.value or (probe and probe.status == JobStatus.FAILED.value) \
+            or (probe and probe.status == JobStatus.DONE.value and not video.duration):
+        valid = False
+    elif probe and probe.status == JobStatus.DONE.value and video.duration:
+        valid = True
+    else:
+        valid = None   # not probed yet
+    return {"id": video.id, "filename": video.filename, "valid": valid,
+            "current_step": current, "eta_seconds": round(remaining),
+            "steps": steps}
+
+
+def build_progress_snapshot(session: Session) -> dict:
+    rates = compute_rates(session)
+    frames = _frame_counts(session)
+    now = datetime.now(timezone.utc)
+
+    sources = session.execute(select(Source.id, Source.label)).all()
+    videos = session.execute(
+        select(Video).where(Video.deleted == False)).scalars().all()  # noqa: E712
+    jobs = session.execute(
+        select(Job).where(Job.type.in_([jt for _, jt in _STEP_CHAIN]))).scalars().all()
+    jobs_by_video: dict[int, dict] = {}
+    for j in jobs:
+        vid = _payload_vid(j.payload)
+        if vid is not None:
+            jobs_by_video.setdefault(vid, {})[j.type] = j   # last wins (idempotent re-runs)
+
+    vids_by_source: dict[int, list] = {}
+    for v in videos:
+        vids_by_source.setdefault(v.source_id, []).append(v)
+
+    out_sources, t_done = [], 0
+    t_videos = t_invalid = t_inprog = t_pending = 0
+    t_done_steps = t_eta = 0
+    for sid, label in sources:
+        svids = vids_by_source.get(sid, [])
+        vprog, invalid_files = [], []
+        counts = {"discovered": len(svids), "valid": 0, "invalid": 0, "pending": 0, "done": 0}
+        done_steps = 0
+        for v in svids:
+            vp = _video_progress(v, jobs_by_video.get(v.id, {}), frames, rates, now)
+            vprog.append(vp)
+            done_steps += sum(1 for st in vp["steps"] if st["state"] == "done")
+            if vp["valid"] is True:
+                counts["valid"] += 1
+            elif vp["valid"] is False:
+                counts["invalid"] += 1
+                invalid_files.append({"filename": v.filename, "reason": v.error or "invalid"})
+            else:
+                counts["pending"] += 1
+            if v.status == VideoStatus.READY.value:
+                counts["done"] += 1
+            elif vp["current_step"] is not None:
+                t_inprog += 1
+        total_steps = _TOTAL_STEPS * max(1, len(svids))
+        s_eta = sum(vp["eta_seconds"] for vp in vprog)
+        out_sources.append({
+            "id": sid, "label": label, "counts": counts,
+            "percent_done": round(100 * done_steps / total_steps) if svids else 100,
+            "eta_seconds": s_eta, "invalid_files": invalid_files, "videos": vprog})
+        t_videos += len(svids); t_done += counts["done"]; t_invalid += counts["invalid"]
+        t_pending += counts["pending"]; t_done_steps += done_steps; t_eta += s_eta
+
+    grand_total_steps = _TOTAL_STEPS * max(1, t_videos)
+    return {
+        "updated_at": now.isoformat(),
+        "rates": rates,
+        "totals": {"sources": len(sources), "videos": t_videos, "done": t_done,
+                   "in_progress": t_inprog, "pending": t_pending, "invalid": t_invalid,
+                   "percent_done": round(100 * t_done_steps / grand_total_steps) if t_videos else 100,
+                   "eta_seconds": t_eta},
+        "sources": out_sources,
     }
