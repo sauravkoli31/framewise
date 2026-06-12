@@ -153,4 +153,3 @@ export function undoAction(undo_token: string) {
 export function fetchActivity(afterId = 0) {
   return apiGet<ActivitySnapshot>(`/activity?after_id=${afterId}`);
 }
-export const qkActivity = ["activity"] as const;

@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { useActivityStream } from "../lib/useActivityStream";
 import { formatDuration } from "../lib/format";
+import { VirtualList } from "../components/VirtualList";
 import { Badge } from "@/components/ui/badge";
 
 const LEVEL = { error: "text-red-400", warn: "text-amber-300", info: "opacity-80" } as Record<string, string>;
@@ -14,11 +15,6 @@ function elapsed(startedAt: string | null): string {
 export function Activity() {
   const { totals, running, recent, logs, connected } = useActivityStream();
   const [autoscroll, setAutoscroll] = useState(true);
-  const logRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (autoscroll && logRef.current) logRef.current.scrollTop = logRef.current.scrollHeight;
-  }, [logs, autoscroll]);
 
   return (
     <div data-testid="activity" className="space-y-6 max-w-5xl">
@@ -71,16 +67,22 @@ export function Activity() {
             auto-scroll
           </label>
         </div>
-        <div ref={logRef} data-testid="log-panel"
-          className="h-72 overflow-auto bg-black/50 rounded p-2 font-mono text-xs leading-relaxed">
-          {logs.length === 0 ? <p className="opacity-40">Waiting for activity…</p> : logs.map((l) => (
-            <div key={l.id} className={LEVEL[l.level] ?? "opacity-80"}>
-              <span className="opacity-40">{l.created_at?.slice(11, 19) ?? ""}</span>{" "}
-              <span className="text-brand">{l.kind}</span>{" "}
-              {l.video_id ? <span className="opacity-50">v{l.video_id} </span> : null}
-              {l.message}
-            </div>
-          ))}
+        {/* VirtualList provides its own scroll container (height:100%), so the
+            panel keeps the fixed height/visuals but no longer scrolls itself —
+            only the visible window of log lines is mounted. */}
+        <div data-testid="log-panel"
+          className="h-72 bg-black/50 rounded p-2 font-mono text-xs leading-relaxed">
+          {logs.length === 0 ? <p className="opacity-40">Waiting for activity…</p> : (
+            <VirtualList items={logs} estimateSize={18} followOutput={autoscroll}
+              renderItem={(l) => (
+                <div key={l.id} className={LEVEL[l.level] ?? "opacity-80"}>
+                  <span className="opacity-40">{l.created_at?.slice(11, 19) ?? ""}</span>{" "}
+                  <span className="text-brand">{l.kind}</span>{" "}
+                  {l.video_id ? <span className="opacity-50">v{l.video_id} </span> : null}
+                  {l.message}
+                </div>
+              )} />
+          )}
         </div>
       </section>
     </div>

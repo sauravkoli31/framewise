@@ -1,4 +1,4 @@
-import { render } from "@testing-library/react";
+import { act, render } from "@testing-library/react";
 import { VirtualList } from "../VirtualList";
 
 // Provide a ResizeObserver that fires the callback synchronously on observe()
@@ -32,6 +32,34 @@ beforeAll(() => {
 
 afterAll(() => {
   globalThis.ResizeObserver = originalResizeObserver;
+});
+
+test("scrolls to the last item when followOutput is set and items grow", () => {
+  // In jsdom, scrollTo is a noop but may not be defined; ensure it exists first.
+  if (!HTMLElement.prototype.scrollTo) {
+    HTMLElement.prototype.scrollTo = () => {};
+  }
+  const scrollToSpy = vi.spyOn(HTMLElement.prototype, "scrollTo");
+
+  const initialItems = Array.from({ length: 5 }, (_, i) => i);
+  const { rerender } = render(
+    <VirtualList items={initialItems} estimateSize={18} followOutput renderItem={(n) => <div>log-{n}</div>} />,
+  );
+
+  // Clear calls from initial render before we measure growth
+  scrollToSpy.mockClear();
+
+  // Grow the list — followOutput should attempt a scroll to the end
+  const grownItems = Array.from({ length: 10 }, (_, i) => i);
+  act(() => {
+    rerender(
+      <VirtualList items={grownItems} estimateSize={18} followOutput renderItem={(n) => <div>log-{n}</div>} />,
+    );
+  });
+
+  // The virtualizer's scrollToIndex calls scrollTo on the scroll container after rerender
+  expect(scrollToSpy).toHaveBeenCalled();
+  scrollToSpy.mockRestore();
 });
 
 test("virtualizes large lists: renders a real non-zero subset, not all items", () => {
