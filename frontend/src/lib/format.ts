@@ -1,4 +1,4 @@
-export function artifactUrl(kind: "thumbnails" | "crops", sha: string | null): string | null {
+export function artifactUrl(kind: "thumbnails" | "crops" | "hero_crops", sha: string | null): string | null {
   return sha ? `/api/artifacts/${kind}/${sha}` : null;
 }
 

@@ -50,8 +50,8 @@ export function SearchBar({
         value={draft}
         placeholder={placeholder}
         onChange={(e) => setDraft(e.target.value)}
-        className="w-full bg-surface rounded-lg pl-3 pr-8 py-2 text-sm outline-none
-                   ring-1 ring-white/10 focus:ring-accent placeholder:opacity-50"
+        className="w-full bg-card rounded-lg pl-3 pr-8 py-2 text-sm outline-hidden
+                   ring-1 ring-border focus:ring-ring placeholder:text-muted-foreground"
       />
       {draft && (
         <button

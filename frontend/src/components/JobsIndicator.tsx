@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { Badge } from "@/components/ui/badge";
 import { apiGet, qk } from "../lib/api/client";
 
 interface Summary { totals: { queued: number; running: number; done: number; failed: number }; }
@@ -12,11 +13,11 @@ export function JobsIndicator() {
   const t = data?.totals;
   const active = (t?.queued ?? 0) + (t?.running ?? 0);
   return (
-    <span data-testid="jobs-indicator" className="ml-auto text-xs px-2 py-1 rounded bg-surface">
+    <span data-testid="jobs-indicator" className="ml-auto flex items-center gap-2">
       {active > 0
-        ? <span className="text-accent">● {active} processing</span>
-        : <span className="opacity-50">● idle</span>}
-      {t && t.failed > 0 && <span className="ml-2 text-red-400">{t.failed} failed</span>}
+        ? <Badge variant="default" className="bg-brand text-black">● {active} processing</Badge>
+        : <Badge variant="secondary" className="opacity-50">● idle</Badge>}
+      {t && t.failed > 0 && <Badge variant="destructive">{t.failed} failed</Badge>}
     </span>
   );
 }

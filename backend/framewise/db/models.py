@@ -90,6 +90,8 @@ class FaceCluster(Base):
     status: Mapped[str] = mapped_column(String, default="unreviewed")
     version: Mapped[int] = mapped_column(Integer, default=1)
     superseded_by: Mapped[int | None] = mapped_column(default=None)
+    hero_face_id: Mapped[int | None] = mapped_column(default=None)
+    hero_sha: Mapped[str | None] = mapped_column(String, default=None)
 
 
 class Face(Base):

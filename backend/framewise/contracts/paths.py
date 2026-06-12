@@ -10,6 +10,7 @@ class ArtifactKind(str, Enum):
     CROP = "crops"
     PREVIEW = "preview_frames"
     DETECTION = "detection_frames"
+    HERO = "hero_crops"
 
 
 def is_valid_sha(name: str) -> bool:

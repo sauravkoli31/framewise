@@ -85,10 +85,12 @@ def recluster_job(payload: dict, ctx: dict) -> None:
     from framewise.contracts.enums import VideoStatus as VS
     from framewise.db.models import Video
     from framewise.faces.cluster import recluster
+    from framewise.faces.hero import compute_cluster_heroes
     with Session(bind=ctx["conn"]) as s:
         recluster(s)
         from framewise.faces.merge import auto_merge_persons
         auto_merge_persons(s)
+        compute_cluster_heroes(s)
         # Flip any video still in CLUSTERING to READY. Plan-2b simplification:
         # single serialized worker makes this safe. Plan 2c makes it per-video-precise.
         s.execute(update(Video).where(Video.status == VS.CLUSTERING.value)

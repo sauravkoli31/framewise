@@ -48,15 +48,15 @@ export function FilterMenu({
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
-        className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm
-                    ring-1 transition ${hasBadge ? "ring-accent text-accent" : "ring-white/10 hover:ring-white/25"}`}
+        className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-md border text-sm
+                    transition ${hasBadge ? "border-ring text-ring" : "border-border bg-background hover:bg-accent hover:text-accent-foreground"}`}
       >
         {label}
         {hasBadge && (
           <span
             data-testid={testid ? `${testid}-badge` : undefined}
             className="min-w-[1.1rem] h-[1.1rem] px-1 grid place-items-center rounded-full
-                       bg-accent text-black text-[10px] font-semibold leading-none"
+                       bg-brand text-black text-[10px] font-semibold leading-none"
           >
             {typeof badge === "number" ? badge : ""}
           </span>
@@ -66,8 +66,8 @@ export function FilterMenu({
       {open && (
         <div
           role="menu"
-          className="absolute z-20 mt-1 min-w-[12rem] rounded-lg bg-surface ring-1 ring-white/15
-                     shadow-xl p-3 space-y-2"
+          className="absolute z-20 mt-1 min-w-[12rem] rounded-md bg-popover text-popover-foreground border border-border
+                     shadow-md p-3 space-y-2"
           style={align === "right" ? { right: 0 } : { left: 0 }}
         >
           {typeof children === "function" ? children(() => setOpen(false)) : children}

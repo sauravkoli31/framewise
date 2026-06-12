@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Button } from "@/components/ui/button";
 
 /** Minimal shape ReviewNav needs to label a skipped cluster in the jump menu. */
 export interface SkippedItem {
@@ -35,51 +36,50 @@ export function ReviewNav({
   position, total, canPrev, canNext, onPrev, onNext, skipped, onJump, disabled = false,
 }: ReviewNavProps) {
   const [menuOpen, setMenuOpen] = useState(false);
-  const navBtn =
-    "px-2 py-1 text-sm rounded border border-white/15 bg-surface " +
-    "hover:ring-1 hover:ring-accent disabled:opacity-40";
 
   return (
     <div data-testid="review-nav" className="flex items-center gap-2">
-      <button
-        type="button" className={navBtn} disabled={disabled || !canPrev}
+      <Button
+        variant="outline" size="sm"
+        type="button" disabled={disabled || !canPrev}
         onClick={onPrev} aria-label="Previous group"
       >
         ←
-      </button>
-      <span className="text-sm opacity-70 min-w-[7rem] text-center">
+      </Button>
+      <span className="text-sm text-muted-foreground min-w-[7rem] text-center">
         Group {position} of {total}
       </span>
-      <button
-        type="button" className={navBtn} disabled={disabled || !canNext}
+      <Button
+        variant="outline" size="sm"
+        type="button" disabled={disabled || !canNext}
         onClick={onNext} aria-label="Next group"
       >
         →
-      </button>
+      </Button>
 
       {skipped.length > 0 && (
         <div className="relative">
-          <button
+          <Button
+            variant="outline" size="sm"
             type="button"
-            className={navBtn}
             aria-haspopup="menu"
             aria-expanded={menuOpen}
             onClick={() => setMenuOpen((o) => !o)}
           >
             Skipped ({skipped.length}) ▾
-          </button>
+          </Button>
           {menuOpen && (
             <ul
               role="menu"
               className="absolute right-0 mt-1 z-20 min-w-[12rem] max-h-72 overflow-auto
-                         bg-surface border border-white/15 rounded shadow-lg"
+                         bg-popover text-popover-foreground border rounded-md shadow-md"
             >
               {skipped.map((s) => (
                 <li key={s.cluster_id} role="none">
                   <button
                     type="button"
                     role="menuitem"
-                    className="w-full text-left px-3 py-1.5 text-sm hover:bg-white/5"
+                    className="w-full text-left px-3 py-1.5 text-sm hover:bg-accent hover:text-accent-foreground"
                     onClick={() => { setMenuOpen(false); onJump(s.cluster_id); }}
                   >
                     Group {s.position} · {s.size} faces

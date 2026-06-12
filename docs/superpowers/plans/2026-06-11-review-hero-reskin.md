@@ -1,6 +1,6 @@
 # Review Hero Flow + Full shadcn Re-skin Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** Review lands on an auto-selected high-res hero portrait per face group (expand to the full review screen on click/Enter), and the whole app is re-skinned onto shadcn/ui + Tailwind v4 with a calm, dark-only aesthetic.
 
@@ -9,6 +9,8 @@
 **Tech Stack:** Tailwind v4 (`@tailwindcss/vite`, CSS-first `@theme`), shadcn/ui (new-york, dark-only, Radix + cmdk + sonner), React 19, TanStack Query, FastAPI, SQLAlchemy + Alembic, OpenCV (already a dep via insightface).
 
 **Spec:** `docs/superpowers/specs/2026-06-11-review-hero-reskin-design.md`
+
+**Status: COMPLETE (2026-06-12)** — all 19 tasks executed via subagent-driven development with per-task spec+quality review; final gates (phase0 + golden) green. Notable in-flight additions: brand-token rename (accent→brand), face-region sharpness fix, sonner race guard, e2e ephemeral-port isolation (scripts had been driving the live :8000 instance).
 
 **Branch:** create `review-hero-reskin` off `master` before Task 1.
 
@@ -30,7 +32,7 @@
 - Modify: `frontend/src/index.css`
 - Delete: `frontend/tailwind.config.js`, `frontend/postcss.config.js`
 
-- [ ] **Step 1: Swap packages**
+- [x] **Step 1: Swap packages**
 
 ```bash
 cd frontend
@@ -38,7 +40,7 @@ npm uninstall tailwindcss postcss autoprefixer
 npm install tailwindcss@^4 @tailwindcss/vite
 ```
 
-- [ ] **Step 2: Wire the Vite plugin**
+- [x] **Step 2: Wire the Vite plugin**
 
 In `frontend/vite.config.ts`, add the import and plugin (keep everything else — proxy + test config — untouched):
 
@@ -50,7 +52,7 @@ import tailwindcss from '@tailwindcss/vite'
   plugins: [react(), tailwindcss()],
 ```
 
-- [ ] **Step 3: CSS-first theme**
+- [x] **Step 3: CSS-first theme**
 
 Replace the `@tailwind` directives at the top of `frontend/src/index.css` with:
 
@@ -66,13 +68,13 @@ Replace the `@tailwind` directives at the top of `frontend/src/index.css` with:
 
 Keep the existing `:root { color-scheme: dark; }` and any other rules. This preserves the `bg-bg` / `bg-surface` / `text-accent` / `accent-accent` utilities used ~44 times across the app.
 
-- [ ] **Step 4: Delete the v3 config files**
+- [x] **Step 4: Delete the v3 config files**
 
 ```bash
 rm tailwind.config.js postcss.config.js
 ```
 
-- [ ] **Step 5: Scan for v4 breaking renames**
+- [x] **Step 5: Scan for v4 breaking renames**
 
 ```bash
 grep -rn "outline-none\|shadow-sm\b\|rounded-sm\b\|bg-opacity\|ring-opacity\|flex-shrink\|flex-grow\|decoration-slice" src/ index.html
@@ -86,7 +88,7 @@ grep -rnE 'className="[^"]*\bborder\b[^-/]' src/ | grep -v "border-"
 
 Any bare `border` without an explicit `border-<color>` on the same element must gain `border-white/15` (the app's universal border color) to render identically.
 
-- [ ] **Step 6: Build + test**
+- [x] **Step 6: Build + test**
 
 ```bash
 npm run build && npx vitest run
@@ -94,11 +96,11 @@ npm run build && npx vitest run
 
 Expected: build succeeds, 137+ tests pass.
 
-- [ ] **Step 7: Visual smoke**
+- [x] **Step 7: Visual smoke**
 
 Run `npm run dev` against the live backend (see memory: backend on :8000) and eyeball Home/Library/Review/People/Settings/Activity — identical look. Stop the dev server.
 
-- [ ] **Step 8: Commit**
+- [x] **Step 8: Commit**
 
 ```bash
 git add -A && git commit -m "chore(frontend): migrate Tailwind v3 -> v4 (vite plugin, CSS-first theme)"
@@ -111,7 +113,7 @@ git add -A && git commit -m "chore(frontend): migrate Tailwind v3 -> v4 (vite pl
 - Create: `frontend/components.json`, `frontend/src/lib/utils.ts` (via CLI)
 - Modify: `frontend/src/index.css`
 
-- [ ] **Step 1: Add the `@/` alias** (shadcn requires it)
+- [x] **Step 1: Add the `@/` alias** (shadcn requires it)
 
 `frontend/tsconfig.json` — add to the root object:
 
@@ -137,7 +139,7 @@ import path from 'node:path'
   resolve: { alias: { "@": path.resolve(__dirname, "./src") } },
 ```
 
-- [ ] **Step 2: shadcn init**
+- [x] **Step 2: shadcn init**
 
 ```bash
 npx shadcn@latest init -y --base-color zinc
@@ -145,7 +147,7 @@ npx shadcn@latest init -y --base-color zinc
 
 Expected: creates `components.json`, `src/lib/utils.ts` (`cn()`), injects CSS variables + `@theme inline` block into `src/index.css`, installs `class-variance-authority clsx tailwind-merge lucide-react tw-animate-css`. If the CLI asks questions despite `-y`: style **new-york**, base color **zinc**, CSS variables **yes**.
 
-- [ ] **Step 3: Map shadcn tokens onto the Framewise dark palette**
+- [x] **Step 3: Map shadcn tokens onto the Framewise dark palette**
 
 The app is dark-only, so put dark values straight in `:root` (delete any generated `.dark { … }` block or leave it mirroring `:root`). Replace the generated `:root` variable values in `src/index.css` with:
 
@@ -176,7 +178,7 @@ The app is dark-only, so put dark values straight in `:root` (delete any generat
 
 Keep the `@theme { --color-bg / --color-surface / --color-accent }` block from Task 1 — legacy utilities keep working until the sweep finishes. Ensure `<html>`/`<body>` get `bg-background text-foreground` semantics eventually, but for now Shell's `bg-bg text-white` stays (identical pixels).
 
-- [ ] **Step 4: Add the component set**
+- [x] **Step 4: Add the component set**
 
 ```bash
 npx shadcn@latest add button slider dropdown-menu badge card command popover dialog input select separator skeleton tooltip sonner
@@ -184,7 +186,7 @@ npx shadcn@latest add button slider dropdown-menu badge card command popover dia
 
 Expected: files under `src/components/ui/`, new deps (radix-ui packages or the unified `radix-ui`, `cmdk`, `sonner`).
 
-- [ ] **Step 5: Build + test + commit**
+- [x] **Step 5: Build + test + commit**
 
 ```bash
 npm run build && npx vitest run
@@ -196,7 +198,7 @@ git add -A && git commit -m "chore(frontend): shadcn init — @/ alias, componen
 **Files:**
 - Modify: `frontend/tests/setup.ts`
 
-- [ ] **Step 1: Append shims** (Radix needs these under jsdom; harmless otherwise)
+- [x] **Step 1: Append shims** (Radix needs these under jsdom; harmless otherwise)
 
 ```ts
 // --- Radix/jsdom shims -------------------------------------------------
@@ -213,14 +215,14 @@ window.matchMedia ??= ((q: string) => ({
 })) as typeof window.matchMedia;
 ```
 
-- [ ] **Step 2: Run suite, then the DoD gate**
+- [x] **Step 2: Run suite, then the DoD gate**
 
 ```bash
 npx vitest run            # all pass
 cd .. && make phase0      # full gate green
 ```
 
-- [ ] **Step 3: Commit**
+- [x] **Step 3: Commit**
 
 ```bash
 git add -A && git commit -m "test(frontend): jsdom shims for Radix primitives"
@@ -239,7 +241,7 @@ git add -A && git commit -m "test(frontend): jsdom shims for Radix primitives"
 - Modify: `backend/framewise/db/models.py` (FaceCluster, ~line 84)
 - Create: `backend/framewise/alembic/versions/e7a8b9c0d1e2_cluster_hero.py`
 
-- [ ] **Step 1: Extend the artifact enum** in `contracts/paths.py`:
+- [x] **Step 1: Extend the artifact enum** in `contracts/paths.py`:
 
 ```python
 class ArtifactKind(str, Enum):
@@ -252,14 +254,14 @@ class ArtifactKind(str, Enum):
 
 (The generic `/api/artifacts/{kind}/{sha}` route in `api/routers/stream.py` validates via this enum, so serving comes free.)
 
-- [ ] **Step 2: Add columns** to `FaceCluster` in `db/models.py` (after `superseded_by`):
+- [x] **Step 2: Add columns** to `FaceCluster` in `db/models.py` (after `superseded_by`):
 
 ```python
     hero_face_id: Mapped[int | None] = mapped_column(default=None)
     hero_sha: Mapped[str | None] = mapped_column(String, default=None)
 ```
 
-- [ ] **Step 3: Migration** — create `backend/framewise/alembic/versions/e7a8b9c0d1e2_cluster_hero.py` (current head is `d4e5f6a7b8c9`):
+- [x] **Step 3: Migration** — create `backend/framewise/alembic/versions/e7a8b9c0d1e2_cluster_hero.py` (current head is `d4e5f6a7b8c9`):
 
 ```python
 """face_clusters: hero_face_id + hero_sha for the Review hero landing."""
@@ -282,7 +284,7 @@ def downgrade() -> None:
     op.drop_column("face_clusters", "hero_face_id")
 ```
 
-- [ ] **Step 4: Verify**
+- [x] **Step 4: Verify**
 
 ```bash
 cd backend && . .venv/bin/activate
@@ -290,7 +292,7 @@ alembic upgrade head --sql | tail -5   # renders the two ADD COLUMNs
 python -m pytest -q                    # suite green
 ```
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add -A && git commit -m "feat(faces): HERO artifact kind + cluster hero columns (migration e7a8b9c0d1e2)"
@@ -302,7 +304,7 @@ git add -A && git commit -m "feat(faces): HERO artifact kind + cluster hero colu
 - Create: `backend/framewise/faces/hero.py`
 - Test: `backend/tests/test_faces_hero.py`
 
-- [ ] **Step 1: Write the failing tests.** Mirror the session/engine fixture pattern used by `backend/tests/test_faces_recluster_handler.py` (in-memory/tmp engine + `make_session_factory`); monkeypatch `hero.DATA_DIR` to `tmp_path`. Helper to fabricate a video + detection frame + face:
+- [x] **Step 1: Write the failing tests.** Mirror the session/engine fixture pattern used by `backend/tests/test_faces_recluster_handler.py` (in-memory/tmp engine + `make_session_factory`); monkeypatch `hero.DATA_DIR` to `tmp_path`. Helper to fabricate a video + detection frame + face:
 
 ```python
 import json
@@ -358,7 +360,7 @@ def test_compute_cluster_heroes_populates_and_skips_done(session, tmp_path, monk
 
 Write them fully (use `monkeypatch.setattr(hero, "DATA_DIR", tmp_path)`; assert saved artifact exists via `artifact_path(tmp_path, ArtifactKind.HERO, sha).exists()` and `cv2.imread` of it is not None; for the sharpness assertion give the blurry face a higher `det_score × area` so only the sharpness gate can demote it).
 
-- [ ] **Step 2: Run to verify failure**
+- [x] **Step 2: Run to verify failure**
 
 ```bash
 python -m pytest tests/test_faces_hero.py -q
@@ -366,7 +368,7 @@ python -m pytest tests/test_faces_hero.py -q
 
 Expected: FAIL — `ModuleNotFoundError: framewise.faces.hero`.
 
-- [ ] **Step 3: Implement `backend/framewise/faces/hero.py`:**
+- [x] **Step 3: Implement `backend/framewise/faces/hero.py`:**
 
 ```python
 """Hero selection: a high-res portrait of the face that best represents a cluster.
@@ -472,14 +474,14 @@ def compute_cluster_heroes(s: Session) -> int:
     return done
 ```
 
-- [ ] **Step 4: Run the new tests, then the suite**
+- [x] **Step 4: Run the new tests, then the suite**
 
 ```bash
 python -m pytest tests/test_faces_hero.py -v   # all PASS
 python -m pytest -q                            # suite green
 ```
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add -A && git commit -m "feat(faces): hero selection — score*area ranking, portrait crop, sharpness gate"
@@ -491,7 +493,7 @@ git add -A && git commit -m "feat(faces): hero selection — score*area ranking,
 - Modify: `backend/framewise/faces/handlers.py:82-90` (`recluster_job`)
 - Test: `backend/tests/test_faces_hero.py` (extend)
 
-- [ ] **Step 1: Failing test** — in `test_faces_hero.py`, add a test that builds faces with embeddings (reuse the embedding/fixture helpers from `tests/test_faces_recluster_handler.py`), runs `recluster(s)` then `compute_cluster_heroes(s)` via the job path:
+- [x] **Step 1: Failing test** — in `test_faces_hero.py`, add a test that builds faces with embeddings (reuse the embedding/fixture helpers from `tests/test_faces_recluster_handler.py`), runs `recluster(s)` then `compute_cluster_heroes(s)` via the job path:
 
 ```python
 def test_recluster_job_populates_heroes(...):
@@ -503,7 +505,7 @@ def test_recluster_job_populates_heroes(...):
 
 Run: `python -m pytest tests/test_faces_hero.py::test_recluster_job_populates_heroes -q` → FAIL (heroes are None).
 
-- [ ] **Step 2: Implement** — in `recluster_job` (handlers.py), after `recluster(s)`:
+- [x] **Step 2: Implement** — in `recluster_job` (handlers.py), after `recluster(s)`:
 
 ```python
     from framewise.faces.cluster import recluster
@@ -513,7 +515,7 @@ Run: `python -m pytest tests/test_faces_hero.py::test_recluster_job_populates_he
         compute_cluster_heroes(s)   # worker = the dedicated writer; ~30ms/cluster
 ```
 
-- [ ] **Step 3: Run + commit**
+- [x] **Step 3: Run + commit**
 
 ```bash
 python -m pytest tests/test_faces_hero.py -q && python -m pytest -q
@@ -526,7 +528,7 @@ git add -A && git commit -m "feat(faces): compute cluster heroes at recluster-jo
 - Modify: `backend/framewise/api/routers/faces.py` (`review_list` ~line 70; new endpoint after it)
 - Test: `backend/tests/test_api_cluster_hero.py` (create)
 
-- [ ] **Step 1: Failing tests** (mirror the TestClient/app fixture pattern of `backend/tests/test_api_people_excludes_provisional.py`):
+- [x] **Step 1: Failing tests** (mirror the TestClient/app fixture pattern of `backend/tests/test_api_people_excludes_provisional.py`):
 
 ```python
 def test_review_queue_carries_hero_and_videos(...):
@@ -546,7 +548,7 @@ def test_hero_endpoint_null_for_empty_cluster(...):
 
 Run: `python -m pytest tests/test_api_cluster_hero.py -q` → FAIL.
 
-- [ ] **Step 2: Implement.** In `review_list`, replace the items comprehension with a loop that also counts distinct videos:
+- [x] **Step 2: Implement.** In `review_list`, replace the items comprehension with a loop that also counts distinct videos:
 
 ```python
         items = []
@@ -585,7 +587,7 @@ def cluster_hero(cid: int):
         return JSONResponse(error("not_found", "cluster not found"), status_code=404)
 ```
 
-- [ ] **Step 3: Run + full suite + gate + commit**
+- [x] **Step 3: Run + full suite + gate + commit**
 
 ```bash
 python -m pytest tests/test_api_cluster_hero.py -q && python -m pytest -q
@@ -607,7 +609,7 @@ git add -A && git commit -m "feat(api): review queue hero_sha+videos; lazy GET /
 - Modify: `frontend/src/lib/api/client.ts`
 - Modify: `frontend/src/mocks/handlers.ts` (review fixtures ~line 83)
 
-- [ ] **Step 1:**
+- [x] **Step 1:**
 
 `models.ts`:
 
@@ -648,7 +650,7 @@ export function fetchClusterHero(cid: number) {
 
 (match the envelope helper already used in this file for other endpoints).
 
-- [ ] **Step 2: Typecheck + suite + commit**
+- [x] **Step 2: Typecheck + suite + commit**
 
 ```bash
 npm run build && npx vitest run
@@ -661,7 +663,7 @@ git add -A && git commit -m "feat(frontend): hero_sha/videos types, fetchCluster
 - Create: `frontend/src/components/HeroCard.tsx`, `frontend/src/components/HeroFilmstrip.tsx`
 - Test: `frontend/src/components/__tests__/HeroCard.test.tsx`, `frontend/src/components/__tests__/HeroFilmstrip.test.tsx`
 
-- [ ] **Step 1: Failing tests:**
+- [x] **Step 1: Failing tests:**
 
 `HeroCard.test.tsx`:
 
@@ -689,7 +691,7 @@ it("calls onExpand on click", () => { /* fireEvent.click(getByTestId("hero-card"
 
 Run: `npx vitest run src/components/__tests__/HeroCard.test.tsx src/components/__tests__/HeroFilmstrip.test.tsx` → FAIL (modules missing).
 
-- [ ] **Step 2: Implement.**
+- [x] **Step 2: Implement.**
 
 `HeroCard.tsx`:
 
@@ -765,7 +767,7 @@ export function HeroFilmstrip({ items, overflow, onJump, disabled }: {
 }
 ```
 
-- [ ] **Step 3: Run the two test files (PASS), then commit**
+- [x] **Step 3: Run the two test files (PASS), then commit**
 
 ```bash
 git add -A && git commit -m "feat(review): HeroCard + HeroFilmstrip components"
@@ -777,7 +779,7 @@ git add -A && git commit -m "feat(review): HeroCard + HeroFilmstrip components"
 - Modify: `frontend/src/app/Review.tsx`
 - Modify: `frontend/src/app/__tests__/Review.test.tsx`
 
-- [ ] **Step 1: Write/adjust the failing tests first.** In `Review.test.tsx`:
+- [x] **Step 1: Write/adjust the failing tests first.** In `Review.test.tsx`:
 
 New tests:
 - `landing shows hero card and does not fetch faces` — render; expect `hero-card` visible, `face-grid` absent; assert MSW `/clusters/:cid/faces` was NOT called (add a `vi.fn` spy via `server.use` wrapper or check absence of grid after `findByTestId("hero-card")`).
@@ -790,7 +792,7 @@ Existing tests that drive the grid/toolbar/combobox: prepend `fireEvent.click(aw
 
 Run: `npx vitest run src/app/__tests__/Review.test.tsx` → FAIL.
 
-- [ ] **Step 2: Implement in `Review.tsx`.** Keep ALL existing queue/faces/mutation/undo logic. Changes:
+- [x] **Step 2: Implement in `Review.tsx`.** Keep ALL existing queue/faces/mutation/undo logic. Changes:
 
 State + gating:
 
@@ -879,7 +881,7 @@ mutationFn: (pick: NamePick) =>
 
 (Backend treats missing `face_ids` as "all faces" — existing behavior.)
 
-- [ ] **Step 3: Run + commit**
+- [x] **Step 3: Run + commit**
 
 ```bash
 npx vitest run src/app/__tests__/Review.test.tsx && npx vitest run
@@ -888,10 +890,10 @@ git add -A && git commit -m "feat(review): hero landing + filmstrip, expand-to-r
 
 ### Task 11: Stage-3 gates (incl. golden-path e2e)
 
-- [ ] **Step 1:** `npx vitest run` (frontend), `python -m pytest -q` (backend) — green.
-- [ ] **Step 2:** The golden-path Playwright e2e drives Review naming — update it to click `[data-testid="hero-card"]` (or press Enter) before interacting with the grid (find it: `grep -rn "review\|face-grid" frontend/e2e/`).
-- [ ] **Step 3:** `make phase0 && make golden` from repo root — green.
-- [ ] **Step 4:** `git add -A && git commit -m "test(e2e): golden path opens hero landing before review grid"`
+- [x] **Step 1:** `npx vitest run` (frontend), `python -m pytest -q` (backend) — green.
+- [x] **Step 2:** The golden-path Playwright e2e drives Review naming — update it to click `[data-testid="hero-card"]` (or press Enter) before interacting with the grid (find it: `grep -rn "review\|face-grid" frontend/e2e/`).
+- [x] **Step 3:** `make phase0 && make golden` from repo root — green.
+- [x] **Step 4:** `git add -A && git commit -m "test(e2e): golden path opens hero landing before review grid"`
 
 **Stage 3 complete — mergeable checkpoint.**
 
@@ -911,7 +913,7 @@ Sweep rules for every task below: keep `data-testid`s, roles, visible text, and 
 - Modify: `frontend/src/components/EmptyState.tsx` (token classes: `text-muted-foreground`; keep `data-testid="empty-state"`)
 - Modify: `frontend/src/components/ReviewToolbar.tsx`, `frontend/src/components/ReviewNav.tsx` (buttons → `<Button variant="outline" size="sm">`; menu panel → `bg-popover border rounded-md shadow-md`; keep testids/text)
 
-- [ ] Steps: restyle → `npx vitest run` → commit `refactor(ui): shared controls on shadcn primitives`.
+- [x] Steps: restyle → `npx vitest run` → commit `refactor(ui): shared controls on shadcn primitives`.
 
 ### Task 13: Toast → sonner
 
@@ -920,7 +922,7 @@ Sweep rules for every task below: keep `data-testid`s, roles, visible text, and 
 - Modify: `frontend/src/components/Toast.tsx`
 - Modify: `frontend/src/components/__tests__/Toast.test.tsx`, plus Review/People/Settings tests that assert toast text if they break
 
-- [ ] **Step 1:** Reimplement `Toast.tsx` as a sonner bridge with the SAME props (`message`, `onUndo?`, `onDismiss`, `timeoutMs?`) so no caller changes:
+- [x] **Step 1:** Reimplement `Toast.tsx` as a sonner bridge with the SAME props (`message`, `onUndo?`, `onDismiss`, `timeoutMs?`) so no caller changes:
 
 ```tsx
 import { useEffect } from "react";
@@ -941,53 +943,53 @@ export function Toast({ message, onUndo, onDismiss, timeoutMs = 6000 }: {
 }
 ```
 
-- [ ] **Step 2:** Tests render `<Toast …/>` standalone — they now need a `<Toaster />` alongside; update `Toast.test.tsx` (and any failing page test) to render `<><Toaster /><Toast … /></>` and use `findByText`. Run `npx vitest run` → fix → commit `refactor(ui): toasts via sonner (Undo as action)`.
+- [x] **Step 2:** Tests render `<Toast …/>` standalone — they now need a `<Toaster />` alongside; update `Toast.test.tsx` (and any failing page test) to render `<><Toaster /><Toast … /></>` and use `findByText`. Run `npx vitest run` → fix → commit `refactor(ui): toasts via sonner (Undo as action)`.
 
 ### Task 14: NameCombobox re-skin
 
 **Files:**
 - Modify: `frontend/src/components/NameCombobox.tsx`
 
-- [ ] **Step 1:** Try the cmdk path behind the existing test contract: keep `NameComboboxProps`/`NameComboboxHandle`/`NamePick` and ALL behavior logic (open-only-on-input at line ~237, dropUp placement at ~99-109, merge semantics at ~73-97). Replace only the rendering shell with `Command`/`CommandInput`/`CommandList`/`CommandItem` styled tokens. Run `npx vitest run src/components/__tests__/NameCombobox.test.tsx`.
-- [ ] **Step 2:** If any of the 97-line test contract fails on ARIA/roles (`combobox`, `listbox`, `option`, `aria-activedescendant`) — REVERT the cmdk shell and re-skin in place instead: swap class strings to tokens (`bg-popover`, `border`, `text-muted-foreground`, keep the violet merge affordance as `bg-violet-500`), zero logic edits. Tests must pass UNCHANGED in either path.
-- [ ] **Step 3:** `npx vitest run` → commit `refactor(ui): NameCombobox on design tokens (behavior contract unchanged)`.
+- [x] **Step 1:** Try the cmdk path behind the existing test contract: keep `NameComboboxProps`/`NameComboboxHandle`/`NamePick` and ALL behavior logic (open-only-on-input at line ~237, dropUp placement at ~99-109, merge semantics at ~73-97). Replace only the rendering shell with `Command`/`CommandInput`/`CommandList`/`CommandItem` styled tokens. Run `npx vitest run src/components/__tests__/NameCombobox.test.tsx`.
+- [x] **Step 2:** If any of the 97-line test contract fails on ARIA/roles (`combobox`, `listbox`, `option`, `aria-activedescendant`) — REVERT the cmdk shell and re-skin in place instead: swap class strings to tokens (`bg-popover`, `border`, `text-muted-foreground`, keep the violet merge affordance as `bg-violet-500`), zero logic edits. Tests must pass UNCHANGED in either path.
+- [x] **Step 3:** `npx vitest run` → commit `refactor(ui): NameCombobox on design tokens (behavior contract unchanged)`.
 
 ### Task 15: Shell + nav
 
 **Files:** `frontend/src/app/Shell.tsx`
 
-- [ ] NavLinks restyled with token classes (`text-muted-foreground` inactive / `text-foreground` active), review-count badge → `<Badge>` (keep `data-testid="review-badge"` and the count text), body classes `bg-background text-foreground` replacing `bg-bg text-white`. `npx vitest run src/app/__tests__/Shell.test.tsx` + full run → commit `refactor(ui): Shell/nav on shadcn tokens`.
+- [x] NavLinks restyled with token classes (`text-muted-foreground` inactive / `text-foreground` active), review-count badge → `<Badge>` (keep `data-testid="review-badge"` and the count text), body classes `bg-background text-foreground` replacing `bg-bg text-white`. `npx vitest run src/app/__tests__/Shell.test.tsx` + full run → commit `refactor(ui): Shell/nav on shadcn tokens`.
 
 ### Task 16: Home + Library
 
 **Files:** `frontend/src/app/Home.tsx`, `frontend/src/app/Library.tsx`, `frontend/src/components/SearchBar.tsx`, `frontend/src/components/VideoCard.tsx`, `frontend/src/components/VideoResults.tsx`, `frontend/src/components/PeopleStrip.tsx`, plus FilterMenu/SortMenu/TypeFilter/SizeFilter (re-skin in place per the divergence note)
 
-- [ ] SearchBar input → `<Input>` (keep `role="searchbox"` semantics — `<Input type="search">`), VideoCard panel → `Card` idiom (keep link/img roles + hrefs), filter/sort trigger buttons → `Button variant="outline" size="sm"`, menu popovers re-skinned with `bg-popover border rounded-md shadow-md`. Library/Home tests pass unchanged. Commit `refactor(ui): Home+Library on shadcn`.
+- [x] SearchBar input → `<Input>` (keep `role="searchbox"` semantics — `<Input type="search">`), VideoCard panel → `Card` idiom (keep link/img roles + hrefs), filter/sort trigger buttons → `Button variant="outline" size="sm"`, menu popovers re-skinned with `bg-popover border rounded-md shadow-md`. Library/Home tests pass unchanged. Commit `refactor(ui): Home+Library on shadcn`.
 
 ### Task 17: People + VideoDetail
 
 **Files:** `frontend/src/app/People.tsx`, `frontend/src/app/VideoDetail.tsx`, `frontend/src/components/FaceGrid.tsx`
 
-- [ ] Person cards → `Card` (cover img + name + count; keep rename `textbox` + buttons), ReviewBanner → `Card` with `Button` CTA (keep `data-testid="review-banner"`), FaceGrid tiles keep selection ring but use `ring-ring` token; VideoDetail people circles keep classes but tokens (`ring-border`, `hover:ring-ring`). Tests pass. Commit `refactor(ui): People+VideoDetail on shadcn`.
+- [x] Person cards → `Card` (cover img + name + count; keep rename `textbox` + buttons), ReviewBanner → `Card` with `Button` CTA (keep `data-testid="review-banner"`), FaceGrid tiles keep selection ring but use `ring-ring` token; VideoDetail people circles keep classes but tokens (`ring-border`, `hover:ring-ring`). Tests pass. Commit `refactor(ui): People+VideoDetail on shadcn`.
 
 ### Task 18: Settings + Activity
 
 **Files:** `frontend/src/app/Settings.tsx`, `frontend/src/app/Activity.tsx`, `frontend/src/components/JobsIndicator.tsx`
 
-- [ ] Source rows → `Card`; Rescan/Rebuild → `Button variant="outline" size="sm"`, Delete → `variant="destructive"` (keep confirm flow + visible text); add-source form inputs → `Input` + `Button`. Activity totals → `Badge` variants (running/queued/done/failed), log panel keeps `font-mono` black panel + `data-testid="log-panel"`, level colors unchanged. Tests pass. Commit `refactor(ui): Settings+Activity on shadcn`.
+- [x] Source rows → `Card`; Rescan/Rebuild → `Button variant="outline" size="sm"`, Delete → `variant="destructive"` (keep confirm flow + visible text); add-source form inputs → `Input` + `Button`. Activity totals → `Badge` variants (running/queued/done/failed), log panel keeps `font-mono` black panel + `data-testid="log-panel"`, level colors unchanged. Tests pass. Commit `refactor(ui): Settings+Activity on shadcn`.
 
 ### Task 19: Final cleanup + full gates
 
-- [ ] **Step 1:** Remove the legacy theme bridge once nothing references it:
+- [x] **Step 1:** Remove the legacy theme bridge once nothing references it:
 
 ```bash
 grep -rn "bg-bg\|bg-surface\|text-accent\|border-accent\|ring-accent\|accent-accent\|bg-accent" src/ || echo CLEAN
 ```
 
 If CLEAN, delete the `--color-bg/--color-surface/--color-accent` `@theme` block from `index.css`; otherwise migrate the stragglers first.
-- [ ] **Step 2:** `npm run lint && npm run build && npx vitest run` — green.
-- [ ] **Step 3:** Backend suite + gates from repo root: `python -m pytest -q` (in backend), `make phase0`, `make golden` — green.
-- [ ] **Step 4:** Visual smoke on the live instance (all pages + full review flow: landing → expand → name → next landing; filmstrip jump; undo toast).
-- [ ] **Step 5:** Commit `chore(ui): drop legacy theme tokens — re-skin complete`.
+- [x] **Step 2:** `npm run lint && npm run build && npx vitest run` — green.
+- [x] **Step 3:** Backend suite + gates from repo root: `python -m pytest -q` (in backend), `make phase0`, `make golden` — green.
+- [x] **Step 4:** Visual smoke on the live instance (all pages + full review flow: landing → expand → name → next landing; filmstrip jump; undo toast).
+- [x] **Step 5:** Commit `chore(ui): drop legacy theme tokens — re-skin complete`.
 
 **Stage 4 complete — branch ready to merge to master.**

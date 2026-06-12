@@ -1,7 +1,7 @@
 # Review Hero Flow + Full shadcn Re-skin — Design
 
 **Date:** 2026-06-11
-**Status:** Approved (brainstormed with user; layout/motion/scope/Tailwind decisions picked interactively)
+**Status:** Implemented on branch `review-hero-reskin` (2026-06-12) — all 4 stages shipped, phase0 + golden gates green. One deliberate refinement during implementation: the queue/API carries `hero_sha` (URL built client-side via `artifactUrl`), and provisional-person hiding ships via the confirmed-person filter rather than NULL cluster `person_id`.
 
 ## Goal
 

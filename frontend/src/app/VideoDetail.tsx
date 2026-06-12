@@ -34,7 +34,7 @@ export function VideoDetail() {
     return (
       <div data-testid="detail-error" className="text-center py-16 opacity-70">
         <p>That video isn&apos;t available.</p>
-        <Link to="/library" className="text-accent">Back to Library</Link>
+        <Link to="/library" className="text-brand">Back to Library</Link>
       </div>
     );
   }
@@ -55,14 +55,14 @@ export function VideoDetail() {
             return (
               <Link key={p.id} to={`/library?people=${p.id}`}
                 className="flex flex-col items-center w-20 shrink-0 group">
-                <div className="w-16 h-16 rounded-full overflow-hidden bg-surface ring-1 ring-white/10 group-hover:ring-accent">
+                <div className="w-16 h-16 rounded-full overflow-hidden bg-card ring-1 ring-border group-hover:ring-ring">
                   {crop
                     ? <img src={crop} alt={p.name} className="w-full h-full object-cover" />
                     : <div className="w-full h-full grid place-items-center text-white/30 text-xs">
                         {p.name.slice(0, 1)}
                       </div>}
                 </div>
-                <span className="mt-1 text-xs truncate max-w-full group-hover:text-accent">{p.name}</span>
+                <span className="mt-1 text-xs truncate max-w-full group-hover:text-brand">{p.name}</span>
               </Link>
             );
           })}

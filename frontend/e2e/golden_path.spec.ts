@@ -16,15 +16,18 @@ test("golden path: review -> name -> filter -> play", async ({ page }) => {
   // ── 1. Review: name the unreviewed cluster ──────────────────────────────────
   await page.getByRole("link", { name: "Review" }).click();
   await expect(page).toHaveURL(/\/review$/);
+  // Review now lands on the hero portrait; click it to expand the face grid and combobox.
+  await page.getByTestId("hero-card").click({ timeout: 15000 });
   await expect(page.getByTestId("face-grid")).toBeVisible({ timeout: 15000 });
 
   const combobox = page.getByRole("combobox", { name: "Name this person" });
   await combobox.fill("Astro");
-  // NameCombobox renders a `Create "<query>"` option once there's no exact match.
-  await page.getByRole("option", { name: 'Create "Astro"' }).click();
+  // NameCombobox renders a `+ Create new person "<query>"` option once there's
+  // no exact match (label changed in the browse-review overhaul, 9d89376).
+  await page.getByRole("option", { name: 'Create new person "Astro"' }).click();
 
-  // The undo toast (role="status") confirms the name mutation landed.
-  await expect(page.getByRole("status")).toBeVisible({ timeout: 15000 });
+  // The undo toast (data-sonner-toast) confirms the name mutation landed.
+  await expect(page.locator("[data-sonner-toast]").getByText("Named.")).toBeVisible({ timeout: 15000 });
 
   // ── 2. People: the new person shows up; click through to a filtered Library ──
   // The people query is cached (staleTime 5s) and the Review page already warmed

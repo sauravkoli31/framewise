@@ -77,9 +77,13 @@ def review_list(cursor: str | None = None):
             select(FaceCluster).where(FaceCluster.status == "unreviewed")
             .order_by(FaceCluster.size.desc(), FaceCluster.id).offset(off).limit(PAGE + 1)
         ).all()
-        items = [{"cluster_id": c.id, "version": c.version, "size": c.size,
-                  "status": c.status, "sample_crops": _sample_crops(s, c)}
-                 for c in rows[:PAGE]]
+        items = []
+        for c in rows[:PAGE]:
+            vids = s.scalar(select(func.count(func.distinct(Face.video_id)))
+                            .where(Face.cluster_id == c.id)) or 0
+            items.append({"cluster_id": c.id, "version": c.version, "size": c.size,
+                          "status": c.status, "hero_sha": c.hero_sha, "videos": vids,
+                          "sample_crops": _sample_crops(s, c)})
         nxt = encode_cursor(off + PAGE) if len(rows) > PAGE else None
         # total = ALL unreviewed clusters (same filter as the page, no offset/limit)
         total = s.scalar(
@@ -87,6 +91,30 @@ def review_list(cursor: str | None = None):
             .where(FaceCluster.status == "unreviewed")
         ) or 0
     return ok({"items": items, "next_cursor": nxt, "total": total})
+
+
+@router.get("/clusters/{cid}/hero",
+            responses={200: {"description": "Hero face for the cluster (lazy-computed)"},
+                       404: {"description": "Cluster not found"}, **_422})
+def cluster_hero(cid: int):
+    from framewise.faces.hero import pick_hero
+    try:
+        with make_session_factory(get_engine())() as s:
+            c = s.get(FaceCluster, cid)
+            if c is None:
+                return JSONResponse(error("not_found", "cluster not found"), status_code=404)
+            if c.hero_sha and c.hero_face_id:
+                f = s.get(Face, c.hero_face_id)
+                if f is not None and f.cluster_id == c.id:
+                    return ok({"face_id": c.hero_face_id, "hero_sha": c.hero_sha})
+            res = pick_hero(s, c)            # lazy fallback (pre-feature clusters,
+            if res is None:                  # ejected hero) — sanctioned rare API write
+                return ok({"face_id": None, "hero_sha": None})
+            c.hero_face_id, c.hero_sha = res
+            s.commit()
+            return ok({"face_id": c.hero_face_id, "hero_sha": c.hero_sha})
+    except (OverflowError, ValueError):
+        return JSONResponse(error("not_found", "cluster not found"), status_code=404)
 
 
 def _run(fn, *a, **k):
