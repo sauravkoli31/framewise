@@ -19,21 +19,24 @@ def list_people():
     # still includes every non-ignored face (locked + later auto-assigned ones).
     with make_session_factory(get_engine())() as s:
         rows = s.execute(
-            select(Person.id, Person.name, Person.cover_face_id, func.count(Face.id))
+            select(Person.id, Person.name, Person.cover_face_id, func.count(Face.id),
+                   func.count(func.distinct(Face.video_id)))
             .join(Face, Face.person_id == Person.id)
             .where(Face.ignored == False,  # noqa: E712
                    Person.id.in_(confirmed_person_ids_subq()))
             .group_by(Person.id).order_by(func.count(Face.id).desc())
         ).all()
-        cover_ids = [cover for _, _, cover, _ in rows if cover is not None]
+        cover_ids = [cover for _, _, cover, _, _ in rows if cover is not None]
         crops: dict[int, str] = {}
         if cover_ids:
             crops = {fid: sha for fid, sha in s.execute(
                 select(Face.id, Face.crop_sha).where(Face.id.in_(cover_ids))).all()}
+        # video_count = distinct videos the person appears in (shown on the card
+        # instead of the raw face/image count); face_count kept for compatibility.
         items = [{"id": pid, "name": name, "cover_face_id": cover,
                   "cover_crop_sha": crops.get(cover) if cover is not None else None,
-                  "face_count": n}
-                 for pid, name, cover, n in rows]
+                  "face_count": n, "video_count": vcount}
+                 for pid, name, cover, n, vcount in rows]
     return ok({"items": items})
 
 
