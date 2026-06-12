@@ -4,6 +4,7 @@ from sqlalchemy.orm import Session
 
 from framewise.contracts.embeddings import l2_normalize, unpack_embedding
 from framewise.db.models import Face
+from framewise.faces import cluster_config as cfg
 from framewise.faces.core import representatives
 
 
@@ -21,8 +22,6 @@ def person_medoids(session: Session) -> dict[int, np.ndarray]:
         acc.setdefault(pid, []).append(unpack_embedding(blob))
     return {pid: l2_normalize(np.mean(np.stack(vs), axis=0)) for pid, vs in acc.items()}
 
-
-from framewise.faces import cluster_config as cfg
 
 
 def person_representatives(session: Session, k: int = cfg.REP_K,

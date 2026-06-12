@@ -50,7 +50,9 @@ def enforce_cannot_link(labels: list[int], cannot_pairs: list[tuple[int, int]]) 
     """If two rows in the same non-noise group are CANNOT-linked, move the
     second to a fresh label so they land in different groups. Pairs are ROW
     INDICES into the matrix that produced `labels` (callers map their own ids
-    to row indices). Returns a new list; the input is not mutated. Indices must be valid rows; split faces become singleton groups (intentionally exempt from min_cluster_size)."""
+    to row indices). Returns a new list; the input is not mutated. Indices must
+    be valid rows; split faces become singleton groups (intentionally exempt
+    from min_cluster_size)."""
     out = list(labels)
     next_label = max(out) + 1 if out else 0
     for ia, ib in cannot_pairs:

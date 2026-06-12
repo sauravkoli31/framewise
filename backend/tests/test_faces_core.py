@@ -65,7 +65,9 @@ def test_cannot_link_chained_pairs_get_distinct_fresh_labels():
 
 def test_representatives_passthrough_when_n_leq_k():
     mat = np.eye(2, 8, dtype=np.float32)
-    assert representatives(mat, k=3, min_support=2).shape == (2, 8)
+    R = representatives(mat, k=3, min_support=2)
+    assert np.array_equal(R, mat)
+    assert R is not mat   # returns a copy, not the input
 
 
 def test_representatives_are_real_rows_of_input():
@@ -77,7 +79,7 @@ def test_representatives_are_real_rows_of_input():
     R = representatives(mat, k=3, min_support=2)
     assert 1 <= len(R) <= 3
     for r in R:
-        assert any(np.allclose(r, row) for row in mat)  # medoids, not synthetic centroids
+        assert any(np.array_equal(r, row) for row in mat)  # medoids, not synthetic centroids
 
 
 def test_representatives_deterministic():
@@ -86,6 +88,24 @@ def test_representatives_deterministic():
     mat /= np.linalg.norm(mat, axis=1, keepdims=True)
     assert np.array_equal(representatives(mat, k=3, min_support=2),
                           representatives(mat, k=3, min_support=2))
+
+
+def test_representatives_duplicate_rows_collapse_to_single_medoid():
+    row = np.zeros(8, dtype=np.float32)
+    row[0] = 1.0
+    mat = np.stack([row] * 5)             # k_eff < 2 path: all rows identical
+    R = representatives(mat, k=3, min_support=2)
+    assert R.shape == (1, 8)
+    assert np.array_equal(R[0], row)
+
+
+def test_representatives_all_modes_below_support_fall_back_to_one_medoid():
+    rng = np.random.default_rng(2)
+    mat = rng.normal(size=(8, 8)).astype(np.float32)
+    mat /= np.linalg.norm(mat, axis=1, keepdims=True)
+    R = representatives(mat, k=3, min_support=99)   # every mode under support
+    assert R.shape == (1, 8)
+    assert any(np.array_equal(R[0], r) for r in mat)
 
 
 def test_core_module_stays_pure():
