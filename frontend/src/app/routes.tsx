@@ -6,6 +6,7 @@ import { People } from "./People";
 import { Settings } from "./Settings";
 import { Review } from "./Review";
 import { Activity } from "./Activity";
+import Processing from "./Processing";
 
 export const routes = [
   {
@@ -19,6 +20,7 @@ export const routes = [
       { path: "review", element: <Review /> },
       { path: "settings", element: <Settings /> },
       { path: "activity", element: <Activity /> },
+      { path: "processing", element: <Processing /> },
     ],
   },
 ];

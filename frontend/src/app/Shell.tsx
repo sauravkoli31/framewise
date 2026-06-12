@@ -32,6 +32,7 @@ export function Shell() {
             </span>
           </NavLink>
           <NavLink to="/activity" className={link}>Activity</NavLink>
+          <NavLink to="/processing" className={link}>Processing</NavLink>
           <NavLink to="/settings" className={link}>Settings</NavLink>
         </nav>
         <JobsIndicator />
