@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { ProgressSource } from "../lib/api/models";
-import { VideoStepTimeline } from "./VideoStepTimeline";
+import { VideoProgressCard } from "./VideoProgressCard";
 
 const fmt = (s: number) => (s <= 0 ? "done" : s < 60 ? `~${Math.round(s)}s left`
   : `~${Math.floor(s / 60)}m ${Math.round(s % 60)}s left`);
@@ -13,7 +13,7 @@ export function SourceProgressCard({ source }: { source: ProgressSource }) {
       <div className="flex items-center justify-between">
         <button className="font-medium" onClick={() => setOpen((v) => !v)}>{source.label}</button>
         <span className="text-sm text-muted-foreground">
-          {c.done}/{c.discovered} done · {c.invalid} invalid · {fmt(source.eta_seconds)}
+          {c.done}/{c.discovered} done · {c.valid} valid · {c.invalid} invalid · {fmt(source.eta_seconds)}
         </span>
       </div>
       <div className="mt-2 h-2 w-full overflow-hidden rounded bg-muted">
@@ -24,9 +24,9 @@ export function SourceProgressCard({ source }: { source: ProgressSource }) {
           {source.invalid_files.map((f) => <li key={f.filename}>⚠ {f.filename} — {f.reason}</li>)}
         </ul>
       )}
-      {open && (
-        <div className="mt-3 divide-y divide-border">
-          {source.videos.map((v) => <VideoStepTimeline key={v.id} video={v} />)}
+      {open && source.videos.length > 0 && (
+        <div className="mt-3 grid gap-2">
+          {source.videos.map((v) => <VideoProgressCard key={v.id} video={v} />)}
         </div>
       )}
     </div>

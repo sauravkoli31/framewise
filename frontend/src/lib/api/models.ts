@@ -184,6 +184,7 @@ export interface ProgressVideo {
   valid: boolean | null;
   current_step: string | null;
   eta_seconds: number;
+  thumbnail_sha: string | null;
   steps: ProgressStep[];
 }
 export interface ProgressSource {

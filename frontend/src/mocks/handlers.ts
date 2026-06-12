@@ -169,6 +169,7 @@ export const handlers = [
         percent_done: 30, eta_seconds: 90,
         invalid_files: [{ filename: "bad.mkv", reason: "no video stream" }],
         videos: [{ id: 1, filename: "mid.mp4", valid: true, current_step: "DETECT_FACES", eta_seconds: 90,
+          thumbnail_sha: "thumbsha1",
           steps: [{ name: "PROBE", state: "done", duration_s: 1 },
                   { name: "DETECT_FACES", state: "running", duration_s: null }] }] }],
     } })),
