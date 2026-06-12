@@ -152,6 +152,10 @@ export const NameCombobox = forwardRef<NameComboboxHandle, NameComboboxProps>(fu
     } else if (e.key === "Escape") {
       if (open) {
         e.preventDefault();
+        // Stop the native event so Review's window listener doesn't also fire
+        // and collapse the expanded view. A second Esc (dropdown already closed)
+        // will reach Review and collapse — the desired two-step behavior.
+        e.nativeEvent.stopPropagation();
         setOpen(false);
       }
     }
@@ -173,7 +177,7 @@ export const NameCombobox = forwardRef<NameComboboxHandle, NameComboboxProps>(fu
             role="listbox"
             aria-label="People"
             className={`absolute ${dropUp ? "bottom-full mb-1" : "top-full mt-1"} z-20 w-full
-                        max-h-72 overflow-auto bg-surface border border-white/15 rounded shadow-lg`}
+                        max-h-72 overflow-auto bg-popover border border-border rounded shadow-lg`}
           >
             {options.map((opt, i) => {
               const isActive = i === activeIdx;
@@ -190,7 +194,7 @@ export const NameCombobox = forwardRef<NameComboboxHandle, NameComboboxProps>(fu
                     onMouseEnter={() => setActive(i)}
                     onMouseDown={(e) => { e.preventDefault(); commit(opt); }}
                     className={`flex items-center gap-2 px-2 py-1.5 text-sm cursor-pointer ${
-                      isActive ? "bg-brand text-black" : "hover:bg-white/5"
+                      isActive ? "bg-accent text-accent-foreground" : "hover:bg-accent/50"
                     }`}
                   >
                     {cover ? (
@@ -199,7 +203,7 @@ export const NameCombobox = forwardRef<NameComboboxHandle, NameComboboxProps>(fu
                       <span className="w-7 h-7 rounded bg-white/10 shrink-0" aria-hidden />
                     )}
                     <span className="truncate flex-1">{p.name}</span>
-                    <span className={isActive ? "opacity-70" : "opacity-50"}>{p.face_count} faces</span>
+                    <span className={isActive ? "opacity-70" : "text-muted-foreground"}>{p.face_count} faces</span>
                   </li>
                 );
               }
@@ -212,7 +216,7 @@ export const NameCombobox = forwardRef<NameComboboxHandle, NameComboboxProps>(fu
                   onMouseEnter={() => setActive(i)}
                   onMouseDown={(e) => { e.preventDefault(); commit(opt); }}
                   className={`px-2 py-1.5 text-sm cursor-pointer ${
-                    isActive ? "bg-brand text-black" : "text-brand hover:bg-white/5"
+                    isActive ? "bg-accent text-accent-foreground" : "text-brand hover:bg-accent/50"
                   }`}
                 >
                   + Create new person "{opt.name}"
@@ -243,8 +247,8 @@ export const NameCombobox = forwardRef<NameComboboxHandle, NameComboboxProps>(fu
           }}
           onFocus={() => { if (q.trim()) openList(); }}
           onKeyDown={onKeyDown}
-          className="w-full bg-bg border border-white/15 rounded px-3 py-2 text-sm
-                     focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-40"
+          className="w-full bg-background border border-border rounded px-3 py-2 text-sm
+                     focus:outline-hidden focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40"
         />
       </div>
 

@@ -317,6 +317,29 @@ test("empty queue shows the all-caught-up state", async () => {
   expect(await screen.findByTestId("empty-state")).toBeInTheDocument();
 });
 
+test("Esc two-step: first Esc closes combobox dropdown, second Esc collapses review", async () => {
+  renderReview();
+  // Expand the review (face-grid becomes visible).
+  await expandReview();
+  expect(screen.getByTestId("face-grid")).toBeInTheDocument();
+
+  // Type in the combobox to open the dropdown.
+  const input = screen.getByRole("combobox");
+  fireEvent.change(input, { target: { value: "Mom" } });
+  expect(screen.getByRole("listbox")).toBeInTheDocument();
+
+  // First Esc: closes the dropdown but the review stays expanded.
+  fireEvent.keyDown(input, { key: "Escape" });
+  expect(screen.queryByRole("listbox")).toBeNull();
+  expect(screen.getByTestId("face-grid")).toBeInTheDocument();
+
+  // Second Esc on document body (dropdown gone, so NameCombobox won't intercept):
+  // Review's window listener fires and collapses back to the landing.
+  fireEvent.keyDown(document.body, { key: "Escape" });
+  await waitFor(() => expect(screen.queryByTestId("face-grid")).toBeNull());
+  expect(screen.getByTestId("hero-card")).toBeInTheDocument();
+});
+
 test("clicking Undo calls the API and clears the toast", async () => {
   let undone = false;
   server.use(http.post("/api/actions/undo", () => { undone = true;
