@@ -1,4 +1,5 @@
 import { render, screen, fireEvent } from "@testing-library/react";
+import { afterEach, beforeEach } from "vitest";
 import { ImageSizeSlider } from "../ImageSizeSlider";
 import { FaceGrid } from "../FaceGrid";
 import type { ClusterFace } from "../../lib/api/models";
@@ -18,15 +19,83 @@ test("slider emits the chosen numeric value", () => {
   expect(got).toBe(160);
 });
 
-test("FaceGrid tileMin drives the auto-fill column min width", () => {
-  const faces: ClusterFace[] = [{ id: 1, crop_sha: "aa", det_score: 0.9 }];
-  render(<FaceGrid faces={faces} selected={new Set([1])} onToggle={() => {}} tileMin={120} />);
-  const grid = screen.getByTestId("face-grid");
-  expect(grid.style.gridTemplateColumns).toContain("120px");
-});
+// ---- Tests for FaceGrid tileMin → column layout ----------------------------
+// These use a synchronous ResizeObserver + mocked clientWidth so VirtualGrid
+// can measure the container and derive the column count from minColWidth.
+// container width = 400, gap = 6
+//   tileMin 72  → cols = floor((400+6)/(72+6))  = floor(406/78)  = 5
+//   tileMin 120 → cols = floor((400+6)/(120+6)) = floor(406/126) = 3
+// Bigger tile ⇒ fewer columns; the meaning ("slider changes tile size of the grid")
+// is preserved — only the observable mechanism changed from CSS string to col count.
 
-test("FaceGrid defaults to a 72px tile min when tileMin is omitted", () => {
-  const faces: ClusterFace[] = [{ id: 1, crop_sha: "aa", det_score: 0.9 }];
-  render(<FaceGrid faces={faces} selected={new Set([1])} onToggle={() => {}} />);
-  expect(screen.getByTestId("face-grid").style.gridTemplateColumns).toContain("72px");
+describe("FaceGrid tileMin drives the column count", () => {
+  const realRO = globalThis.ResizeObserver;
+  let widthDescriptor: PropertyDescriptor | undefined;
+
+  beforeEach(() => {
+    class SyncRO {
+      cb: ResizeObserverCallback;
+      constructor(cb: ResizeObserverCallback) { this.cb = cb; }
+      observe(el: Element) {
+        this.cb([{ target: el } as ResizeObserverEntry], this as unknown as ResizeObserver);
+      }
+      unobserve() {}
+      disconnect() {}
+    }
+    (globalThis as unknown as { ResizeObserver: unknown }).ResizeObserver = SyncRO;
+    widthDescriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientWidth");
+    Object.defineProperty(HTMLElement.prototype, "clientWidth", {
+      configurable: true,
+      get() { return 400; },
+    });
+  });
+
+  afterEach(() => {
+    (globalThis as unknown as { ResizeObserver: unknown }).ResizeObserver = realRO;
+    if (widthDescriptor) {
+      Object.defineProperty(HTMLElement.prototype, "clientWidth", widthDescriptor);
+    } else {
+      delete (HTMLElement.prototype as unknown as Record<string, unknown>).clientWidth;
+    }
+  });
+
+  test("FaceGrid tileMin drives the auto-fill column min width — larger tileMin yields fewer columns", () => {
+    // Render with a large tileMin so fewer columns fit.
+    const faces: ClusterFace[] = Array.from({ length: 6 }, (_, i) => ({
+      id: i + 1, crop_sha: `c${i}`, det_score: 0.9,
+    }));
+    const { rerender } = render(
+      <FaceGrid faces={faces} selected={new Set(faces.map((f) => f.id))} onToggle={() => {}} tileMin={120} />,
+    );
+    // width=400, gap=6, tileMin=120 → cols = floor(406/126) = 3
+    const rowsLarge = document.querySelectorAll("[data-grid-row]");
+    const colsLarge = rowsLarge.length > 0
+      ? (rowsLarge[0] as HTMLElement).style.gridTemplateColumns.match(/repeat\((\d+)/)?.[1]
+      : null;
+    expect(Number(colsLarge)).toBe(3);
+
+    // Shrink tileMin → more columns fit.
+    rerender(
+      <FaceGrid faces={faces} selected={new Set(faces.map((f) => f.id))} onToggle={() => {}} tileMin={72} />,
+    );
+    const rowsSmall = document.querySelectorAll("[data-grid-row]");
+    const colsSmall = rowsSmall.length > 0
+      ? (rowsSmall[0] as HTMLElement).style.gridTemplateColumns.match(/repeat\((\d+)/)?.[1]
+      : null;
+    expect(Number(colsSmall)).toBe(5);
+
+    // Confirm: larger tile min → fewer columns (the slider drives tile density)
+    expect(Number(colsLarge)).toBeLessThan(Number(colsSmall));
+  });
+
+  test("FaceGrid defaults to a 72px tile min when tileMin is omitted", () => {
+    const faces: ClusterFace[] = [{ id: 1, crop_sha: "aa", det_score: 0.9 }];
+    render(<FaceGrid faces={faces} selected={new Set([1])} onToggle={() => {}} />);
+    // width=400, gap=6, default tileMin=72 → cols = floor(406/78) = 5
+    const rows = document.querySelectorAll("[data-grid-row]");
+    const colCount = rows.length > 0
+      ? (rows[0] as HTMLElement).style.gridTemplateColumns.match(/repeat\((\d+)/)?.[1]
+      : null;
+    expect(Number(colCount)).toBe(5);
+  });
 });

@@ -1,5 +1,6 @@
 import type { ClusterFace } from "../lib/api/models";
 import { artifactUrl } from "../lib/format";
+import { VirtualGrid } from "./VirtualGrid";
 
 /**
  * Dense, keyboard-operable face grid for the deselect-non-matching model
@@ -10,6 +11,8 @@ import { artifactUrl } from "../lib/format";
  * We render every face passed in (the parent pages through ALL faces via
  * the cluster-faces cursor) so the rendered set always matches the header
  * count — no silent 50-cap, and the denser tiles keep large clusters usable.
+ * Layout is delegated to VirtualGrid (windowed rows via page scroll) so only
+ * visible rows are mounted even for large clusters.
  */
 export function FaceGrid({ faces, selected, onToggle, tileMin = 72 }: {
   faces: ClusterFace[]; selected: Set<number>; onToggle: (id: number) => void;
@@ -17,47 +20,53 @@ export function FaceGrid({ faces, selected, onToggle, tileMin = 72 }: {
   tileMin?: number;
 }) {
   return (
-    <div
-      data-testid="face-grid"
-      // Auto-fill as many tiles as the available width allows, so the grid fills
-      // the full page on wide screens; the per-tile min width is user-adjustable.
-      className="grid gap-1.5"
-      style={{ gridTemplateColumns: `repeat(auto-fill,minmax(${tileMin}px,1fr))` }}
-    >
-      {faces.map((f) => {
-        const on = selected.has(f.id);
-        return (
-          <button
-            key={f.id}
-            type="button"
-            aria-pressed={on}
-            aria-label={on ? `face ${f.id} (selected)` : `face ${f.id} (unsorted)`}
-            onClick={() => onToggle(f.id)}
-            className={`group relative aspect-square rounded overflow-hidden border-2 transition
-              focus:outline-hidden focus-visible:ring-2 focus-visible:ring-ring ${
-                on
-                  ? "border-brand"
-                  : "border-transparent opacity-40 hover:opacity-70 hover:border-border"
-              }`}
-          >
-            <img
-              src={artifactUrl("crops", f.crop_sha) ?? ""}
-              alt={`face ${f.id}`}
-              loading="lazy"
-              className="w-full h-full object-cover"
-            />
-            {on ? (
-              <span className="absolute top-0.5 right-0.5 text-[10px] bg-brand text-black px-1 rounded leading-none py-0.5">
-                ✓
-              </span>
-            ) : (
-              <span className="absolute inset-x-0 bottom-0 text-[9px] bg-black/70 text-white/90 text-center leading-tight py-0.5">
-                ↩ unsorted
-              </span>
-            )}
-          </button>
-        );
-      })}
+    <div data-testid="face-grid">
+      <VirtualGrid
+        items={faces}
+        columns={4}
+        minColWidth={tileMin}
+        aspect={1}
+        gap={6}
+        window
+        renderItem={(f) => (
+          <FaceTile key={f.id} f={f} on={selected.has(f.id)} onToggle={onToggle} />
+        )}
+      />
     </div>
+  );
+}
+
+function FaceTile({ f, on, onToggle }: {
+  f: ClusterFace; on: boolean; onToggle: (id: number) => void;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={on}
+      aria-label={on ? `face ${f.id} (selected)` : `face ${f.id} (unsorted)`}
+      onClick={() => onToggle(f.id)}
+      className={`group relative aspect-square rounded overflow-hidden border-2 transition
+        focus:outline-hidden focus-visible:ring-2 focus-visible:ring-ring ${
+          on
+            ? "border-brand"
+            : "border-transparent opacity-40 hover:opacity-70 hover:border-border"
+        }`}
+    >
+      <img
+        src={artifactUrl("crops", f.crop_sha) ?? ""}
+        alt={`face ${f.id}`}
+        loading="lazy"
+        className="w-full h-full object-cover"
+      />
+      {on ? (
+        <span className="absolute top-0.5 right-0.5 text-[10px] bg-brand text-black px-1 rounded leading-none py-0.5">
+          ✓
+        </span>
+      ) : (
+        <span className="absolute inset-x-0 bottom-0 text-[9px] bg-black/70 text-white/90 text-center leading-tight py-0.5">
+          ↩ unsorted
+        </span>
+      )}
+    </button>
   );
 }
