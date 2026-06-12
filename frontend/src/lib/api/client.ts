@@ -1,6 +1,6 @@
 import type {
   ActivitySnapshot,
-  ClusterFace, FeedRow, HardwareStatus, MatchMode, Person, ReviewQueueResponse, SortMode,
+  ClusterFace, FeedRow, HardwareStatus, MatchMode, Person, ProgressSnapshot, ReviewQueueResponse, SortMode,
   VideoCard, VideoDetail,
 } from "./models";
 
@@ -156,4 +156,8 @@ export function fetchActivity(afterId = 0) {
 
 export function fetchHardware() {
   return apiGet<HardwareStatus>("/system/hardware");
+}
+
+export function fetchProgress() {
+  return apiGet<ProgressSnapshot>("/progress");
 }

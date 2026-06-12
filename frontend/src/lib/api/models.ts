@@ -171,3 +171,34 @@ export interface HardwareStatus {
   accelerator: HardwareAccelerator;
   metrics: HardwareMetrics;
 }
+
+export interface ProgressStep {
+  name: "PROBE" | "THUMBNAIL" | "SAMPLE_FRAMES" | "DETECT_FACES" | "CLUSTER";
+  state: "done" | "running" | "pending" | "failed";
+  duration_s: number | null;
+}
+export interface ProgressVideo {
+  id: number;
+  filename: string;
+  valid: boolean | null;
+  current_step: string | null;
+  eta_seconds: number;
+  steps: ProgressStep[];
+}
+export interface ProgressSource {
+  id: number;
+  label: string;
+  counts: { discovered: number; valid: number; invalid: number; pending: number; done: number };
+  percent_done: number;
+  eta_seconds: number;
+  invalid_files: { filename: string; reason: string }[];
+  videos: ProgressVideo[];
+}
+export interface ProgressSnapshot {
+  updated_at: string;
+  rates: { detect_per_frame_s: number; sample_per_frame_s: number; probe_s: number;
+           thumbnail_s: number; recluster_s: number; calibrated: boolean };
+  totals: { sources: number; videos: number; done: number; in_progress: number;
+            pending: number; invalid: number; percent_done: number; eta_seconds: number };
+  sources: ProgressSource[];
+}
