@@ -2,14 +2,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError } from "../lib/api/client";
 import { usePeople } from "../hooks/queries/people";
 import {
-  useClusterFaces, useClusterHero, useInvalidateReview, useNameCluster,
+  useClusterFaces, useInvalidateReview, useNameCluster,
   useNotAPerson, useReviewQueue, useUndoAction,
 } from "../hooks/queries/review";
 import type { NameComboboxHandle, NamePick } from "../components/NameCombobox";
 import { NameCombobox } from "../components/NameCombobox";
 import { FaceGrid } from "../components/FaceGrid";
-import { HeroCard } from "../components/HeroCard";
-import { HeroFilmstrip } from "../components/HeroFilmstrip";
+import { ReviewGroupGrid } from "../components/ReviewGroupGrid";
 import { ImageSizeSlider } from "../components/ImageSizeSlider";
 import { useTileSize } from "../hooks/useTileSize";
 import { ReviewToolbar } from "../components/ReviewToolbar";
@@ -24,9 +23,9 @@ type LastNamed = { id: number; name: string };
 export function Review() {
   const [toast, setToast] = useState<ToastState | null>(null);
   const [selected, setSelected] = useState<Set<number>>(new Set());
-  /** Landing ⇄ expanded toggle for the current group. */
+  /** Grid (landing) ⇄ expanded toggle for the current group. */
   const [expanded, setExpanded] = useState(false);
-  /** Client-side cursor over the loaded queue (prev/next/skip move this). */
+  /** Client-side cursor over the loaded queue (a tile click / prev/next moves this). */
   const [pointer, setPointer] = useState(0);
   /** Cluster ids the user skipped this session (client-side only). */
   const [skipSet, setSkipSet] = useState<Set<number>>(new Set());
@@ -36,7 +35,8 @@ export function Review() {
   /** Face-tile min width (px), user-adjustable + persisted. */
   const [tile, setTile] = useTileSize("review-tile", 72);
 
-  // --- Queue: load the WHOLE backlog via the cursor so prev/next/skip is local.
+  // --- Queue: load the WHOLE backlog so the grid shows every untagged group
+  // and prev/next inside the expanded view is a local pointer move.
   const { items, total, isLoading: queueLoading } = useReviewQueue();
 
   // Clamp the pointer whenever the queue shrinks (server actions remove items)
@@ -47,9 +47,10 @@ export function Review() {
   const current = items[safePointer] ?? null;
   const cid = current?.cluster_id ?? 0;
 
-  // When the current cluster changes (action advances the queue, prev/next,
-  // skip, or filmstrip jump), drop back to the landing — render-phase
-  // adjustment keyed on the cid, same pattern as the pointer clamp above.
+  // When the current cluster changes out from under us (a server action removed
+  // the expanded group, so the queue advanced) drop back to the grid —
+  // render-phase adjustment keyed on the cid. Opening a tile updates this ref
+  // in the same tick so an intentional open isn't bounced back to the grid.
   const cidRef = useRef(cid);
   if (cidRef.current !== cid) {
     cidRef.current = cid;
@@ -58,12 +59,9 @@ export function Review() {
 
   const { data: people } = usePeople();
 
-  // --- Lazy hero: queue rows whose hero_sha is null get a server-computed one.
-  const { heroSha } = useClusterHero(cid, current?.hero_sha);
-
   // --- Faces: load ALL faces of the current cluster (page through the cursor)
   // so the rendered set matches the header count (fixes the silent 50-cap).
-  // Only while expanded — landing never pays the load-all-faces cost.
+  // Only while expanded — the grid never pays the load-all-faces cost.
   const { faces, loaded: facesLoaded } = useClusterFaces(cid, {
     enabled: !!current && expanded,
   });
@@ -80,7 +78,7 @@ export function Review() {
   }, [current, facesLoaded, faces]);
 
   // Move focus to the combobox on expand (keyboard-continuous), so the letter
-  // shortcuts keep working on the landing.
+  // shortcuts keep working.
   useEffect(() => {
     if (current && expanded) comboRef.current?.focus();
   }, [current, expanded]);
@@ -118,6 +116,7 @@ export function Review() {
   const nameMut = useNameCluster(cid, {
     onSuccess: (r, { pick }) => {
       selKeyRef.current = "";
+      setExpanded(false); // return to the grid; the named group is gone from items
       setToast({ message: "Named.", token: r.undo_token });
       // Remember who we just named for the "Same as" quick action.
       if ("person_id" in pick) {
@@ -131,7 +130,11 @@ export function Review() {
   });
 
   const napMut = useNotAPerson(cid, {
-    onSuccess: (r) => { selKeyRef.current = ""; setToast({ message: "Marked not a person.", token: r.undo_token }); },
+    onSuccess: (r) => {
+      selKeyRef.current = "";
+      setExpanded(false); // return to the grid; the marked group is gone from items
+      setToast({ message: "Marked not a person.", token: r.undo_token });
+    },
     onError: onActionError,
   });
 
@@ -141,8 +144,7 @@ export function Review() {
   });
 
   // Pass face_ids only when faces are actually loaded (expanded); the backend
-  // treats a missing face_ids as "the whole cluster", which is exactly what we
-  // want when naming straight from the landing.
+  // treats a missing face_ids as "the whole cluster".
   const namePick = useCallback((pick: NamePick) => {
     if (!current) return;
     nameMut.mutate({
@@ -155,22 +157,36 @@ export function Review() {
   const busy = nameMut.isPending || napMut.isPending || undoMut.isPending;
 
   // --- Navigation (client-side) ---------------------------------------------
-  const goPrev = useCallback(() => setPointer((p) => Math.max(0, p - 1)), []);
-  const goNext = useCallback(
-    () => setPointer((p) => Math.min(items.length - 1, p + 1)),
-    [items.length],
-  );
+  // prev/next are intentional moves inside the expanded view, so they advance
+  // `cidRef` to the target group — keeping us expanded across the cid change
+  // (the cid-change guard only collapses when the queue removes a group).
+  const goPrev = useCallback(() => setPointer((p) => {
+    const next = Math.max(0, p - 1);
+    cidRef.current = items[next]?.cluster_id ?? cidRef.current;
+    return next;
+  }), [items]);
+  const goNext = useCallback(() => setPointer((p) => {
+    const next = Math.min(items.length - 1, p + 1);
+    cidRef.current = items[next]?.cluster_id ?? cidRef.current;
+    return next;
+  }), [items]);
   const skip = useCallback(() => {
     if (!current) return;
     setSkipSet((s) => new Set(s).add(current.cluster_id));
+    setExpanded(false);
     setPointer((p) => Math.min(items.length - 1, p + 1));
   }, [current, items.length]);
-  const jumpTo = useCallback((clusterId: number) => {
+
+  // Open a tile: point at that cluster and expand. We advance `cidRef` in the
+  // same tick so the cid-change guard above (which collapses on cid change)
+  // doesn't bounce this intentional open back to the grid.
+  const openGroup = useCallback((clusterId: number) => {
     const idx = items.findIndex((it) => it.cluster_id === clusterId);
-    if (idx >= 0) {
-      setSkipSet((s) => { const n = new Set(s); n.delete(clusterId); return n; });
-      setPointer(idx);
-    }
+    if (idx < 0) return;
+    setSkipSet((s) => { const n = new Set(s); n.delete(clusterId); return n; });
+    cidRef.current = clusterId;
+    setPointer(idx);
+    setExpanded(true);
   }, [items]);
 
   const sameAsLast = useCallback(() => {
@@ -178,10 +194,9 @@ export function Review() {
     namePick({ person_id: lastNamed.id });
   }, [current, lastNamed, namePick]);
 
-  const expand = useCallback(() => setExpanded(true), []);
   const collapse = useCallback(() => setExpanded(false), []);
 
-  // Skipped list for the nav menu (1-based position within the loaded queue).
+  // Skipped list for the in-review nav menu (1-based position within the queue).
   const skippedItems: SkippedItem[] = useMemo(
     () => items
       .map((it, i) => ({ it, i }))
@@ -190,43 +205,34 @@ export function Review() {
     [items, skipSet],
   );
 
-  // The next up-to-5 groups, mapped for the filmstrip.
-  const filmstrip = useMemo(
-    () => items.slice(safePointer + 1, safePointer + 6).map((it) => ({
-      cluster_id: it.cluster_id, hero_sha: it.hero_sha, sample: it.sample_crops[0] ?? null,
-    })),
-    [items, safePointer],
-  );
-  const filmstripOverflow = Math.max(0, items.length - safePointer - 6);
-
   // --- Keyboard shortcuts ---------------------------------------------------
+  // The grid landing has no per-group shortcuts (clicks open tiles); the letter
+  // shortcuts and prev/next only apply once a group is expanded. Escape always
+  // collapses back to the grid.
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      if (!current || busy) return;
-      // Don't hijack typing in the combobox (it handles its own keys) — except
-      // Escape, which always collapses the expanded view.
+      if (!expanded || !current || busy) return;
       const t = e.target as HTMLElement | null;
       const typing = t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable);
       if (e.key === "Escape") { e.preventDefault(); collapse(); return; }
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.key === "ArrowLeft") { e.preventDefault(); goPrev(); return; }
       if (e.key === "ArrowRight") { e.preventDefault(); goNext(); return; }
-      if (typing) return; // letter / Enter shortcuts only when not typing
-      if (e.key === "Enter") { if (!expanded) { e.preventDefault(); expand(); } return; }
+      if (typing) return; // letter shortcuts only when not typing
       const k = e.key.toLowerCase();
-      if (k === "a") { if (expanded) { e.preventDefault(); selectAll(); } }
+      if (k === "a") { e.preventDefault(); selectAll(); }
       else if (k === "s") { e.preventDefault(); skip(); }
       else if (k === "x") { e.preventDefault(); napMut.mutate({ version: current.version }); }
       else if (k === "p" && lastNamed) { e.preventDefault(); sameAsLast(); }
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [current, busy, expanded, expand, collapse, goPrev, goNext, selectAll, skip, napMut, lastNamed, sameAsLast]);
+  }, [current, busy, expanded, collapse, goPrev, goNext, selectAll, skip, napMut, lastNamed, sameAsLast]);
 
   // --- Render ---------------------------------------------------------------
   if (queueLoading) return <div className="opacity-60">Loading…</div>;
 
-  if (!current) {
+  if (items.length === 0) {
     return (
       <>
         <EmptyState title="All caught up" hint="No face groups left to review." />
@@ -241,17 +247,9 @@ export function Review() {
     "px-3 py-1.5 text-sm bg-card rounded-md border border-border " +
     "hover:ring-1 hover:ring-ring disabled:opacity-40";
 
-  // Quick-action row shared by both states (the primary "Review & name" button
-  // only appears on the landing, where it's the expand affordance).
+  // Quick-action row, shown inside the expanded view.
   const quickActions = (
     <div className="flex flex-wrap items-center gap-3">
-      {!expanded && (
-        <button type="button"
-          className="px-3 py-1.5 text-sm rounded bg-brand text-black font-medium hover:brightness-110 disabled:opacity-40"
-          disabled={busy} onClick={expand}>
-          Review &amp; name <span className="opacity-60">⏎</span>
-        </button>
-      )}
       {lastNamed && (
         <button type="button" className={quickBtn} disabled={busy} onClick={sameAsLast}>
           Same as "{lastNamed.name}" <span className="opacity-50">(P)</span>
@@ -260,7 +258,8 @@ export function Review() {
       <button type="button" className={quickBtn} disabled={busy} onClick={skip}>
         Skip <span className="opacity-50">(S)</span>
       </button>
-      <button type="button" className={quickBtn} disabled={busy} onClick={() => napMut.mutate({ version: current.version })}>
+      <button type="button" className={quickBtn} disabled={busy}
+        onClick={() => current && napMut.mutate({ version: current.version })}>
         Not a person <span className="opacity-50">(X)</span>
       </button>
     </div>
@@ -268,46 +267,36 @@ export function Review() {
 
   return (
     <div data-testid="review" className="space-y-4">
-      <div className="flex items-center justify-between gap-3">
-        <h1 className="text-xl font-bold">Who is this?</h1>
-        <ReviewNav
-          position={safePointer + 1}
-          total={total}
-          canPrev={safePointer > 0}
-          canNext={safePointer < items.length - 1}
-          onPrev={goPrev}
-          onNext={goNext}
-          skipped={skippedItems}
-          onJump={jumpTo}
-          disabled={busy}
-        />
-      </div>
-
       {!expanded ? (
-        /* --- Landing: hero portrait + quick actions + upcoming filmstrip. --- */
-        <div className="space-y-5">
-          <HeroCard
-            heroSha={heroSha}
-            fallbackSha={current.sample_crops[0] ?? null}
-            faces={current.size}
-            videos={current.videos}
-            onExpand={expand}
-            disabled={busy}
-          />
-          <div className="flex justify-center">{quickActions}</div>
-          <HeroFilmstrip
-            items={filmstrip}
-            overflow={filmstripOverflow}
-            onJump={jumpTo}
-            disabled={busy}
-          />
-        </div>
-      ) : (
-        /* --- Expanded: today's full review screen. --- */
+        /* --- Landing: a scannable grid of every untagged group's hero. --- */
+        <>
+          <div className="flex items-baseline justify-between gap-3">
+            <h1 className="text-xl font-bold">Who is this?</h1>
+            <span className="text-sm text-muted-foreground">
+              {total} group{total === 1 ? "" : "s"} to review
+            </span>
+          </div>
+          <ReviewGroupGrid items={items} onOpen={openGroup} disabled={busy} />
+        </>
+      ) : current && (
+        /* --- Expanded: the full review screen for the opened group. --- */
         <div className="space-y-4">
-          <Button variant="ghost" size="sm" onClick={collapse} disabled={busy}>
-            ‹ Back
-          </Button>
+          <div className="flex items-center justify-between gap-3">
+            <Button variant="ghost" size="sm" onClick={collapse} disabled={busy}>
+              ‹ Back
+            </Button>
+            <ReviewNav
+              position={safePointer + 1}
+              total={total}
+              canPrev={safePointer > 0}
+              canNext={safePointer < items.length - 1}
+              onPrev={goPrev}
+              onNext={goNext}
+              skipped={skippedItems}
+              onJump={openGroup}
+              disabled={busy}
+            />
+          </div>
 
           <div className="flex flex-wrap items-center justify-between gap-3">
             <ReviewToolbar

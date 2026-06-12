@@ -17,14 +17,15 @@ function renderReview() {
   );
 }
 
-/** Land on the hero, then click it to expand into the full review screen. */
+/** Open the first grid tile to expand into the full review screen. */
 async function expandReview() {
-  fireEvent.click(await screen.findByTestId("hero-card"));
+  const grid = await screen.findByTestId("review-grid");
+  fireEvent.click(within(grid).getAllByTestId("review-tile")[0]);
   return screen.findByTestId("face-grid");
 }
 
 /** A queue with N clusters (single page). `hero` defaults to a real sha so the
- *  hero portrait renders; pass `hero: null` to exercise the lazy-fetch path. */
+ *  tile thumbnail renders; pass `hero: null` to exercise the sample-crop path. */
 const SHA = "abababababababababababababababababababababababababababababababab";
 function queueOf(
   ...clusters: Array<{ id: number; version?: number; size?: number; hero?: string | null; sample?: string }>
@@ -40,24 +41,31 @@ function queueOf(
     } }));
 }
 
-test("landing renders the hero + quick actions and does NOT fetch faces", async () => {
+test("landing renders a grid of all group tiles and does NOT fetch faces", async () => {
   let facesHit = false;
   server.use(http.get("/api/clusters/:cid/faces", () => {
     facesHit = true;
     return HttpResponse.json({ ok: true, data: { faces: [], next_cursor: null } });
   }));
   renderReview();
-  // The hero portrait is the default state.
-  expect(await screen.findByTestId("hero-card")).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: /review & name/i })).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: /^skip/i })).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: /not a person/i })).toBeInTheDocument();
+  // The default mock returns 2 untagged groups → 2 tiles on the landing.
+  const grid = await screen.findByTestId("review-grid");
+  expect(within(grid).getAllByTestId("review-tile")).toHaveLength(2);
   // No face grid, and the faces endpoint was never touched.
   expect(screen.queryByTestId("face-grid")).toBeNull();
   await waitFor(() => expect(facesHit).toBe(false));
 });
 
-test("clicking the hero expands: faces load and all start selected", async () => {
+test("each tile shows a faces · videos badge", async () => {
+  server.use(queueOf({ id: 1, size: 4 }, { id: 2, size: 9 }));
+  renderReview();
+  const grid = await screen.findByTestId("review-grid");
+  const tiles = within(grid).getAllByTestId("review-tile");
+  expect(tiles[0]).toHaveTextContent("4 faces · 1 video");
+  expect(tiles[1]).toHaveTextContent("9 faces · 1 video");
+});
+
+test("clicking a tile expands: faces load and all start selected", async () => {
   renderReview();
   const grid = await expandReview();
   await waitFor(() =>
@@ -65,30 +73,38 @@ test("clicking the hero expands: faces load and all start selected", async () =>
   expect(screen.getByTestId("selection-count")).toHaveTextContent("2 of 2 selected");
 });
 
-test("Enter expands; Escape collapses back to the hero", async () => {
+test("Back returns from the expanded view to the grid", async () => {
   renderReview();
-  expect(await screen.findByTestId("hero-card")).toBeInTheDocument();
-  fireEvent.keyDown(document.body, { key: "Enter" });
-  expect(await screen.findByTestId("face-grid")).toBeInTheDocument();
-  fireEvent.keyDown(document.body, { key: "Escape" });
+  await expandReview();
+  fireEvent.click(screen.getByRole("button", { name: /back/i }));
   await waitFor(() => expect(screen.queryByTestId("face-grid")).toBeNull());
-  expect(screen.getByTestId("hero-card")).toBeInTheDocument();
+  expect(screen.getByTestId("review-grid")).toBeInTheDocument();
 });
 
-test("the filmstrip renders upcoming groups and clicking one jumps to it", async () => {
+test("Escape collapses the expanded view back to the grid", async () => {
+  renderReview();
+  await expandReview();
+  expect(screen.getByTestId("face-grid")).toBeInTheDocument();
+  fireEvent.keyDown(document.body, { key: "Escape" });
+  await waitFor(() => expect(screen.queryByTestId("face-grid")).toBeNull());
+  expect(screen.getByTestId("review-grid")).toBeInTheDocument();
+});
+
+test("a second tile can be opened (jumps to that group's faces)", async () => {
   server.use(queueOf({ id: 1 }, { id: 2 }));
   renderReview();
-  const strip = await screen.findByTestId("hero-filmstrip");
+  const grid = await screen.findByTestId("review-grid");
+  // Open the SECOND tile (cluster 2).
+  fireEvent.click(within(grid).getAllByTestId("review-tile")[1]);
+  await screen.findByTestId("face-grid");
+  // The in-review nav reflects we're on group 2 of 2.
   const nav = screen.getByTestId("review-nav");
-  expect(within(nav).getByText(/group 1 of 2/i)).toBeInTheDocument();
-  // One upcoming tile (cluster 2). Click it to jump.
-  fireEvent.click(within(strip).getByRole("button", { name: /jump to group 2/i }));
   expect(within(nav).getByText(/group 2 of 2/i)).toBeInTheDocument();
 });
 
-test("after naming from the expanded state, the UI returns to a landing", async () => {
+test("after naming from the expanded state, the UI returns to the grid", async () => {
   // The named cluster is removed server-side, so the refetched queue advances
-  // to cluster 2 and the cid change drops us back to a landing.
+  // and we drop back to the grid landing.
   const remaining = new Set([1, 2]);
   server.use(
     http.get("/api/clusters/review", () =>
@@ -108,28 +124,20 @@ test("after naming from the expanded state, the UI returns to a landing", async 
   await expandReview();
   fireEvent.change(screen.getByRole("combobox"), { target: { value: "Mom" } });
   fireEvent.click(await screen.findByRole("button", { name: /merge into mom/i }));
-  // The acted-on cluster is gone; the next group shows its landing again.
-  expect(await screen.findByTestId("hero-card")).toBeInTheDocument();
+  // The acted-on cluster is gone; we're back on the grid.
+  expect(await screen.findByTestId("review-grid")).toBeInTheDocument();
   expect(screen.queryByTestId("face-grid")).toBeNull();
 });
 
-test("a null-hero_sha cluster lazily fetches its hero portrait", async () => {
-  server.use(
-    queueOf({ id: 1 }, { id: 2, hero: null }),
-    http.get("/api/clusters/:cid/hero", () =>
-      HttpResponse.json({ ok: true, data: { face_id: 7, hero_sha: SHA } })),
-  );
+test("a tile with no hero_sha falls back to its first sample crop", async () => {
+  server.use(queueOf({ id: 1, hero: null, sample: "cc" }));
   renderReview();
-  const strip = await screen.findByTestId("hero-filmstrip");
-  // Jump to cluster 2 (the null-hero one) via the filmstrip.
-  fireEvent.click(within(strip).getByRole("button", { name: /jump to group 2/i }));
-  // The hero img src switches to the lazily-fetched sha.
-  const hero = await screen.findByTestId("hero-card");
-  await waitFor(() =>
-    expect(within(hero).getByRole("img").getAttribute("src")).toContain(SHA));
+  const grid = await screen.findByTestId("review-grid");
+  const img = within(grid).getByTestId("review-tile").querySelector("img");
+  expect(img?.getAttribute("src")).toContain("/api/artifacts/crops/cc");
 });
 
-test("shows the head cluster's faces and the name combobox", async () => {
+test("shows the opened cluster's faces and the name combobox", async () => {
   renderReview();
   expect(await expandReview()).toBeInTheDocument();
   expect(screen.getByRole("combobox")).toBeInTheDocument();
@@ -163,7 +171,7 @@ test("bulk tools: deselect all, select all, invert", async () => {
   expect(within(screen.getByTestId("face-grid")).getAllByRole("button")[0]).toHaveAttribute("aria-pressed", "true");
 });
 
-test("keyboard 'A' selects all", async () => {
+test("keyboard 'A' selects all (in the expanded view)", async () => {
   renderReview();
   await expandReview();
   await waitFor(() => expect(screen.getByTestId("selection-count")).toHaveTextContent("2 of 2 selected"));
@@ -250,38 +258,45 @@ test("Same as previous: after naming, a one-click quick action re-uses that pers
     queueOf({ id: 1 }, { id: 2 }),
   );
   renderReview();
+  // Open cluster 1 and name it Mom.
   await expandReview();
-  // Name cluster 1 -> Mom.
   fireEvent.change(screen.getByRole("combobox"), { target: { value: "Mom" } });
   fireEvent.click(await screen.findByRole("button", { name: /merge into mom/i }));
   await waitFor(() => expect(bodies.length).toBe(1));
-  // The quick action now appears on the next group's landing; click it.
+  // Back on the grid. Open the remaining group and use the "Same as" quick action.
+  const grid = await screen.findByTestId("review-grid");
+  fireEvent.click(within(grid).getAllByTestId("review-tile")[0]);
+  await screen.findByTestId("face-grid");
   const same = await screen.findByRole("button", { name: /same as "mom"/i });
   fireEvent.click(same);
   await waitFor(() => expect(bodies.length).toBe(2));
   expect(bodies[1]).toMatchObject({ person_id: 1 });
 });
 
-test("Skip advances to the next group without a server call; Skipped menu jumps back", async () => {
+test("Skip advances to the next group; Skipped menu jumps back", async () => {
   server.use(queueOf({ id: 1, size: 4 }, { id: 2, size: 9 }));
   renderReview();
-  await screen.findByTestId("hero-card");
-  const nav = screen.getByTestId("review-nav");
-  expect(within(nav).getByText(/group 1 of 2/i)).toBeInTheDocument();
-
+  // Open cluster 1, then skip it from inside the expanded view.
+  const grid = await screen.findByTestId("review-grid");
+  fireEvent.click(within(grid).getAllByTestId("review-tile")[0]);
+  await screen.findByTestId("face-grid");
   fireEvent.click(screen.getByRole("button", { name: /^skip/i }));
+  // Skip collapses back to the grid, advancing the pointer to cluster 2.
+  await screen.findByTestId("review-grid");
+  // Re-open the now-current group and confirm the nav shows group 2 + a skipped entry.
+  fireEvent.click(within(await screen.findByTestId("review-grid")).getAllByTestId("review-tile")[1]);
+  await screen.findByTestId("face-grid");
+  const nav = screen.getByTestId("review-nav");
   expect(within(nav).getByText(/group 2 of 2/i)).toBeInTheDocument();
-
-  // The Skipped menu now lists cluster 1; jump back to it.
   fireEvent.click(screen.getByRole("button", { name: /skipped \(1\)/i }));
   fireEvent.click(screen.getByRole("menuitem", { name: /group 1/i }));
   expect(within(nav).getByText(/group 1 of 2/i)).toBeInTheDocument();
 });
 
-test("prev/next navigation moves the pointer", async () => {
+test("prev/next navigation moves the pointer inside the expanded view", async () => {
   server.use(queueOf({ id: 1 }, { id: 2 }));
   renderReview();
-  await screen.findByTestId("hero-card");
+  await expandReview();
   const nav = screen.getByTestId("review-nav");
   expect(within(nav).getByText(/group 1 of 2/i)).toBeInTheDocument();
   fireEvent.click(within(nav).getByRole("button", { name: /next group/i }));
@@ -290,21 +305,22 @@ test("prev/next navigation moves the pointer", async () => {
   expect(within(nav).getByText(/group 1 of 2/i)).toBeInTheDocument();
 });
 
-test("Not a person posts and toasts", async () => {
+test("Not a person posts, toasts, and returns to the grid", async () => {
   let hit = false;
   server.use(http.post("/api/clusters/1/not-a-person", () => { hit = true;
     return HttpResponse.json({ ok: true, data: { undo_token: "t2" } }); }));
   renderReview();
-  await screen.findByTestId("hero-card");
+  await expandReview();
   fireEvent.click(screen.getByRole("button", { name: /not a person/i }));
   await waitFor(() => expect(hit).toBe(true));
+  expect(await screen.findByTestId("review-grid")).toBeInTheDocument();
 });
 
 test("a 409 reloads the queue and toasts without an undo", async () => {
   server.use(http.post("/api/clusters/1/not-a-person", () =>
     HttpResponse.json({ ok: false, error: { code: "cluster_superseded", message: "stale" } }, { status: 409 })));
   renderReview();
-  await screen.findByTestId("hero-card");
+  await expandReview();
   fireEvent.click(screen.getByRole("button", { name: /not a person/i }));
   expect(await screen.findByText(/changed|moved on|reload/i)).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: /undo/i })).toBeNull();
@@ -317,9 +333,8 @@ test("empty queue shows the all-caught-up state", async () => {
   expect(await screen.findByTestId("empty-state")).toBeInTheDocument();
 });
 
-test("Esc two-step: first Esc closes combobox dropdown, second Esc collapses review", async () => {
+test("Esc two-step: first Esc closes combobox dropdown, second Esc collapses to the grid", async () => {
   renderReview();
-  // Expand the review (face-grid becomes visible).
   await expandReview();
   expect(screen.getByTestId("face-grid")).toBeInTheDocument();
 
@@ -333,11 +348,10 @@ test("Esc two-step: first Esc closes combobox dropdown, second Esc collapses rev
   expect(screen.queryByRole("listbox")).toBeNull();
   expect(screen.getByTestId("face-grid")).toBeInTheDocument();
 
-  // Second Esc on document body (dropdown gone, so NameCombobox won't intercept):
-  // Review's window listener fires and collapses back to the landing.
+  // Second Esc on document body: Review's window listener collapses to the grid.
   fireEvent.keyDown(document.body, { key: "Escape" });
   await waitFor(() => expect(screen.queryByTestId("face-grid")).toBeNull());
-  expect(screen.getByTestId("hero-card")).toBeInTheDocument();
+  expect(screen.getByTestId("review-grid")).toBeInTheDocument();
 });
 
 test("clicking Undo calls the API and clears the toast", async () => {
@@ -345,7 +359,7 @@ test("clicking Undo calls the API and clears the toast", async () => {
   server.use(http.post("/api/actions/undo", () => { undone = true;
     return HttpResponse.json({ ok: true, data: { undone: "name" } }); }));
   renderReview();
-  await screen.findByTestId("hero-card");
+  await expandReview();
   fireEvent.click(screen.getByRole("button", { name: /not a person/i }));
   fireEvent.click(await screen.findByRole("button", { name: /undo/i }));
   await waitFor(() => expect(undone).toBe(true));
