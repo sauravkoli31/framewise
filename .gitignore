@@ -40,3 +40,5 @@ preview_frames/
 .claude/*.lock
 frontend/test-results/
 frontend/playwright-report/
+
+benchmarks/results/

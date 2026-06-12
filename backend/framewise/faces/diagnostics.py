@@ -21,7 +21,8 @@ from framewise.contracts.embeddings import unpack_embedding
 from framewise.db.models import Face, FaceCluster
 from framewise.db.session import make_engine, make_session_factory
 from framewise.faces import cluster_config as cfg
-from framewise.faces.medoids import _representatives, person_representatives
+from framewise.faces.core import representatives
+from framewise.faces.medoids import person_representatives
 
 
 def _pct(a, q):
@@ -53,7 +54,7 @@ def analyze(session, *, rep_k: int = cfg.REP_K) -> dict:
             single_video_persons += 1
             continue
         # per-video representative sets (same operator the merge uses)
-        vreps = {v: _representatives(np.stack(faces).astype(np.float32), rep_k, cfg.REP_MIN_SUPPORT)
+        vreps = {v: representatives(np.stack(faces).astype(np.float32), rep_k, cfg.REP_MIN_SUPPORT)
                  for v, faces in vids.items()}
         vlist = list(vreps)
         for i in range(len(vlist)):
