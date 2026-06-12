@@ -203,7 +203,7 @@ export const NameCombobox = forwardRef<NameComboboxHandle, NameComboboxProps>(fu
                       <span className="w-7 h-7 rounded bg-white/10 shrink-0" aria-hidden />
                     )}
                     <span className="truncate flex-1">{p.name}</span>
-                    <span className={isActive ? "opacity-70" : "text-muted-foreground"}>{p.face_count} faces</span>
+                    <span className={isActive ? "opacity-70" : "text-muted-foreground"}>{p.video_count} videos</span>
                   </li>
                 );
               }

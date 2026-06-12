@@ -28,7 +28,7 @@ export function PeopleFilter({ selected, match, onChange }: {
           <button key={p.id} type="button" aria-pressed={on} onClick={() => toggle(p.id)}
             className={`px-2 py-1 rounded-full text-xs border ${on
               ? "bg-brand text-black border-brand" : "border-border opacity-80 hover:opacity-100"}`}>
-            {p.name} <span className="opacity-60">{p.face_count}</span>
+            {p.name} <span className="opacity-60">{p.video_count}</span>
           </button>
         );
       })}

@@ -3,8 +3,8 @@ import { NameCombobox } from "../NameCombobox";
 import type { Person } from "../../lib/api/models";
 
 const people: Person[] = [
-  { id: 1, name: "Mom", cover_face_id: null, cover_crop_sha: "aa", face_count: 5 },
-  { id: 2, name: "Maria", cover_face_id: null, cover_crop_sha: null, face_count: 3 },
+  { id: 1, name: "Mom", cover_face_id: null, cover_crop_sha: "aa", face_count: 5, video_count: 2 },
+  { id: 2, name: "Maria", cover_face_id: null, cover_crop_sha: null, face_count: 3, video_count: 1 },
 ];
 
 function setup(selectedCount = 4) {
@@ -38,12 +38,12 @@ test("offers a Create-new row for a novel name", () => {
   expect(onPick).toHaveBeenCalledWith({ name: "Dad" });
 });
 
-test("dropdown options show name + face count", () => {
+test("dropdown options show name + video count", () => {
   setup();
   fireEvent.change(screen.getByRole("combobox"), { target: { value: "Mom" } });
   const opt = screen.getByRole("option", { name: /mom/i });
   expect(opt).toHaveTextContent("Mom");
-  expect(opt).toHaveTextContent("5 faces");
+  expect(opt).toHaveTextContent("2 videos");
 });
 
 test("primary button morphs to 'Merge into {Name}' when query matches a person", () => {

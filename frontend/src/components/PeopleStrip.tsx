@@ -152,7 +152,7 @@ export function PeopleStrip({
                   >
                     <Avatar src={cover} label={p.name} dashed={false} />
                     <span className="text-sm">{p.name}</span>
-                    <span className="text-xs opacity-50">{p.face_count}</span>
+                    <span className="text-xs opacity-50">{p.video_count} vid</span>
                     {on && <OrderBadge n={orderOf(`p:${p.id}`) + 1} />}
                   </button>
                 </div>
