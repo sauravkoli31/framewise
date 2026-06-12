@@ -26,8 +26,8 @@ test("golden path: review -> name -> filter -> play", async ({ page }) => {
   // no exact match (label changed in the browse-review overhaul, 9d89376).
   await page.getByRole("option", { name: 'Create new person "Astro"' }).click();
 
-  // The undo toast (role="status") confirms the name mutation landed.
-  await expect(page.getByRole("status")).toBeVisible({ timeout: 15000 });
+  // The undo toast (data-sonner-toast) confirms the name mutation landed.
+  await expect(page.locator("[data-sonner-toast]").getByText("Named.")).toBeVisible({ timeout: 15000 });
 
   // ── 2. People: the new person shows up; click through to a filtered Library ──
   // The people query is cached (staleTime 5s) and the Review page already warmed

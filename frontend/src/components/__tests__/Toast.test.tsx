@@ -1,5 +1,5 @@
-import { Toaster } from "@/components/ui/sonner";
 import { fireEvent, render, screen } from "@testing-library/react";
+import { Toaster } from "@/components/ui/sonner";
 import { Toast } from "../Toast";
 
 /**
@@ -37,4 +37,32 @@ test("no Undo button when onUndo is absent", async () => {
   );
   expect(await screen.findByText(/group changed/i)).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: /undo/i })).toBeNull();
+});
+
+test("replacing Toast A with Toast B: B message visible, A onDismiss does not clear B", async () => {
+  const onDismissA = vi.fn();
+  const onDismissB = vi.fn();
+
+  const { rerender } = renderWithToaster(
+    <Toast message="Message A" onDismiss={onDismissA} />,
+  );
+
+  // Wait for A to appear so we know the effect has run.
+  await screen.findByText("Message A");
+
+  // Replace with B — cleanup sets active=false (guards against stale onDismiss),
+  // then the new effect mounts B.
+  rerender(
+    <>
+      <Toaster />
+      <Toast message="Message B" onDismiss={onDismissB} />
+    </>,
+  );
+
+  // B must be visible — this is the meaningful invariant.
+  expect(await screen.findByText("Message B")).toBeInTheDocument();
+
+  // A's onDismiss must NOT have been called; the active flag prevents the stale
+  // cleanup-dismiss callback from reaching onDismissRef.current.
+  expect(onDismissA).not.toHaveBeenCalled();
 });

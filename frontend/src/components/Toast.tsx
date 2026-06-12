@@ -22,22 +22,26 @@ export function Toast({ message, onUndo, onDismiss, timeoutMs = 6000 }: {
   onUndoRef.current = onUndo;
   onDismissRef.current = onDismiss;
 
+  // Stable boolean — used as a dep so the action button appears/disappears when
+  // the caller starts/stops passing onUndo, without making the function identity
+  // a dep (which would dismiss+recreate on every render).
+  const hasUndo = !!onUndo;
+
   useEffect(() => {
+    let active = true;
     const id = toast(message, {
       id: message, // stable id prevents dismiss+recreate on re-render
       duration: timeoutMs,
-      action: onUndoRef.current
+      action: hasUndo
         ? { label: "Undo", onClick: () => onUndoRef.current?.() }
         : undefined,
-      onDismiss: () => onDismissRef.current(),
-      onAutoClose: () => onDismissRef.current(),
+      onDismiss: () => { if (active) onDismissRef.current(); },
+      onAutoClose: () => { if (active) onDismissRef.current(); },
     });
-    return () => { toast.dismiss(id); };
-  // Re-fire only when the message or duration changes (new toast event).
-  // onUndo/onDismiss are intentionally excluded — they're read via refs so
-  // their identity churn in Review.tsx doesn't dismiss+recreate the toast.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [message, timeoutMs]);
+    return () => { active = false; toast.dismiss(id); };
+  // Re-fire when the message, duration, or presence of an undo action changes.
+  // onUndo/onDismiss identity is intentionally excluded — latest refs are used.
+  }, [message, timeoutMs, hasUndo]);
 
   return null;
 }
