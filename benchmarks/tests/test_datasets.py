@@ -8,6 +8,7 @@ def test_shapes_and_unit_norm():
                                 intra_noise=0.5, seed=0)
     assert X.shape == (20, 512) and X.dtype == np.float32
     assert y.shape == (20,)
+    assert np.array_equal(y, np.repeat(np.arange(5), 4))   # block order is a contract
     assert np.allclose(np.linalg.norm(X, axis=1), 1.0, atol=1e-5)
 
 
