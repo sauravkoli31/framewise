@@ -295,6 +295,39 @@
         }
       }
     },
+    "/api/clusters/{cid}/hero": {
+      "get": {
+        "summary": "Cluster Hero",
+        "operationId": "cluster_hero_api_clusters__cid__hero_get",
+        "parameters": [
+          {
+            "name": "cid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Cid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Hero face for the cluster (lazy-computed)",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "404": {
+            "description": "Cluster not found"
+          },
+          "422": {
+            "description": "Request validation error"
+          }
+        }
+      }
+    },
     "/api/clusters/{cid}/name": {
       "post": {
         "summary": "Name",
@@ -603,7 +636,7 @@
         "operationId": "list_people_api_people_get",
         "responses": {
           "200": {
-            "description": "People with non-ignored faces, by face count",
+            "description": "Confirmed people with non-ignored faces, by face count",
             "content": {
               "application/json": {
                 "schema": {}
@@ -728,11 +761,101 @@
               ],
               "title": "Cursor"
             }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          },
+          {
+            "name": "clusters",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Clusters"
+            }
+          },
+          {
+            "name": "filetype",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Filetype"
+            }
+          },
+          {
+            "name": "size_min",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Size Min"
+            }
+          },
+          {
+            "name": "size_max",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Size Max"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "newest",
+              "title": "Sort"
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "Videos, optionally filtered by people or ids",
+            "description": "Videos, optionally filtered/searched/sorted",
             "content": {
               "application/json": {
                 "schema": {}
@@ -1177,6 +1300,20 @@
               }
             ],
             "title": "Person Id"
+          },
+          "face_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Face Ids"
           }
         },
         "type": "object",
