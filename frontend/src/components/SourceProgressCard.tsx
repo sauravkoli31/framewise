@@ -11,7 +11,7 @@ export function SourceProgressCard({ source }: { source: ProgressSource }) {
   return (
     <div className="rounded-lg border bg-card p-4">
       <div className="flex items-center justify-between">
-        <button className="font-medium" onClick={() => setOpen((v) => !v)}>{source.label}</button>
+        <button type="button" className="font-medium" onClick={() => setOpen((v) => !v)}>{source.label}</button>
         <span className="text-sm text-muted-foreground">
           {c.done}/{c.discovered} done · {c.valid} valid · {c.invalid} invalid · {fmt(source.eta_seconds)}
         </span>
@@ -25,7 +25,7 @@ export function SourceProgressCard({ source }: { source: ProgressSource }) {
         </ul>
       )}
       {open && source.videos.length > 0 && (
-        <div className="mt-3 grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(min(100%,30rem),1fr))]">
+        <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
           {source.videos.map((v) => <VideoProgressCard key={v.id} video={v} />)}
         </div>
       )}

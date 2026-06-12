@@ -157,6 +157,8 @@ def _video_progress(video, jobs_by_type: dict, frames: dict, rates: dict, now) -
         valid = None   # not probed yet
     return {"id": video.id, "filename": video.filename, "valid": valid,
             "thumbnail_sha": video.thumbnail_sha,
+            "container": video.container, "size": video.size,
+            "duration": video.duration, "width": video.width, "height": video.height,
             "current_step": current, "eta_seconds": round(remaining),
             "steps": steps}
 

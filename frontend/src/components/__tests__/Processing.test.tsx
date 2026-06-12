@@ -23,9 +23,11 @@ test("renders source progress, video cards with thumbnail + stepper, and invalid
         videos: [
           { id: 1, filename: "mid.mp4", valid: true, current_step: "DETECT_FACES", eta_seconds: 90,
             thumbnail_sha: "thumbsha1",
+            container: "mp4", size: 1_100_000_000, duration: 740, width: 1920, height: 1080,
             steps: [{ name: "PROBE", state: "done", duration_s: 1 }, { name: "DETECT_FACES", state: "running", duration_s: null }] },
           { id: 2, filename: "noimg.mp4", valid: true, current_step: "PROBE", eta_seconds: 5,
             thumbnail_sha: null,
+            container: null, size: null, duration: null, width: null, height: null,
             steps: [{ name: "PROBE", state: "running", duration_s: null }] },
         ] }],
     },
@@ -42,6 +44,10 @@ test("renders source progress, video cards with thumbnail + stepper, and invalid
   const thumb = screen.getByAltText("mid.mp4") as HTMLImageElement;
   expect(thumb.src).toContain("/api/artifacts/thumbnails/thumbsha1");
   expect(screen.getByText("no preview")).toBeInTheDocument();
+
+  // File metadata (format + resolution) renders beside the title.
+  expect(screen.getAllByText("MP4").length).toBeGreaterThan(0);
+  expect(screen.getByText("1080p")).toBeInTheDocument();
 
   // Friendly step labels + a humanized duration render in the stepper.
   expect(screen.getAllByText("Probe").length).toBeGreaterThan(0);
