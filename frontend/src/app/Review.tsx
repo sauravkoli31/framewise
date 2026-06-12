@@ -275,8 +275,8 @@ export function Review() {
   }
 
   const quickBtn =
-    "px-3 py-1.5 text-sm bg-surface rounded border border-white/15 " +
-    "hover:ring-1 hover:ring-brand disabled:opacity-40";
+    "px-3 py-1.5 text-sm bg-card rounded-md border border-border " +
+    "hover:ring-1 hover:ring-ring disabled:opacity-40";
 
   // Quick-action row shared by both states (the primary "Review & name" button
   // only appears on the landing, where it's the expand affordance).
@@ -362,7 +362,7 @@ export function Review() {
 
           {/* Hero: Name ⇄ Merge combobox on its own boxed row (kept at a readable
               width — a full-page-wide text input would be awkward). */}
-          <div className="border border-white/15 rounded-lg p-3 bg-surface/40 max-w-2xl">
+          <div className="border border-border rounded-lg p-3 bg-card/40 max-w-2xl">
             <NameCombobox
               ref={comboRef}
               people={people?.items ?? []}

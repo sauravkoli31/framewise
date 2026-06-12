@@ -37,7 +37,7 @@ export function FaceGrid({ faces, selected, onToggle, tileMin = 72 }: {
               focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand ${
                 on
                   ? "border-brand"
-                  : "border-transparent opacity-40 hover:opacity-70 hover:border-white/30"
+                  : "border-transparent opacity-40 hover:opacity-70 hover:border-border"
               }`}
           >
             <img

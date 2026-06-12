@@ -55,7 +55,7 @@ export function VideoDetail() {
             return (
               <Link key={p.id} to={`/library?people=${p.id}`}
                 className="flex flex-col items-center w-20 shrink-0 group">
-                <div className="w-16 h-16 rounded-full overflow-hidden bg-surface ring-1 ring-white/10 group-hover:ring-brand">
+                <div className="w-16 h-16 rounded-full overflow-hidden bg-card ring-1 ring-border group-hover:ring-ring">
                   {crop
                     ? <img src={crop} alt={p.name} className="w-full h-full object-cover" />
                     : <div className="w-full h-full grid place-items-center text-white/30 text-xs">

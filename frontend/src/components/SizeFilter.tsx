@@ -55,7 +55,7 @@ export function SizeFilter({
     <FilterMenu label="Size" testid="size-filter" badge={active}>
       <div className="space-y-2 w-48">
         <div className="flex items-center justify-end">
-          <div className="inline-flex rounded overflow-hidden ring-1 ring-white/15 text-xs">
+          <div className="inline-flex rounded-md overflow-hidden ring-1 ring-border text-xs">
             {(["MB", "GB"] as Unit[]).map((u) => (
               <button
                 key={u}
@@ -81,7 +81,7 @@ export function SizeFilter({
               setMinStr(e.target.value);
               emit(e.target.value, maxStr);
             }}
-            className="flex-1 w-0 bg-bg rounded px-2 py-1 ring-1 ring-white/10 focus:ring-brand outline-hidden"
+            className="flex-1 w-0 bg-background rounded-md px-2 py-1 ring-1 ring-border focus:ring-ring outline-hidden"
           />
         </label>
         <label className="flex items-center gap-2 text-sm">
@@ -96,7 +96,7 @@ export function SizeFilter({
               setMaxStr(e.target.value);
               emit(minStr, e.target.value);
             }}
-            className="flex-1 w-0 bg-bg rounded px-2 py-1 ring-1 ring-white/10 focus:ring-brand outline-hidden"
+            className="flex-1 w-0 bg-background rounded-md px-2 py-1 ring-1 ring-border focus:ring-ring outline-hidden"
           />
         </label>
         {active && (

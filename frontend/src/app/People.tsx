@@ -41,7 +41,7 @@ function PersonCard({ p }: { p: Person }) {
   });
 
   return (
-    <div className="bg-surface rounded-lg overflow-hidden">
+    <div className="bg-card border border-border rounded-lg overflow-hidden">
       <Link to={`/library?people=${p.id}`} className="block aspect-square bg-black/40">
         {cover
           ? <img src={cover} alt={p.name} className="w-full h-full object-cover" />
@@ -52,7 +52,7 @@ function PersonCard({ p }: { p: Person }) {
           <form onSubmit={(e) => { e.preventDefault(); rename.mutate(); }} className="flex gap-1">
             <input autoFocus value={name} onChange={(e) => setName(e.target.value)}
               aria-label={`New name for ${p.name}`}
-              className="min-w-0 flex-1 bg-bg border border-white/15 rounded px-1 text-sm" />
+              className="min-w-0 flex-1 bg-background border border-border rounded px-1 text-sm" />
             <button type="submit" disabled={rename.isPending}
               className="text-xs text-brand disabled:opacity-40">save</button>
           </form>

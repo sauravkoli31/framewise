@@ -56,7 +56,7 @@ export function VideoResults({
           <button
             type="button"
             onClick={() => refetch()}
-            className="px-3 py-2 bg-surface rounded hover:ring-1 hover:ring-brand text-sm"
+            className="px-3 py-2 bg-card border border-border rounded-md hover:ring-1 hover:ring-ring text-sm"
           >
             Retry
           </button>
@@ -99,7 +99,7 @@ export function VideoResults({
           type="button"
           onClick={() => fetchNextPage()}
           disabled={isFetchingNextPage}
-          className="px-3 py-2 bg-surface rounded hover:ring-1 hover:ring-brand disabled:opacity-40"
+          className="px-3 py-2 bg-card border border-border rounded-md hover:ring-1 hover:ring-ring disabled:opacity-40"
         >
           {isFetchingNextPage ? "Loading…" : "Load more"}
         </button>

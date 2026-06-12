@@ -55,7 +55,7 @@ export function PeopleStrip({
         <div className="flex items-center gap-2">
           <span className="text-xs opacity-60">Match</span>
           <div
-            className="inline-flex rounded overflow-hidden ring-1 ring-white/15 text-xs"
+            className="inline-flex rounded-md overflow-hidden ring-1 ring-border text-xs"
             role="group"
             aria-label="Match mode"
           >
@@ -88,7 +88,7 @@ export function PeopleStrip({
               aria-pressed={on}
               onClick={() => togglePerson(p.id)}
               className={`relative shrink-0 inline-flex items-center gap-2 pl-1 pr-3 py-1 rounded-full
-                          ring-1 transition ${on ? "ring-brand ring-2 bg-brand/15" : "ring-white/15 hover:ring-white/30"}`}
+                          ring-1 transition ${on ? "ring-brand ring-2 bg-brand/15" : "ring-border hover:ring-ring/50"}`}
             >
               <Avatar src={cover} label={p.name} dashed={false} />
               <span className="text-sm">{p.name}</span>
@@ -112,7 +112,7 @@ export function PeopleStrip({
                           ring-1 transition ${
                             on
                               ? "ring-brand ring-2 bg-brand/15"
-                              : "ring-white/10 opacity-70 hover:opacity-100"
+                              : "ring-border opacity-70 hover:opacity-100"
                           }`}
             >
               <Avatar src={cover} label="Group" dashed />
