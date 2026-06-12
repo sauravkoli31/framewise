@@ -1,7 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
-import { fetchPeople, fetchReviewQueue, qk, qkReview } from "../lib/api/client";
+import { fetchReviewQueue, qkReview } from "../lib/api/client";
 import type { MatchMode } from "../lib/api/models";
 import { artifactUrl } from "../lib/format";
+import { usePeople } from "../hooks/queries/people";
+
 
 /**
  * Horizontal, scrollable multi-select strip for the Library.
@@ -24,7 +26,7 @@ export function PeopleStrip({
   match: MatchMode;
   onChange: (next: { people: number[]; clusters: number[]; match?: MatchMode }) => void;
 }) {
-  const peopleQ = useQuery({ queryKey: qk.people, queryFn: fetchPeople });
+  const peopleQ = usePeople();
   const reviewQ = useQuery({ queryKey: qkReview.summary, queryFn: () => fetchReviewQueue() });
 
   const named = peopleQ.data?.items ?? [];

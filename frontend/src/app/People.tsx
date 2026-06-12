@@ -1,12 +1,14 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { fetchPeople, fetchReviewQueue, qk, qkReview, renamePerson } from "../lib/api/client";
+import { useQuery } from "@tanstack/react-query";
+import { fetchReviewQueue, qkReview } from "../lib/api/client";
+
 import type { Person } from "../lib/api/models";
 import { artifactUrl } from "../lib/format";
 import { EmptyState } from "../components/EmptyState";
 import { ImageSizeSlider } from "../components/ImageSizeSlider";
 import { useTileSize } from "../hooks/useTileSize";
+import { usePeople, useRenamePerson } from "../hooks/queries/people";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
@@ -33,14 +35,10 @@ function ReviewBanner() {
 }
 
 function PersonCard({ p }: { p: Person }) {
-  const qc = useQueryClient();
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(p.name);
   const cover = artifactUrl("crops", p.cover_crop_sha);
-  const rename = useMutation({
-    mutationFn: () => renamePerson(p.id, name),
-    onSuccess: () => { setEditing(false); void qc.invalidateQueries({ queryKey: qk.people }); },
-  });
+  const rename = useRenamePerson({ onSuccess: () => setEditing(false) });
 
   return (
     <div className="bg-card border border-border rounded-lg overflow-hidden">
@@ -51,7 +49,7 @@ function PersonCard({ p }: { p: Person }) {
       </Link>
       <div className="p-2">
         {editing ? (
-          <form onSubmit={(e) => { e.preventDefault(); rename.mutate(); }} className="flex gap-1">
+          <form onSubmit={(e) => { e.preventDefault(); rename.mutate({ id: p.id, name }); }} className="flex gap-1">
             <Input value={name} onChange={(e) => setName(e.target.value)}
               aria-label={`New name for ${p.name}`} autoFocus
               className="min-w-0 flex-1 h-7 text-sm px-1" />
@@ -72,7 +70,7 @@ function PersonCard({ p }: { p: Person }) {
 }
 
 export function People() {
-  const { data, isLoading } = useQuery({ queryKey: qk.people, queryFn: fetchPeople });
+  const { data, isLoading } = usePeople();
   /** Person-card min width (px), user-adjustable + persisted. */
   const [tile, setTile] = useTileSize("people-tile", 150);
   if (isLoading) return <div className="opacity-60">Loading…</div>;

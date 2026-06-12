@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  ApiError, fetchClusterFaces, fetchClusterHero, fetchPeople, fetchReviewQueue,
-  nameCluster, notAPerson, qk, qkReview, undoAction,
+  ApiError, fetchClusterFaces, fetchClusterHero, fetchReviewQueue,
+  nameCluster, notAPerson, qkReview, undoAction,
 } from "../lib/api/client";
+import { peopleKeys, usePeople } from "../hooks/queries/people";
 import type { NameComboboxHandle, NamePick } from "../components/NameCombobox";
 import { NameCombobox } from "../components/NameCombobox";
 import { FaceGrid } from "../components/FaceGrid";
@@ -72,7 +73,7 @@ export function Review() {
     if (expanded) setExpanded(false);
   }
 
-  const { data: people } = useQuery({ queryKey: qk.people, queryFn: fetchPeople });
+  const { data: people } = usePeople();
 
   // --- Lazy hero: queue rows whose hero_sha is null get a server-computed one.
   const heroQ = useQuery({
@@ -143,7 +144,7 @@ export function Review() {
     // pointer stays put, so it now points at the next cluster in line.
     selKeyRef.current = "";
     void qc.invalidateQueries({ queryKey: qkReview.queue });
-    void qc.invalidateQueries({ queryKey: qk.people });
+    void qc.invalidateQueries({ queryKey: peopleKeys.list });
     void qc.invalidateQueries({ queryKey: qkReview.clusterFaces(cid) });
   }
 
