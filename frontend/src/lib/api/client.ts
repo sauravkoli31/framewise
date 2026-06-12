@@ -50,15 +50,6 @@ export async function apiDelete<T>(path: string): Promise<T> {
 
 export interface VideoPage { items: VideoCard[]; next_cursor: string | null; }
 
-export const qk = {
-  feed: ["discovery", "feed"] as const,
-  people: ["people"] as const,
-  video: (id: number) => ["video", id] as const,
-  videos: (people: string, match: MatchMode) => ["videos", { people, match }] as const,
-  videosByIds: (ids: number[]) => ["videos", "ids", ids] as const,
-  jobsSummary: ["jobs", "summary"] as const,
-};
-
 export function fetchFeed() {
   return apiGet<{ rows: FeedRow[] }>("/discovery/feed");
 }
@@ -122,16 +113,6 @@ export function renamePerson(id: number, name: string) {
   return apiPost<{ id: number; name: string }>(`/people/${id}/rename`, { name });
 }
 
-export const qkReview = {
-  queue: ["clusters", "review"] as const,
-  // Lightweight "first page + total" read for the nav badge / People banner /
-  // Library people-strip. MUST be a distinct key from `queue` (which Review uses
-  // as an infinite query) so the two result shapes never share a cache entry —
-  // it's still prefix-matched by invalidations of `queue`.
-  summary: ["clusters", "review", "summary"] as const,
-  clusterFaces: (cid: number) => ["clusters", cid, "faces"] as const,
-};
-
 export interface SourceItem { id: number; label: string; root_path: string; type: string; status: string; }
 
 export function fetchSources() {
@@ -149,7 +130,6 @@ export function rebuildSource(id: number) {  // destructive: purge + scan from s
 export function deleteSource(id: number) {
   return apiDelete<{ deleted: boolean }>(`/sources/${id}`);
 }
-export const qkSources = ["sources"] as const;
 
 export interface NameResult { undo_token: string; person_id: number; cluster_version: number; }
 
