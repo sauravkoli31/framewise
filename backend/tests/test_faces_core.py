@@ -10,7 +10,8 @@ import sys
 import numpy as np
 
 from framewise.contracts.embeddings import l2_normalize
-from framewise.faces.core import enforce_cannot_link, greedy_threshold_labels, representatives
+from framewise.faces.core import (complete_linkage_groups, enforce_cannot_link,
+                                   greedy_threshold_labels, representatives)
 
 
 def test_greedy_groups_by_cosine_threshold():
@@ -106,6 +107,37 @@ def test_representatives_all_modes_below_support_fall_back_to_one_medoid():
     R = representatives(mat, k=3, min_support=99)   # every mode under support
     assert R.shape == (1, 8)
     assert any(np.array_equal(R[0], r) for r in mat)
+
+
+def _sim_matrix(n, pairs):
+    S = np.zeros((n, n), dtype=np.float32)
+    for i, j, v in pairs:
+        S[i, j] = S[j, i] = v
+    return S
+
+
+def test_complete_linkage_requires_full_clique():
+    # 0-1 and 1-2 similar but 0-2 not: single-linkage would chain all three;
+    # complete-linkage must merge only the best pair.
+    S = _sim_matrix(3, [(0, 1, 0.9), (1, 2, 0.9), (0, 2, 0.1)])
+    assert complete_linkage_groups(S, threshold=0.5) == [[0, 1]]
+
+
+def test_complete_linkage_merges_full_clique():
+    S = _sim_matrix(3, [(0, 1, 0.9), (1, 2, 0.8), (0, 2, 0.7)])
+    assert complete_linkage_groups(S, threshold=0.5) == [[0, 1, 2]]
+
+
+def test_two_confirmed_never_merge():
+    S = _sim_matrix(2, [(0, 1, 0.9)])
+    assert complete_linkage_groups(S, threshold=0.5,
+                                   confirmed=frozenset({0, 1})) == []
+
+
+def test_blocked_pair_never_merges():
+    S = _sim_matrix(2, [(0, 1, 0.9)])
+    assert complete_linkage_groups(S, threshold=0.5,
+                                   blocked={frozenset((0, 1))}) == []
 
 
 def test_core_module_stays_pure():

@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 
 from framewise.db.models import Face, FaceCluster, FaceConstraint, Person
 from framewise.faces import cluster_config as cfg
+from framewise.faces.core import complete_linkage_groups
 from framewise.faces.medoids import person_representatives
 # Snapshot/undo plumbing reused from review.py (kept there deliberately; see spec
 # §10 "Deferred" — not promoted to a separate module to keep this change focused).
@@ -103,52 +104,15 @@ def auto_merge_persons(session: Session, *, merge_threshold: float = cfg.MERGE_C
             sim = float(np.max(reps[pids[i]] @ reps[pids[j]].T))
             S[i, j] = S[j, i] = sim
 
-    # candidate pairs above threshold (exclude two-confirmed / cannot-link), best first
-    pairs = []
-    for i in range(n):
-        for j in range(i + 1, n):
-            a, b = pids[i], pids[j]
-            if a in confirmed and b in confirmed:
-                continue
-            if frozenset((a, b)) in blocked:
-                continue
-            if S[i, j] >= merge_threshold:
-                pairs.append((S[i, j], a, b))
-    pairs.sort(key=lambda t: (-t[0], t[1], t[2]))
+    groups = complete_linkage_groups(
+        S, threshold=merge_threshold,
+        confirmed=frozenset(idx[p] for p in confirmed if p in idx),
+        blocked={frozenset(idx[p] for p in pair) for pair in blocked
+                 if all(p in idx for p in pair)})
 
-    member_set: dict[int, set] = {p: {p} for p in pids}     # shared set per group
-
-    def can_merge(ga: set, gb: set) -> bool:
-        if sum(1 for p in (ga | gb) if p in confirmed) > 1:
-            return False
-        for x in ga:
-            for y in gb:
-                if frozenset((x, y)) in blocked:
-                    return False
-                if S[idx[x], idx[y]] < merge_threshold:     # COMPLETE-linkage clique
-                    return False
-        return True
-
-    for _sim, a, b in pairs:
-        ga, gb = member_set[a], member_set[b]
-        if ga is gb:
-            continue
-        if not can_merge(ga, gb):
-            continue
-        merged = ga | gb
-        for p in merged:
-            member_set[p] = merged
-
-    seen, merged_groups, persons_removed = set(), 0, 0
-    for p in pids:
-        grp = member_set[p]
-        key = frozenset(grp)
-        if key in seen:
-            continue
-        seen.add(key)
-        if len(grp) < 2:
-            continue
-        members = sorted(grp)
+    merged_groups, persons_removed = 0, 0
+    for grp in groups:
+        members = sorted(pids[i] for i in grp)
         conf = [m for m in members if m in confirmed]
         survivor = conf[0] if conf else members[0]
         gone = [m for m in members if m != survivor]

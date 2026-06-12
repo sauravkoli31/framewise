@@ -86,3 +86,55 @@ def representatives(mat: np.ndarray, k: int, min_support: int) -> np.ndarray:
         center = l2_normalize(mat.mean(axis=0))
         reps.append(mat[int(np.argmax(mat @ center))])
     return np.stack(reps).astype(np.float32)
+
+
+def complete_linkage_groups(sims: np.ndarray, threshold: float,
+                            confirmed: frozenset[int] = frozenset(),
+                            blocked: set[frozenset] = frozenset()) -> list[list[int]]:
+    """Greedy best-pair-first COMPLETE-LINKAGE grouping over an (n, n) symmetric
+    similarity matrix of indices 0..n-1. Two groups merge only if EVERY cross
+    pair is >= threshold (no single-linkage chaining), the union contains <= 1
+    `confirmed` index, and no cross pair is in `blocked` (set of 2-index
+    frozensets). Returns groups of size >= 2 as sorted index lists, in index
+    order of their smallest member."""
+    n = len(sims)
+    pairs = []
+    for i in range(n):
+        for j in range(i + 1, n):
+            if i in confirmed and j in confirmed:
+                continue
+            if frozenset((i, j)) in blocked:
+                continue
+            if sims[i, j] >= threshold:
+                pairs.append((float(sims[i, j]), i, j))
+    pairs.sort(key=lambda t: (-t[0], t[1], t[2]))
+
+    member_set: dict[int, set] = {i: {i} for i in range(n)}     # shared set per group
+
+    def can_merge(ga: set, gb: set) -> bool:
+        if sum(1 for p in (ga | gb) if p in confirmed) > 1:
+            return False
+        for x in ga:
+            for y in gb:
+                if frozenset((x, y)) in blocked:
+                    return False
+                if sims[x, y] < threshold:     # COMPLETE-linkage clique
+                    return False
+        return True
+
+    for _sim, a, b in pairs:
+        ga, gb = member_set[a], member_set[b]
+        if ga is gb or not can_merge(ga, gb):
+            continue
+        merged = ga | gb
+        for p in merged:
+            member_set[p] = merged
+
+    seen, groups = set(), []
+    for i in range(n):
+        key = frozenset(member_set[i])
+        if key in seen or len(key) < 2:
+            continue
+        seen.add(key)
+        groups.append(sorted(key))
+    return groups

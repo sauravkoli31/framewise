@@ -23,7 +23,6 @@ def person_medoids(session: Session) -> dict[int, np.ndarray]:
     return {pid: l2_normalize(np.mean(np.stack(vs), axis=0)) for pid, vs in acc.items()}
 
 
-
 def person_representatives(session: Session, k: int = cfg.REP_K,
                           min_support: int = cfg.REP_MIN_SUPPORT) -> dict[int, np.ndarray]:
     """Up to `k` diverse unit representatives per person (KMeans-medoid over
