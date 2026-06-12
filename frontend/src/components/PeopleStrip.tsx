@@ -114,13 +114,15 @@ export function PeopleStrip({
         </div>
       )}
 
-      {/* h-11 = 44px: accommodates py-1 pill (2px top + 2px bottom) + 28px avatar
-          + ring + 1px breathing room; pb-1 scrollbar gap kept via the wrapper padding */}
+      {/* 48px: the pill is 36px tall (28px avatar + py-1 = 4px top + 4px bottom),
+          and the selected-state OrderBadge (-top-1) plus ring-2 paint ~6px above
+          it — 48px keeps them inside this clipping (overflow-x) container.
+          paddingRight on each measured chip wrapper restores the old gap-2. */}
       <div
         ref={stripRef}
         data-testid="people-strip-scroll"
         className="overflow-x-auto pb-1"
-        style={{ height: "44px" }}
+        style={{ height: "48px" }}
       >
         <div
           className="relative flex items-center"
@@ -139,7 +141,7 @@ export function PeopleStrip({
                   key={`p:${p.id}`}
                   data-index={item.index}
                   ref={v.measureElement}
-                  style={{ position: "absolute", top: 0, left: 0, transform: `translateX(${item.start}px)`, height: "100%", display: "flex", alignItems: "center" }}
+                  style={{ position: "absolute", top: 0, left: 0, transform: `translateX(${item.start}px)`, height: "100%", display: "flex", alignItems: "center", paddingRight: 8 }}
                 >
                   <button
                     type="button"
@@ -164,7 +166,7 @@ export function PeopleStrip({
                   key={`c:${g.cluster_id}`}
                   data-index={item.index}
                   ref={v.measureElement}
-                  style={{ position: "absolute", top: 0, left: 0, transform: `translateX(${item.start}px)`, height: "100%", display: "flex", alignItems: "center" }}
+                  style={{ position: "absolute", top: 0, left: 0, transform: `translateX(${item.start}px)`, height: "100%", display: "flex", alignItems: "center", paddingRight: 8 }}
                 >
                   <button
                     type="button"
