@@ -1,7 +1,7 @@
 # Query Hooks + Virtualization — Design
 
 **Date:** 2026-06-12
-**Status:** Approved (Approach A picked by user; all four virtualization surfaces selected)
+**Status:** Implemented on branch `query-hooks-virtual` (2026-06-12) — gates green; awaiting merge.
 
 ## Goal
 
