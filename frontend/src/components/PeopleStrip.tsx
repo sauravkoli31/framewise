@@ -1,8 +1,7 @@
-import { useQuery } from "@tanstack/react-query";
-import { fetchReviewQueue, qkReview } from "../lib/api/client";
 import type { MatchMode } from "../lib/api/models";
 import { artifactUrl } from "../lib/format";
 import { usePeople } from "../hooks/queries/people";
+import { useReviewSummary } from "../hooks/queries/review";
 
 
 /**
@@ -27,10 +26,10 @@ export function PeopleStrip({
   onChange: (next: { people: number[]; clusters: number[]; match?: MatchMode }) => void;
 }) {
   const peopleQ = usePeople();
-  const reviewQ = useQuery({ queryKey: qkReview.summary, queryFn: () => fetchReviewQueue() });
+  const review = useReviewSummary();
 
   const named = peopleQ.data?.items ?? [];
-  const groups = reviewQ.data?.items ?? [];
+  const groups = review.items;
 
   const totalSelected = people.length + clusters.length;
 

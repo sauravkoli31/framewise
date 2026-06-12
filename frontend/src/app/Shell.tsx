@@ -1,17 +1,11 @@
 import { NavLink, Outlet } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
-import { fetchReviewQueue, qkReview } from "../lib/api/client";
 import { JobsIndicator } from "../components/JobsIndicator";
+import { useReviewTotal } from "../hooks/queries/review";
 import { Toaster } from "@/components/ui/sonner";
 import { Badge } from "@/components/ui/badge";
 
 const link = ({ isActive }: { isActive: boolean }) =>
   `px-2 py-1 rounded ${isActive ? "text-brand" : "text-muted-foreground hover:text-foreground"}`;
-
-function useReviewTotal() {
-  const { data } = useQuery({ queryKey: qkReview.summary, queryFn: () => fetchReviewQueue() });
-  return data?.total ?? 0;
-}
 
 export function Shell() {
   const reviewTotal = useReviewTotal();

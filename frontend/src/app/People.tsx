@@ -1,7 +1,5 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
-import { fetchReviewQueue, qkReview } from "../lib/api/client";
 
 import type { Person } from "../lib/api/models";
 import { artifactUrl } from "../lib/format";
@@ -9,15 +7,12 @@ import { EmptyState } from "../components/EmptyState";
 import { ImageSizeSlider } from "../components/ImageSizeSlider";
 import { useTileSize } from "../hooks/useTileSize";
 import { usePeople, useRenamePerson } from "../hooks/queries/people";
+import { useReviewSummary } from "../hooks/queries/review";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
 function ReviewBanner() {
-  const { data, isLoading, isError } = useQuery({
-    queryKey: qkReview.summary,
-    queryFn: () => fetchReviewQueue(),
-  });
-  const total = data?.total ?? 0;
+  const { total, isLoading, isError } = useReviewSummary();
   if (isLoading || isError || total <= 0) return null;
   return (
     <div
