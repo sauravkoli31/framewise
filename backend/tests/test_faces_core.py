@@ -10,7 +10,7 @@ import sys
 import numpy as np
 
 from framewise.contracts.embeddings import l2_normalize
-from framewise.faces.core import enforce_cannot_link, greedy_threshold_labels
+from framewise.faces.core import enforce_cannot_link, greedy_threshold_labels, representatives
 
 
 def test_greedy_groups_by_cosine_threshold():
@@ -61,6 +61,31 @@ def test_cannot_link_all_noise_input():
 
 def test_cannot_link_chained_pairs_get_distinct_fresh_labels():
     assert enforce_cannot_link([0, 0, 0], [(0, 1), (0, 2)]) == [0, 1, 2]
+
+
+def test_representatives_passthrough_when_n_leq_k():
+    mat = np.eye(2, 8, dtype=np.float32)
+    assert representatives(mat, k=3, min_support=2).shape == (2, 8)
+
+
+def test_representatives_are_real_rows_of_input():
+    rng = np.random.default_rng(0)
+    base = np.zeros(8, dtype=np.float32)
+    base[0] = 1.0
+    mat = np.stack([l2_normalize(base + 0.1 * rng.normal(size=8).astype(np.float32))
+                    for _ in range(10)])
+    R = representatives(mat, k=3, min_support=2)
+    assert 1 <= len(R) <= 3
+    for r in R:
+        assert any(np.allclose(r, row) for row in mat)  # medoids, not synthetic centroids
+
+
+def test_representatives_deterministic():
+    rng = np.random.default_rng(1)
+    mat = rng.normal(size=(12, 8)).astype(np.float32)
+    mat /= np.linalg.norm(mat, axis=1, keepdims=True)
+    assert np.array_equal(representatives(mat, k=3, min_support=2),
+                          representatives(mat, k=3, min_support=2))
 
 
 def test_core_module_stays_pure():

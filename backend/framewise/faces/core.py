@@ -7,6 +7,9 @@ wraps these functions with DB orchestration (cluster.py, medoids.py, merge.py);
 benchmarks/ feeds them labeled embedding matrices directly. All embedding rows
 are L2-normalized float32, so cosine == dot."""
 import numpy as np
+from sklearn.cluster import KMeans
+
+from framewise.contracts.embeddings import l2_normalize
 
 
 def greedy_threshold_labels(mat: np.ndarray, threshold: float, min_cluster_size: int) -> list[int]:
@@ -55,3 +58,29 @@ def enforce_cannot_link(labels: list[int], cannot_pairs: list[tuple[int, int]]) 
             out[ib] = next_label   # split b out into its own cluster
             next_label += 1
     return out
+
+
+def representatives(mat: np.ndarray, k: int, min_support: int) -> np.ndarray:
+    """Up to k mode-representative unit vectors via KMeans-medoid. Each KMeans
+    mode with >= min_support members contributes its MEDOID (member nearest the
+    mode mean). Modes below support are dropped as likely noise. Returns real
+    face embeddings (not synthetic centroids); deterministic (random_state=0)."""
+    n = len(mat)
+    if n <= k:
+        return mat.copy()
+    k_eff = min(k, int(np.unique(mat, axis=0).shape[0]))
+    if k_eff < 2:
+        center = l2_normalize(mat.mean(axis=0))
+        return mat[int(np.argmax(mat @ center))].reshape(1, -1).copy()
+    labels = KMeans(n_clusters=k_eff, random_state=0, n_init=10).fit(mat).labels_
+    reps = []
+    for c in range(k_eff):
+        members = mat[labels == c]
+        if len(members) < min_support:
+            continue
+        center = l2_normalize(members.mean(axis=0))
+        reps.append(members[int(np.argmax(members @ center))])
+    if not reps:                                  # all modes below support
+        center = l2_normalize(mat.mean(axis=0))
+        reps.append(mat[int(np.argmax(mat @ center))])
+    return np.stack(reps).astype(np.float32)
