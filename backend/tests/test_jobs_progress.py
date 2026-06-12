@@ -93,3 +93,20 @@ def test_snapshot_steps_validity_and_eta(tmp_path):
         # bad video: invalid
         assert by_name["bad.mkv"]["valid"] is False
         assert snap["totals"]["invalid"] == 1
+
+
+def test_cluster_step_duration_from_recluster_job(tmp_path):
+    with _sf(tmp_path)() as s:
+        src = Source(label="s", root_path="/m"); s.add(src); s.flush()
+        v = _video(s, src.id, VideoStatus.READY, dur=20.0, name="c.mp4")
+        for jt, secs in [(JobType.PROBE, 1), (JobType.THUMBNAIL, 1),
+                         (JobType.SAMPLE_FRAMES, 3), (JobType.DETECT_FACES, 5)]:
+            _job(s, jt, v.id, secs)
+        # global RECLUSTER job tagged back to this video via its reason payload
+        s.add(Job(type=JobType.RECLUSTER.value, payload=json.dumps({"reason": f"video:{v.id}"}),
+                  status=JobStatus.DONE.value, started_at=T0, finished_at=T0 + timedelta(seconds=4)))
+        s.commit()
+        steps = {st["name"]: st for st in
+                 build_progress_snapshot(s)["sources"][0]["videos"][0]["steps"]}
+        assert steps["CLUSTER"]["state"] == "done"
+        assert steps["CLUSTER"]["duration_s"] == 4.0

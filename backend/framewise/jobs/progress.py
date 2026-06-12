@@ -125,7 +125,34 @@ def _cluster_state(video) -> str:
     return "pending"
 
 
-def _video_progress(video, jobs_by_type: dict, frames: dict, rates: dict, now) -> dict:
+def _recluster_durations(session: Session) -> dict[int, float]:
+    """Per-video cluster time. RECLUSTER is a global job, but detect_faces enqueues
+    it with payload {"reason": "video:<id>"}, so map the (latest done) one back to
+    the video to surface a Cluster-step duration."""
+    rows = session.execute(
+        select(Job.payload, Job.started_at, Job.finished_at)
+        .where(Job.type == JobType.RECLUSTER.value, Job.status == JobStatus.DONE.value,
+               Job.started_at.is_not(None), Job.finished_at.is_not(None))
+        .order_by(Job.id)).all()
+    out: dict[int, float] = {}
+    for payload, st, fin in rows:
+        try:
+            reason = json.loads(payload or "{}").get("reason", "")
+        except (ValueError, TypeError):
+            reason = ""
+        if isinstance(reason, str) and reason.startswith("video:"):
+            try:
+                vid = int(reason.split(":", 1)[1])
+            except ValueError:
+                continue
+            d = _dur_s(st, fin)
+            if d is not None:
+                out[vid] = d   # order_by id ⇒ latest recluster wins
+    return out
+
+
+def _video_progress(video, jobs_by_type: dict, frames: dict, rates: dict, now,
+                    cluster_dur: float | None = None) -> dict:
     steps, running_elapsed = [], {}
     for name, jtype in _STEP_CHAIN:
         job = jobs_by_type.get(jtype)
@@ -134,7 +161,9 @@ def _video_progress(video, jobs_by_type: dict, frames: dict, rates: dict, now) -
         if job and state == "running" and job.started_at:
             running_elapsed[name] = max(0.0, (now - _as_utc(job.started_at)).total_seconds())
         steps.append({"name": name, "state": state, "duration_s": dur})
-    steps.append({"name": "CLUSTER", "state": _cluster_state(video), "duration_s": None})
+    cstate = _cluster_state(video)
+    steps.append({"name": "CLUSTER", "state": cstate,
+                  "duration_s": cluster_dur if cstate == "done" else None})
 
     current = next((st["name"] for st in steps if st["state"] == "running"), None)
     nf = _est_frames(video.id, frames, video.duration)
@@ -166,6 +195,7 @@ def _video_progress(video, jobs_by_type: dict, frames: dict, rates: dict, now) -
 def build_progress_snapshot(session: Session) -> dict:
     rates = compute_rates(session)
     frames = _frame_counts(session)
+    recluster_dur = _recluster_durations(session)
     now = datetime.now(timezone.utc)
 
     sources = session.execute(select(Source.id, Source.label)).all()
@@ -192,7 +222,8 @@ def build_progress_snapshot(session: Session) -> dict:
         counts = {"discovered": len(svids), "valid": 0, "invalid": 0, "pending": 0, "done": 0}
         done_steps = 0
         for v in svids:
-            vp = _video_progress(v, jobs_by_video.get(v.id, {}), frames, rates, now)
+            vp = _video_progress(v, jobs_by_video.get(v.id, {}), frames, rates, now,
+                                 recluster_dur.get(v.id))
             vprog.append(vp)
             done_steps += sum(1 for st in vp["steps"] if st["state"] == "done")
             if vp["valid"] is True:
