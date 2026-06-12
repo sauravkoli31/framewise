@@ -53,7 +53,7 @@ function PersonCard({ p }: { p: Person }) {
         {editing ? (
           <form onSubmit={(e) => { e.preventDefault(); rename.mutate(); }} className="flex gap-1">
             <Input value={name} onChange={(e) => setName(e.target.value)}
-              aria-label={`New name for ${p.name}`}
+              aria-label={`New name for ${p.name}`} autoFocus
               className="min-w-0 flex-1 h-7 text-sm px-1" />
             <Button type="submit" variant="ghost" size="xs" disabled={rename.isPending}>save</Button>
           </form>

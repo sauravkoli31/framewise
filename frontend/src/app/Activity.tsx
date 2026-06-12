@@ -37,7 +37,7 @@ export function Activity() {
         {running.length === 0 ? <p className="text-sm opacity-50">Idle.</p> : (
           <ul className="space-y-1">
             {running.map((j) => (
-              <li key={j.id} className="flex items-center gap-3 bg-surface rounded px-3 py-2 text-sm">
+              <li key={j.id} className="flex items-center gap-3 bg-card border rounded px-3 py-2 text-sm">
                 <span className="inline-block w-2 h-2 rounded-full bg-brand animate-pulse" />
                 <span className="font-medium">{j.type}</span>
                 <span className="truncate opacity-80">{j.filename ?? (j.video_id ? `video ${j.video_id}` : "—")}</span>

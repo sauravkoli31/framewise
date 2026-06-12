@@ -17,7 +17,7 @@ export function Shell() {
   const reviewTotal = useReviewTotal();
   return (
     <div className="min-h-screen bg-background text-foreground">
-      <header className="flex items-center gap-3 px-4 py-3 border-b border-white/10">
+      <header className="flex items-center gap-3 px-4 py-3 border-b">
         <span className="font-bold text-brand">◢ Framewise</span>
         <nav className="flex gap-1 text-sm">
           <NavLink to="/" end className={link}>Home</NavLink>
