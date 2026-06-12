@@ -5,6 +5,7 @@ import type { Person } from "../lib/api/models";
 import { artifactUrl } from "../lib/format";
 import { EmptyState } from "../components/EmptyState";
 import { ImageSizeSlider } from "../components/ImageSizeSlider";
+import { VirtualGrid } from "../components/VirtualGrid";
 import { useTileSize } from "../hooks/useTileSize";
 import { usePeople, useRenamePerson } from "../hooks/queries/people";
 import { useReviewSummary } from "../hooks/queries/review";
@@ -85,12 +86,24 @@ export function People() {
       <div className="mb-3 flex items-center justify-end">
         <ImageSizeSlider value={tile} onChange={setTile} min={110} max={280} />
       </div>
-      <div
-        data-testid="people"
-        className="grid gap-3"
-        style={{ gridTemplateColumns: `repeat(auto-fill,minmax(${tile}px,1fr))` }}
-      >
-        {people.map((p) => <PersonCard key={p.id} p={p} />)}
+      {/*
+        aspect = tile / (tile + 56): approximates the card's intrinsic ratio
+        (cover height ≈ cell width + ~56px text rows). `tile` tracks the MIN
+        column width; when columns stretch wider the cover grows proportionally
+        while the text stays ~56px, so this slightly under-estimates row height.
+        The error is bounded to one breakpoint worth of stretch, and VirtualGrid's
+        4-row overscan absorbs any residual gap before the next render.
+      */}
+      <div data-testid="people">
+        <VirtualGrid
+          items={people}
+          columns={4}
+          minColWidth={tile}
+          aspect={tile / (tile + 56)}
+          gap={12}
+          window
+          renderItem={(p) => <PersonCard key={p.id} p={p} />}
+        />
       </div>
     </>
   );
