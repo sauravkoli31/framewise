@@ -22,8 +22,9 @@ test("golden path: review -> name -> filter -> play", async ({ page }) => {
 
   const combobox = page.getByRole("combobox", { name: "Name this person" });
   await combobox.fill("Astro");
-  // NameCombobox renders a `Create "<query>"` option once there's no exact match.
-  await page.getByRole("option", { name: 'Create "Astro"' }).click();
+  // NameCombobox renders a `+ Create new person "<query>"` option once there's
+  // no exact match (label changed in the browse-review overhaul, 9d89376).
+  await page.getByRole("option", { name: 'Create new person "Astro"' }).click();
 
   // The undo toast (role="status") confirms the name mutation landed.
   await expect(page.getByRole("status")).toBeVisible({ timeout: 15000 });

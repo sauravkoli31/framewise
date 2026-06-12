@@ -6,7 +6,14 @@ set -euo pipefail
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 export FRAMEWISE_DATA_DIR="$REPO/data"
 
+# A free ephemeral port — NEVER a fixed one. A fixed port (e.g. 8000) silently
+# collides with a live dev instance: our uvicorn fails to bind, the health
+# check is answered by the LIVE server, and Playwright drives real user data.
+E2E_PORT="$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1]); s.close()')"
+export E2E_BASE_URL="http://127.0.0.1:$E2E_PORT"
+
 echo "==> FRAMEWISE_DATA_DIR=$FRAMEWISE_DATA_DIR"
+echo "==> E2E_BASE_URL=$E2E_BASE_URL"
 
 # ── 1. Build the SPA ──────────────────────────────────────────────────────────
 echo "==> Building SPA..."
@@ -44,10 +51,11 @@ echo "==> Starting API server..."
   # shellcheck disable=SC1091
   . .venv/bin/activate
   # exec so the captured $! is uvicorn itself (not the subshell), so cleanup
-  # actually frees port 8000 instead of orphaning the server.
+  # actually frees the port instead of orphaning the server.
   FRAMEWISE_DATA_DIR="$FRAMEWISE_DATA_DIR" \
+  FRAMEWISE_ALLOWED_ORIGINS="http://127.0.0.1:$E2E_PORT,http://localhost:$E2E_PORT" \
     exec uvicorn framewise.api.app:create_app \
-      --factory --host 127.0.0.1 --port 8000
+      --factory --host 127.0.0.1 --port "$E2E_PORT"
 ) &
 API_PID=$!
 
@@ -63,7 +71,11 @@ trap cleanup EXIT
 # ── 5. Wait for the API to be ready ──────────────────────────────────────────
 echo "==> Waiting for API health check..."
 ELAPSED=0
-until curl -sf -H "Host: 127.0.0.1" "http://127.0.0.1:8000/api/health" > /dev/null 2>&1; do
+until curl -sf -H "Host: 127.0.0.1" "$E2E_BASE_URL/api/health" > /dev/null 2>&1; do
+  if ! kill -0 "$API_PID" 2>/dev/null; then
+    echo "ERROR: our API process died (port bind failure?)." >&2
+    exit 1
+  fi
   if [ "$ELAPSED" -ge 20 ]; then
     echo "ERROR: API did not come up within 20 seconds." >&2
     exit 1
