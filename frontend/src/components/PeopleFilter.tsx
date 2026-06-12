@@ -1,12 +1,11 @@
-import { useQuery } from "@tanstack/react-query";
-import { fetchPeople, qk } from "../lib/api/client";
 import type { MatchMode } from "../lib/api/models";
+import { usePeople } from "../hooks/queries/people";
 
 export function PeopleFilter({ selected, match, onChange }: {
   selected: number[]; match: MatchMode;
   onChange: (selected: number[], match?: MatchMode) => void;
 }) {
-  const { data } = useQuery({ queryKey: qk.people, queryFn: fetchPeople });
+  const { data } = usePeople();
   const people = data?.items ?? [];
 
   function toggle(id: number) {

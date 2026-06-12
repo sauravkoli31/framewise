@@ -1,15 +1,8 @@
-import { useQuery } from "@tanstack/react-query";
 import { Badge } from "@/components/ui/badge";
-import { apiGet, qk } from "../lib/api/client";
-
-interface Summary { totals: { queued: number; running: number; done: number; failed: number }; }
+import { useJobsSummary } from "../hooks/queries/jobs";
 
 export function JobsIndicator() {
-  const { data } = useQuery({
-    queryKey: qk.jobsSummary,
-    queryFn: () => apiGet<Summary>("/jobs/summary"),
-    refetchInterval: 3000,
-  });
+  const { data } = useJobsSummary();
   const t = data?.totals;
   const active = (t?.queued ?? 0) + (t?.running ?? 0);
   return (

@@ -1,36 +1,26 @@
 import { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { addSource, deleteSource, fetchSources, qkSources, rebuildSource, rescanSource } from "../lib/api/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useSources, useAddSource, useRescanSource, useRebuildSource, useDeleteSource } from "../hooks/queries/sources";
 
 export function Settings() {
-  const qc = useQueryClient();
-  const { data } = useQuery({ queryKey: qkSources, queryFn: fetchSources });
   const [subPath, setSubPath] = useState("");
   const [label, setLabel] = useState("");
   const [err, setErr] = useState<string | null>(null);
 
-  const add = useMutation({
-    mutationFn: () => addSource(subPath, label),
-    onSuccess: () => { setSubPath(""); setLabel(""); setErr(null);
-      void qc.invalidateQueries({ queryKey: qkSources }); },
-    onError: (e: Error) => setErr(e.message),
+  const { data } = useSources();
+  const add = useAddSource({
+    onSuccess: () => { setSubPath(""); setLabel(""); setErr(null); },
+    onError: (e: unknown) => setErr((e as Error).message),
   });
-  const rescan = useMutation({   // incremental: pick up new/deleted files
-    mutationFn: (id: number) => rescanSource(id),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: qkSources }),
-    onError: (e: Error) => setErr(e.message),
+  const rescan = useRescanSource({
+    onError: (e: unknown) => setErr((e as Error).message),
   });
-  const rebuild = useMutation({  // destructive: purge + scan from scratch
-    mutationFn: (id: number) => rebuildSource(id),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: qkSources }),
-    onError: (e: Error) => setErr(e.message),
+  const rebuild = useRebuildSource({
+    onError: (e: unknown) => setErr((e as Error).message),
   });
-  const del = useMutation({
-    mutationFn: (id: number) => deleteSource(id),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: qkSources }),
-    onError: (e: Error) => setErr(e.message),
+  const del = useDeleteSource({
+    onError: (e: unknown) => setErr((e as Error).message),
   });
 
   const sources = data?.items ?? [];
@@ -69,7 +59,7 @@ export function Settings() {
 
       <section>
         <h2 className="font-semibold mb-2">Add a source</h2>
-        <form onSubmit={(e) => { e.preventDefault(); add.mutate(); }} className="space-y-2">
+        <form onSubmit={(e) => { e.preventDefault(); add.mutate({ sub_path: subPath, label }); }} className="space-y-2">
           <label htmlFor="source-path" className="block text-sm">Folder (under the configured media roots)
             <Input id="source-path" value={subPath} onChange={(e) => setSubPath(e.target.value)}
               className="mt-1" placeholder="home/2024" />

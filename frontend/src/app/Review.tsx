@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ApiError } from "../lib/api/client";
+import { usePeople } from "../hooks/queries/people";
 import {
-  ApiError, fetchClusterFaces, fetchClusterHero, fetchPeople, fetchReviewQueue,
-  nameCluster, notAPerson, qk, qkReview, undoAction,
-} from "../lib/api/client";
+  useClusterFaces, useClusterHero, useInvalidateReview, useNameCluster,
+  useNotAPerson, useReviewQueue, useUndoAction,
+} from "../hooks/queries/review";
 import type { NameComboboxHandle, NamePick } from "../components/NameCombobox";
 import { NameCombobox } from "../components/NameCombobox";
 import { FaceGrid } from "../components/FaceGrid";
@@ -16,13 +17,11 @@ import { ReviewNav, type SkippedItem } from "../components/ReviewNav";
 import { Toast } from "../components/Toast";
 import { EmptyState } from "../components/EmptyState";
 import { Button } from "@/components/ui/button";
-import type { ClusterReviewItem } from "../lib/api/models";
 
 type ToastState = { message: string; token?: string };
 type LastNamed = { id: number; name: string };
 
 export function Review() {
-  const qc = useQueryClient();
   const [toast, setToast] = useState<ToastState | null>(null);
   const [selected, setSelected] = useState<Set<number>>(new Set());
   /** Landing ⇄ expanded toggle for the current group. */
@@ -38,22 +37,7 @@ export function Review() {
   const [tile, setTile] = useTileSize("review-tile", 72);
 
   // --- Queue: load the WHOLE backlog via the cursor so prev/next/skip is local.
-  const queueQ = useInfiniteQuery({
-    queryKey: qkReview.queue,
-    queryFn: ({ pageParam }) => fetchReviewQueue(pageParam),
-    initialPageParam: null as string | null,
-    getNextPageParam: (last) => last.next_cursor,
-  });
-  const { fetchNextPage, hasNextPage, isFetchingNextPage } = queueQ;
-  useEffect(() => {
-    if (hasNextPage && !isFetchingNextPage) void fetchNextPage();
-  }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
-
-  const items: ClusterReviewItem[] = useMemo(
-    () => queueQ.data?.pages.flatMap((p) => p.items) ?? [],
-    [queueQ.data],
-  );
-  const total = queueQ.data?.pages[0]?.total ?? items.length;
+  const { items, total, isLoading: queueLoading } = useReviewQueue();
 
   // Clamp the pointer whenever the queue shrinks (server actions remove items)
   // — render-phase adjustment, not an effect.
@@ -72,39 +56,17 @@ export function Review() {
     if (expanded) setExpanded(false);
   }
 
-  const { data: people } = useQuery({ queryKey: qk.people, queryFn: fetchPeople });
+  const { data: people } = usePeople();
 
   // --- Lazy hero: queue rows whose hero_sha is null get a server-computed one.
-  const heroQ = useQuery({
-    queryKey: ["cluster-hero", cid] as const,
-    queryFn: () => fetchClusterHero(cid),
-    enabled: !!current && current.hero_sha == null,
-    staleTime: Infinity,
-  });
-  const heroSha = current?.hero_sha ?? heroQ.data?.hero_sha ?? null;
+  const { heroSha } = useClusterHero(cid, current?.hero_sha);
 
   // --- Faces: load ALL faces of the current cluster (page through the cursor)
   // so the rendered set matches the header count (fixes the silent 50-cap).
   // Only while expanded — landing never pays the load-all-faces cost.
-  const facesQ = useInfiniteQuery({
-    queryKey: qkReview.clusterFaces(cid),
-    queryFn: ({ pageParam }) => fetchClusterFaces(cid, pageParam),
-    initialPageParam: null as string | null,
-    getNextPageParam: (last) => last.next_cursor,
+  const { faces, loaded: facesLoaded } = useClusterFaces(cid, {
     enabled: !!current && expanded,
   });
-  const facesHasNext = facesQ.hasNextPage;
-  const facesFetchingNext = facesQ.isFetchingNextPage;
-  const facesFetchNext = facesQ.fetchNextPage;
-  useEffect(() => {
-    if (current && expanded && facesHasNext && !facesFetchingNext) void facesFetchNext();
-  }, [current, expanded, facesHasNext, facesFetchingNext, facesFetchNext]);
-
-  const faces = useMemo(
-    () => facesQ.data?.pages.flatMap((p) => p.faces) ?? [],
-    [facesQ.data],
-  );
-  const facesLoaded = !!facesQ.data && !facesHasNext;
 
   // --- Default-selected: when a cluster's faces finish loading, select all.
   // Keyed on the cluster id so switching groups re-selects everything.
@@ -138,32 +100,24 @@ export function Review() {
   }, [faces]);
 
   // --- Queue mutations ------------------------------------------------------
-  function reloadAfterAction() {
-    // The acted-on cluster is removed server-side; refetch the queue. The
-    // pointer stays put, so it now points at the next cluster in line.
-    selKeyRef.current = "";
-    void qc.invalidateQueries({ queryKey: qkReview.queue });
-    void qc.invalidateQueries({ queryKey: qk.people });
-    void qc.invalidateQueries({ queryKey: qkReview.clusterFaces(cid) });
-  }
+  // The hook invalidation bundle (queue + people + this cluster's faces) is the
+  // server side of today's `reloadAfterAction`; the `selKeyRef` reset below is
+  // the component-local half (re-selects the new head cluster's faces).
+  const invalidateReview = useInvalidateReview(cid);
 
   function onActionError(e: unknown) {
     if (e instanceof ApiError && e.code === "cluster_superseded") {
       setToast({ message: "This group changed — reloaded." });
-      reloadAfterAction();
+      selKeyRef.current = "";
+      invalidateReview();
     } else {
       setToast({ message: e instanceof Error ? e.message : "Action failed." });
     }
   }
 
-  const nameMut = useMutation({
-    // Pass face_ids only when faces are actually loaded (expanded); the backend
-    // treats a missing face_ids as "the whole cluster", which is exactly what we
-    // want when naming straight from the landing.
-    mutationFn: (pick: NamePick) =>
-      nameCluster(cid, current!.version,
-        expanded && facesLoaded ? { ...pick, face_ids: [...selected] } : pick),
-    onSuccess: (r, pick) => {
+  const nameMut = useNameCluster(cid, {
+    onSuccess: (r, { pick }) => {
+      selKeyRef.current = "";
       setToast({ message: "Named.", token: r.undo_token });
       // Remember who we just named for the "Same as" quick action.
       if ("person_id" in pick) {
@@ -172,22 +126,31 @@ export function Review() {
       } else if ("name" in pick) {
         setLastNamed({ id: r.person_id, name: pick.name });
       }
-      reloadAfterAction();
     },
     onError: onActionError,
   });
 
-  const napMut = useMutation({
-    mutationFn: () => notAPerson(cid, current!.version),
-    onSuccess: (r) => { setToast({ message: "Marked not a person.", token: r.undo_token }); reloadAfterAction(); },
+  const napMut = useNotAPerson(cid, {
+    onSuccess: (r) => { selKeyRef.current = ""; setToast({ message: "Marked not a person.", token: r.undo_token }); },
     onError: onActionError,
   });
 
-  const undoMut = useMutation({
-    mutationFn: (token: string) => undoAction(token),
-    onSuccess: () => { setToast(null); reloadAfterAction(); },
+  const undoMut = useUndoAction(cid, {
+    onSuccess: () => { selKeyRef.current = ""; setToast(null); },
     onError: onActionError,
   });
+
+  // Pass face_ids only when faces are actually loaded (expanded); the backend
+  // treats a missing face_ids as "the whole cluster", which is exactly what we
+  // want when naming straight from the landing.
+  const namePick = useCallback((pick: NamePick) => {
+    if (!current) return;
+    nameMut.mutate({
+      pick,
+      version: current.version,
+      face_ids: expanded && facesLoaded ? [...selected] : undefined,
+    });
+  }, [current, nameMut, expanded, facesLoaded, selected]);
 
   const busy = nameMut.isPending || napMut.isPending || undoMut.isPending;
 
@@ -212,8 +175,8 @@ export function Review() {
 
   const sameAsLast = useCallback(() => {
     if (!current || !lastNamed) return;
-    nameMut.mutate({ person_id: lastNamed.id });
-  }, [current, lastNamed, nameMut]);
+    namePick({ person_id: lastNamed.id });
+  }, [current, lastNamed, namePick]);
 
   const expand = useCallback(() => setExpanded(true), []);
   const collapse = useCallback(() => setExpanded(false), []);
@@ -253,7 +216,7 @@ export function Review() {
       const k = e.key.toLowerCase();
       if (k === "a") { if (expanded) { e.preventDefault(); selectAll(); } }
       else if (k === "s") { e.preventDefault(); skip(); }
-      else if (k === "x") { e.preventDefault(); napMut.mutate(); }
+      else if (k === "x") { e.preventDefault(); napMut.mutate({ version: current.version }); }
       else if (k === "p" && lastNamed) { e.preventDefault(); sameAsLast(); }
     }
     window.addEventListener("keydown", onKey);
@@ -261,7 +224,7 @@ export function Review() {
   }, [current, busy, expanded, expand, collapse, goPrev, goNext, selectAll, skip, napMut, lastNamed, sameAsLast]);
 
   // --- Render ---------------------------------------------------------------
-  if (queueQ.isLoading) return <div className="opacity-60">Loading…</div>;
+  if (queueLoading) return <div className="opacity-60">Loading…</div>;
 
   if (!current) {
     return (
@@ -297,7 +260,7 @@ export function Review() {
       <button type="button" className={quickBtn} disabled={busy} onClick={skip}>
         Skip <span className="opacity-50">(S)</span>
       </button>
-      <button type="button" className={quickBtn} disabled={busy} onClick={() => napMut.mutate()}>
+      <button type="button" className={quickBtn} disabled={busy} onClick={() => napMut.mutate({ version: current.version })}>
         Not a person <span className="opacity-50">(X)</span>
       </button>
     </div>
@@ -368,7 +331,7 @@ export function Review() {
               people={people?.items ?? []}
               selectedCount={selected.size}
               disabled={busy}
-              onPick={(pick) => nameMut.mutate(pick)}
+              onPick={namePick}
             />
           </div>
 

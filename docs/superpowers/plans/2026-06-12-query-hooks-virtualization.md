@@ -1,6 +1,6 @@
 # Query Hooks + Virtualization Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** Move all inline React Query calls into typed domain hooks under `src/hooks/queries/`, and window-render the four heavy surfaces (FaceGrid, People grid, Activity logs, PeopleStrip) with TanStack Virtual — zero UX/behavior change.
 
@@ -9,6 +9,8 @@
 **Tech Stack:** React 19, @tanstack/react-query v5, @tanstack/react-virtual v3, Vitest + RTL + MSW, Playwright (golden).
 
 **Spec:** `docs/superpowers/specs/2026-06-12-query-hooks-virtualization-design.md`
+
+**Status: COMPLETE (2026-06-12)** — all 10 tasks executed; stage reviews caught and fixed: a straight-vs-curly apostrophe regression, a useSaveWatch invalidation that didn't exist before, the PeopleStrip inter-chip gap + badge clearance. Gates (phase0 + golden) green.
 
 **Branch:** create `query-hooks-virtual` off `master` before Task 1.
 
@@ -30,9 +32,9 @@
 - Modify: `frontend/src/app/People.tsx`, `frontend/src/app/Review.tsx` (people read), any other `fetchPeople`/`qk.people` consumer (`grep -rn "fetchPeople\|qk.people" src/ --include="*.tsx"`)
 - Test: existing page tests are the contract (no new test file needed; hooks are exercised via MSW through the pages)
 
-- [ ] **Step 1: Read first** — `src/lib/api/client.ts` (the `qk` export + `fetchPeople`/`renamePerson`), `src/app/People.tsx`, the `grep` above for every consumer.
+- [x] **Step 1: Read first** — `src/lib/api/client.ts` (the `qk` export + `fetchPeople`/`renamePerson`), `src/app/People.tsx`, the `grep` above for every consumer.
 
-- [ ] **Step 2: Create the module.** The exact shape (adjust only the key literals to match what `qk` actually contains — copy verbatim):
+- [x] **Step 2: Create the module.** The exact shape (adjust only the key literals to match what `qk` actually contains — copy verbatim):
 
 ```ts
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -67,9 +69,9 @@ IMPORTANT pattern rules established here (apply to ALL later hook modules):
 - Mutations take an optional `{ onSuccess, onError }` and run their invalidation bundle BEFORE the caller's onSuccess.
 - Whatever invalidations the component performed inline today move into the hook EXACTLY (no more, no fewer). Read the call site before writing the hook.
 
-- [ ] **Step 3: Migrate consumers.** Replace inline `useQuery({queryKey: qk.people, queryFn: fetchPeople})` with `usePeople()`, and the People.tsx rename mutation with `useRenamePerson({...})` (component keeps its local editing state; only data/invalidations move).
+- [x] **Step 3: Migrate consumers.** Replace inline `useQuery({queryKey: qk.people, queryFn: fetchPeople})` with `usePeople()`, and the People.tsx rename mutation with `useRenamePerson({...})` (component keeps its local editing state; only data/invalidations move).
 
-- [ ] **Step 4: Verify + commit**
+- [x] **Step 4: Verify + commit**
 
 ```bash
 npx vitest run && npm run build
@@ -83,11 +85,11 @@ git add src/hooks src/app src/components src/lib && git commit -m "refactor(fron
 - Modify: `frontend/src/app/Home.tsx`, `frontend/src/app/Library.tsx` (if it queries), `frontend/src/components/VideoResults.tsx`, `frontend/src/app/VideoDetail.tsx`
 - Test: existing page tests (Library.test.tsx is the heavyweight contract)
 
-- [ ] **Step 1: Read** every consumer (`grep -rn "fetchVideos\|fetchFeed\|fetchVideoDetail\|saveWatch\|qk\." src/app src/components`) and the `qk` literals.
+- [x] **Step 1: Read** every consumer (`grep -rn "fetchVideos\|fetchFeed\|fetchVideoDetail\|saveWatch\|qk\." src/app src/components`) and the `qk` literals.
 
-- [ ] **Step 2: Create the module** following the Task 1 pattern. Hooks: `useVideos(filters)` (mirror today's key derivation from filters EXACTLY — read VideoResults; ADD `placeholderData: keepPreviousData` from `@tanstack/react-query` — this is one of the two deliberate behavior additions in the spec), `useFeed()`, `useVideoDetail(id)`, `useSaveWatch()` (mutation; check what today's call invalidates — likely nothing — keep identical). Export `videoKeys` with the verbatim literals.
+- [x] **Step 2: Create the module** following the Task 1 pattern. Hooks: `useVideos(filters)` (mirror today's key derivation from filters EXACTLY — read VideoResults; ADD `placeholderData: keepPreviousData` from `@tanstack/react-query` — this is one of the two deliberate behavior additions in the spec), `useFeed()`, `useVideoDetail(id)`, `useSaveWatch()` (mutation; check what today's call invalidates — likely nothing — keep identical). Export `videoKeys` with the verbatim literals.
 
-- [ ] **Step 3: Migrate consumers; Step 4: Verify** — Library tests are sensitive to query-param behavior; they must pass UNCHANGED. The `keepPreviousData` addition must not break the empty-state tests (it only affects transitions; if a test asserts an intermediate loading state that no longer occurs, STOP and report rather than weakening the test).
+- [x] **Step 3: Migrate consumers; Step 4: Verify** — Library tests are sensitive to query-param behavior; they must pass UNCHANGED. The `keepPreviousData` addition must not break the empty-state tests (it only affects transitions; if a test asserts an intermediate loading state that no longer occurs, STOP and report rather than weakening the test).
 
 ```bash
 npx vitest run && npm run build
@@ -101,9 +103,9 @@ git add src/hooks src/app src/components && git commit -m "refactor(frontend): v
 - Modify: `frontend/src/app/Review.tsx`, `frontend/src/app/Shell.tsx` (the inline `useReviewTotal` at ~line 11 moves into the module), `frontend/src/app/People.tsx` (review banner total, if it queries the summary), `frontend/src/components/PeopleStrip.tsx` (if it reads the review summary)
 - Test: `src/app/__tests__/Review.test.tsx` + `Shell.test.tsx` are the contract
 
-- [ ] **Step 1: Read** `Review.tsx` end-to-end (it has: queue infinite query with auto-page-all effect; faces infinite query gated on `expanded`; lazy hero query; name/nap/undo mutations + `reloadAfterAction`), plus `qkReview` literals and every `qkReview` consumer.
+- [x] **Step 1: Read** `Review.tsx` end-to-end (it has: queue infinite query with auto-page-all effect; faces infinite query gated on `expanded`; lazy hero query; name/nap/undo mutations + `reloadAfterAction`), plus `qkReview` literals and every `qkReview` consumer.
 
-- [ ] **Step 2: Create the module.** Required exports (signatures fixed; bodies move the EXACT logic from Review.tsx):
+- [x] **Step 2: Create the module.** Required exports (signatures fixed; bodies move the EXACT logic from Review.tsx):
 
 ```ts
 export const reviewKeys = {
@@ -141,9 +143,9 @@ Notes:
 - The auto-page-all effects move into the hooks (`useEffect` inside the hook is fine).
 - `selKeyRef`/selection/pointer/toast/keyboard stay in Review.tsx untouched.
 
-- [ ] **Step 3: Migrate** Review.tsx + Shell.tsx (+ banner/strip summary readers) to the hooks. Review.tsx should shrink meaningfully but its JSX and handlers stay put.
+- [x] **Step 3: Migrate** Review.tsx + Shell.tsx (+ banner/strip summary readers) to the hooks. Review.tsx should shrink meaningfully but its JSX and handlers stay put.
 
-- [ ] **Step 4: Verify + commit**
+- [x] **Step 4: Verify + commit**
 
 ```bash
 npx vitest run src/app/__tests__/Review.test.tsx && npx vitest run && npm run build
@@ -157,10 +159,10 @@ git add src/hooks src/app src/components && git commit -m "refactor(frontend): r
 - Modify: `frontend/src/app/Settings.tsx`, `frontend/src/components/JobsIndicator.tsx`, `frontend/src/lib/api/client.ts`
 - Test: Settings/JobsIndicator existing tests
 
-- [ ] **Step 1:** Read Settings.tsx (sources list + add/rescan/rebuild/delete mutations + their invalidations) and JobsIndicator (jobs summary polling — keep the exact `refetchInterval`). Create both modules on the Task 1 pattern (`sourceKeys`, `jobKeys` verbatim).
-- [ ] **Step 2:** Migrate consumers.
-- [ ] **Step 3:** Remove the now-unused `qk`/`qkReview` exports from `client.ts`; `grep -rn "from \"../lib/api/client\"\|from \"../../lib/api/client\"" src/app src/components` — remaining client imports in components should be types/`ApiError` only (judge each; fetchers belong to hooks now; `artifactUrl` lives in `lib/format` and is fine).
-- [ ] **Step 4:**
+- [x] **Step 1:** Read Settings.tsx (sources list + add/rescan/rebuild/delete mutations + their invalidations) and JobsIndicator (jobs summary polling — keep the exact `refetchInterval`). Create both modules on the Task 1 pattern (`sourceKeys`, `jobKeys` verbatim).
+- [x] **Step 2:** Migrate consumers.
+- [x] **Step 3:** Remove the now-unused `qk`/`qkReview` exports from `client.ts`; `grep -rn "from \"../lib/api/client\"\|from \"../../lib/api/client\"" src/app src/components` — remaining client imports in components should be types/`ApiError` only (judge each; fetchers belong to hooks now; `artifactUrl` lives in `lib/format` and is fine).
+- [x] **Step 4:**
 
 ```bash
 npx vitest run && npm run build && npm run lint
@@ -179,7 +181,7 @@ git add src/hooks src/app src/components src/lib && git commit -m "refactor(fron
 
 Current VirtualGrid (52 lines): render-prop generic, `minColWidth`+ResizeObserver column derivation, fixed `rowHeight` prop, container-scroll only, jsdom fallback at lines 29-32. Needed extensions:
 
-- [ ] **Step 1: Failing tests** for the new API:
+- [x] **Step 1: Failing tests** for the new API:
 
 ```tsx
 it("derives square row height from measured width when aspect is given", ...);
@@ -192,7 +194,7 @@ it("window mode renders rows positioned relative to the element offset", ...);
 // uses useWindowVirtualizer with scrollMargin = element offsetTop
 ```
 
-- [ ] **Step 2: Implement.** New optional props (back-compatible — VideoResults keeps working unchanged):
+- [x] **Step 2: Implement.** New optional props (back-compatible — VideoResults keeps working unchanged):
 
 ```ts
 export function VirtualGrid<T>({ items, columns, minColWidth, rowHeight, aspect, gap = 12, window: useWindow = false, renderItem }: {
@@ -214,7 +216,7 @@ Implementation notes:
 - Keep the jsdom fallback (`MODE === "test"` rows-render-all) for BOTH modes.
 - `estimateSize` depends on `effectiveRowHeight` — call `v.measure()` in an effect when it changes so the virtualizer re-measures after a resize/slider change.
 
-- [ ] **Step 3:** `npx vitest run src/components/__tests__/VirtualGrid.test.tsx` then full suite + build. Commit `feat(ui): VirtualGrid window-scroll mode + aspect-derived rows`.
+- [x] **Step 3:** `npx vitest run src/components/__tests__/VirtualGrid.test.tsx` then full suite + build. Commit `feat(ui): VirtualGrid window-scroll mode + aspect-derived rows`.
 
 ### Task 6: FaceGrid → VirtualGrid (window mode)
 
@@ -222,7 +224,7 @@ Implementation notes:
 - Modify: `frontend/src/components/FaceGrid.tsx`
 - Test: existing `FaceGrid.test.tsx`, `ImageSizeSlider.test.tsx` (asserts gridTemplateColumns interplay — read it; adapt the MECHANISM only if it asserts the CSS string, keeping the meaning "slider changes tile size"), `Review.test.tsx`
 
-- [ ] **Step 1:** Rewrite FaceGrid's container to delegate layout:
+- [x] **Step 1:** Rewrite FaceGrid's container to delegate layout:
 
 ```tsx
 export function FaceGrid({ faces, selected, onToggle, tileMin = 72 }: { ... }) {
@@ -237,8 +239,8 @@ export function FaceGrid({ faces, selected, onToggle, tileMin = 72 }: { ... }) {
 
 Extract the existing tile button JSX verbatim into a local (non-exported) `FaceTile` — classes, aria-pressed, aria-labels, ✓/↩ overlays IDENTICAL. `data-testid="face-grid"` stays on the wrapper.
 
-- [ ] **Step 2:** Run FaceGrid/ImageSizeSlider/Review test files; the jsdom fallback renders all rows so selection tests behave as before. If `ImageSizeSlider.test.tsx` asserted `gridTemplateColumns` on the face-grid element, update it to assert the equivalent observable (e.g. the row's `gridTemplateColumns: repeat(N, ...)` inside the virtual grid, or the tile count per row at a mocked width) — meaning preserved: bigger tileMin ⇒ fewer columns.
-- [ ] **Step 3:** Full suite + build; commit `perf(review): windowed FaceGrid via VirtualGrid`.
+- [x] **Step 2:** Run FaceGrid/ImageSizeSlider/Review test files; the jsdom fallback renders all rows so selection tests behave as before. If `ImageSizeSlider.test.tsx` asserted `gridTemplateColumns` on the face-grid element, update it to assert the equivalent observable (e.g. the row's `gridTemplateColumns: repeat(N, ...)` inside the virtual grid, or the tile count per row at a mocked width) — meaning preserved: bigger tileMin ⇒ fewer columns.
+- [x] **Step 3:** Full suite + build; commit `perf(review): windowed FaceGrid via VirtualGrid`.
 
 ### Task 7: People grid → VirtualGrid (window mode)
 
@@ -246,7 +248,7 @@ Extract the existing tile button JSX verbatim into a local (non-exported) `FaceT
 - Modify: `frontend/src/app/People.tsx`
 - Test: existing `People.test.tsx`
 
-- [ ] Replace the `repeat(auto-fill,minmax(${tile}px,1fr))` grid with `<VirtualGrid items={people} minColWidth={tile} aspect={3/4 — measure the real card: cover is square + text rows; compute aspect from the current card so heights match} window …>` rendering the existing PersonCard JSX unchanged (extract local `PersonCard` if not already one). Cards aren't square — pick `aspect` so the row height fits cover (square, width-wide) + name row + count row (~width/1 + 52px); if a pure aspect can't express it, extend usage with `rowHeight` computed from tile: `rowHeight = tile + 56` and pass `rowHeight` instead of `aspect` — VirtualGrid already recomputes when props change. Keep banner/rename/testids intact. Suite + build green; commit `perf(people): windowed people grid`.
+- [x] Replace the `repeat(auto-fill,minmax(${tile}px,1fr))` grid with `<VirtualGrid items={people} minColWidth={tile} aspect={3/4 — measure the real card: cover is square + text rows; compute aspect from the current card so heights match} window …>` rendering the existing PersonCard JSX unchanged (extract local `PersonCard` if not already one). Cards aren't square — pick `aspect` so the row height fits cover (square, width-wide) + name row + count row (~width/1 + 52px); if a pure aspect can't express it, extend usage with `rowHeight` computed from tile: `rowHeight = tile + 56` and pass `rowHeight` instead of `aspect` — VirtualGrid already recomputes when props change. Keep banner/rename/testids intact. Suite + build green; commit `perf(people): windowed people grid`.
 
 ### Task 8: Activity log → VirtualList with follow-output (TDD)
 
@@ -254,7 +256,7 @@ Extract the existing tile button JSX verbatim into a local (non-exported) `FaceT
 - Modify: `frontend/src/components/VirtualList.tsx`, `frontend/src/app/Activity.tsx`
 - Test: `frontend/src/components/__tests__/VirtualList.test.tsx` (extend), `Activity.test.tsx`
 
-- [ ] **Step 1: Failing test** — VirtualList gains `followOutput?: boolean`:
+- [x] **Step 1: Failing test** — VirtualList gains `followOutput?: boolean`:
 
 ```tsx
 it("scrolls to the last item when followOutput and items grow", ...);
@@ -264,9 +266,9 @@ it("scrolls to the last item when followOutput and items grow", ...);
 // existing VirtualList test file uses for scrolling, read it first)
 ```
 
-- [ ] **Step 2: Implement** — inside VirtualList: `useEffect(() => { if (followOutput && items.length) v.scrollToIndex(items.length - 1, { align: "end" }); }, [items.length, followOutput])`. Add the same jsdom render-all fallback used by VirtualGrid (`MODE === "test"`) if the existing tests rely on items being present.
-- [ ] **Step 3:** Activity.tsx: replace the `logs.map(...)` inside the `h-72` panel with `<VirtualList items={logs} estimateSize={18} followOutput={autoScroll} renderItem={(l) => (existing line JSX verbatim)} />`, keeping `data-testid="log-panel"`, classes, level colors, and removing the manual `logRef` scroll effect (the follow prop replaces it; the auto-scroll TOGGLE stays).
-- [ ] **Step 4:** Suite + build; commit `perf(activity): virtualized log panel with follow mode`.
+- [x] **Step 2: Implement** — inside VirtualList: `useEffect(() => { if (followOutput && items.length) v.scrollToIndex(items.length - 1, { align: "end" }); }, [items.length, followOutput])`. Add the same jsdom render-all fallback used by VirtualGrid (`MODE === "test"`) if the existing tests rely on items being present.
+- [x] **Step 3:** Activity.tsx: replace the `logs.map(...)` inside the `h-72` panel with `<VirtualList items={logs} estimateSize={18} followOutput={autoScroll} renderItem={(l) => (existing line JSX verbatim)} />`, keeping `data-testid="log-panel"`, classes, level colors, and removing the manual `logRef` scroll effect (the follow prop replaces it; the auto-scroll TOGGLE stays).
+- [x] **Step 4:** Suite + build; commit `perf(activity): virtualized log panel with follow mode`.
 
 ### Task 9: PeopleStrip horizontal virtualization
 
@@ -274,8 +276,8 @@ it("scrolls to the last item when followOutput and items grow", ...);
 - Modify: `frontend/src/components/PeopleStrip.tsx`
 - Test: existing `PeopleStrip`-covering tests (find them: `grep -rln "PeopleStrip\|people-strip" src --include="*.test.tsx"`)
 
-- [ ] The chip row (`data-testid="people-strip-scroll"`, `overflow-x-auto`) becomes the scroll element of a `useVirtualizer({ horizontal: true, count: chips.length, estimateSize: () => 150, overscan: 8 })`. Chips vary in width (names) — use `measureElement` on each chip (`ref={v.measureElement}` + `data-index`) so real widths replace the estimate. Both chip kinds (named person / unnamed group) render exactly as today (same classes/aria-pressed/testids). jsdom fallback: render all when `getVirtualItems()` is empty in test mode (same pattern). Keep the AND/OR toggle outside the virtualized row untouched.
-- [ ] Suite + build; commit `perf(library): horizontal virtualization for PeopleStrip`.
+- [x] The chip row (`data-testid="people-strip-scroll"`, `overflow-x-auto`) becomes the scroll element of a `useVirtualizer({ horizontal: true, count: chips.length, estimateSize: () => 150, overscan: 8 })`. Chips vary in width (names) — use `measureElement` on each chip (`ref={v.measureElement}` + `data-index`) so real widths replace the estimate. Both chip kinds (named person / unnamed group) render exactly as today (same classes/aria-pressed/testids). jsdom fallback: render all when `getVirtualItems()` is empty in test mode (same pattern). Keep the AND/OR toggle outside the virtualized row untouched.
+- [x] Suite + build; commit `perf(library): horizontal virtualization for PeopleStrip`.
 
 ---
 
@@ -283,9 +285,9 @@ it("scrolls to the last item when followOutput and items grow", ...);
 
 ### Task 10: Full gates + cleanup
 
-- [ ] `npx vitest run` + `npm run lint` + `npm run build` green.
-- [ ] `grep -rn "useQuery\|useInfiniteQuery\|useMutation" src/app src/components --include="*.tsx"` → ONLY hits should be inside `src/hooks/` (and none in app/components). Any straggler gets migrated.
-- [ ] From repo root: `make phase0` then `make golden` (isolated ephemeral-port servers) — both green. Golden clicks face tiles + People links: real-browser windowed rendering must keep in-view items clickable.
-- [ ] Commit any stragglers: `git add frontend/src && git commit -m "refactor(frontend): final hook-migration stragglers"`.
+- [x] `npx vitest run` + `npm run lint` + `npm run build` green.
+- [x] `grep -rn "useQuery\|useInfiniteQuery\|useMutation" src/app src/components --include="*.tsx"` → ONLY hits should be inside `src/hooks/` (and none in app/components). Any straggler gets migrated.
+- [x] From repo root: `make phase0` then `make golden` (isolated ephemeral-port servers) — both green. Golden clicks face tiles + People links: real-browser windowed rendering must keep in-view items clickable.
+- [x] Commit any stragglers: `git add frontend/src && git commit -m "refactor(frontend): final hook-migration stragglers"`.
 
 **Done = branch `query-hooks-virtual` ready to merge.**

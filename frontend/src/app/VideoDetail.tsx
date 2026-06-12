@@ -1,14 +1,11 @@
-import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "react-router-dom";
 import { Player } from "../components/Player";
 import { VideoCard } from "../components/VideoCard";
-import { fetchVideo, fetchVideos, qk } from "../lib/api/client";
 import { artifactUrl, formatDuration } from "../lib/format";
+import { useVideoDetail, useVideosByIds } from "../hooks/queries/videos";
 
 function RelatedStrip({ title, ids }: { title: string; ids: number[] }) {
-  const { data } = useQuery({
-    queryKey: qk.videosByIds(ids), queryFn: () => fetchVideos({ ids }), enabled: ids.length > 0,
-  });
+  const { data } = useVideosByIds(ids);
   if (!ids.length || !data?.items.length) return null;
   return (
     <section>
@@ -24,10 +21,8 @@ export function VideoDetail() {
   const { id } = useParams();
   const videoId = Number(id);
   const validId = Number.isFinite(videoId);
-  const { data: v, isLoading, isError } = useQuery({
-    queryKey: qk.video(videoId), queryFn: () => fetchVideo(videoId), retry: false,
-    enabled: validId,   // don't fire a request for a non-numeric route param
-  });
+  // enabled guard: don't fire a request for a non-numeric route param
+  const { data: v, isLoading, isError } = useVideoDetail(videoId, { enabled: validId });
 
   if (validId && isLoading) return <div className="opacity-60">Loading…</div>;
   if (!validId || isError || !v) {

@@ -1,11 +1,10 @@
-import { useQuery } from "@tanstack/react-query";
-import { useSearchParams } from "react-router-dom";
 import { useCallback, useMemo } from "react";
+import { useSearchParams } from "react-router-dom";
 import { EmptyState } from "../components/EmptyState";
 import { SearchBar } from "../components/SearchBar";
 import { VideoCard } from "../components/VideoCard";
 import { VideoResults } from "../components/VideoResults";
-import { fetchFeed, qk } from "../lib/api/client";
+import { useFeed } from "../hooks/queries/videos";
 import { filtersFromParams } from "../lib/videoFilters";
 
 export function Home() {
@@ -50,7 +49,7 @@ export function Home() {
 }
 
 function HomeFeed({ bar }: { bar: React.ReactNode }) {
-  const { data, isLoading, isError } = useQuery({ queryKey: qk.feed, queryFn: fetchFeed });
+  const { data, isLoading, isError } = useFeed();
 
   if (isLoading) {
     return (

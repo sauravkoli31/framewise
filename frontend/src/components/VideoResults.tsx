@@ -1,9 +1,8 @@
-import { useInfiniteQuery } from "@tanstack/react-query";
+import { useVideos } from "../hooks/queries/videos";
+import type { VideoFilters } from "../lib/api/models";
 import { EmptyState } from "./EmptyState";
 import { VideoCard } from "./VideoCard";
 import { VirtualGrid } from "./VirtualGrid";
-import { fetchVideos } from "../lib/api/client";
-import type { VideoFilters } from "../lib/api/models";
 
 /**
  * Shared results grid for Library and Home-when-searching. Driven by a
@@ -18,11 +17,6 @@ export function VideoResults({
   filters: VideoFilters;
   height?: string;
 }) {
-  // Stable query key over the whole filter set (cursor excluded — paging is
-  // handled by the infinite query itself).
-  const keyable: VideoFilters = { ...filters, cursor: undefined };
-  const key = ["videos", "results", keyable] as const;
-
   const {
     data,
     isLoading,
@@ -31,12 +25,7 @@ export function VideoResults({
     fetchNextPage,
     hasNextPage,
     isFetchingNextPage,
-  } = useInfiniteQuery({
-    queryKey: key,
-    queryFn: ({ pageParam }) => fetchVideos({ ...filters, cursor: pageParam }),
-    initialPageParam: null as string | null,
-    getNextPageParam: (last) => last.next_cursor,
-  });
+  } = useVideos(filters);
 
   const items = data?.pages.flatMap((p) => p.items) ?? [];
 
