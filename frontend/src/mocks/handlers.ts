@@ -136,4 +136,24 @@ export const handlers = [
     HttpResponse.json({ ok: true, data: { undo_token: "tok-eject", ejected: 1 } })),
   http.post("/api/actions/undo", () =>
     HttpResponse.json({ ok: true, data: { undone: "name" } })),
+
+  http.get("/api/system/hardware", () =>
+    HttpResponse.json({ ok: true, data: {
+      accelerator: {
+        active: "CoreMLExecutionProvider",
+        active_label: "Apple GPU / Neural Engine (CoreML)",
+        using_gpu: true,
+        selected_providers: ["CoreMLExecutionProvider", "CPUExecutionProvider"],
+        available: [
+          { provider: "CoreMLExecutionProvider", label: "Apple GPU / Neural Engine (CoreML)", accelerator: true },
+          { provider: "CPUExecutionProvider", label: "CPU", accelerator: false },
+        ],
+      },
+      metrics: {
+        system: { cpu_percent: 67.8, cpu_count: 12, ram_used_bytes: 15475752960,
+                  ram_total_bytes: 34359738368, ram_percent: 63.4, load_avg: [9.72, 7.66, 6.74] },
+        gpu: { vendor: "apple", utilization_percent: 17, memory_in_use_bytes: 894582784 },
+        temperature_available: false,
+      },
+    } })),
 ];

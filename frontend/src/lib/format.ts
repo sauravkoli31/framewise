@@ -6,6 +6,16 @@ export function streamUrl(videoId: number): string {
   return `/api/videos/${videoId}/stream`;
 }
 
+/** bytes -> "1.4 GB" (base-1024); null/NaN -> "" */
+export function formatBytes(bytes: number | null | undefined): string {
+  if (bytes == null || Number.isNaN(bytes) || bytes < 0) return "";
+  if (bytes === 0) return "0 B";
+  const units = ["B", "KB", "MB", "GB", "TB", "PB"];
+  const i = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1);
+  const v = bytes / 1024 ** i;
+  return `${Number(v.toFixed(i === 0 ? 0 : 1))} ${units[i]}`;
+}
+
 /** seconds -> "m:ss" or "h:mm:ss"; null/NaN -> "" */
 export function formatDuration(s: number | null | undefined): string {
   if (s == null || Number.isNaN(s) || s < 0) return "";

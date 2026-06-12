@@ -116,3 +116,58 @@ export interface ActivitySnapshot {
   totals: { queued: number; running: number; done: number; failed: number };
   running: JobRow[]; recent: JobRow[]; logs: LogLine[]; last_log_id: number;
 }
+
+/**
+ * `GET /api/system/hardware`. Two halves: a static-ish `accelerator` (which ONNX
+ * provider is in use + what's available) and best-effort live `metrics`. Every
+ * metrics field is OPTIONAL and vendor-dependent — `system` may be `{}`, `gpu`
+ * may be absent, and GPU keys differ by vendor. Render only what's present.
+ */
+export interface HardwareProvider {
+  provider: string;
+  label: string;
+  accelerator: boolean;
+}
+
+export interface HardwareAccelerator {
+  active: string;
+  active_label: string;
+  using_gpu: boolean;
+  selected_providers: string[];
+  available: HardwareProvider[];
+}
+
+/** Live system metrics — all optional; `system` may be an empty object. */
+export interface HardwareSystemMetrics {
+  cpu_percent?: number;
+  cpu_count?: number;
+  ram_used_bytes?: number;
+  ram_total_bytes?: number;
+  ram_percent?: number;
+  load_avg?: number[];
+}
+
+/**
+ * Live GPU metrics — present only when a GPU is detected. Memory/temperature
+ * keys vary by vendor (apple: `memory_in_use_bytes`, no temp;
+ * nvidia: `memory_used_bytes` + `memory_total_bytes` + `temperature_c`).
+ */
+export interface HardwareGpuMetrics {
+  vendor?: string;
+  utilization_percent?: number;
+  memory_in_use_bytes?: number;
+  memory_used_bytes?: number;
+  memory_total_bytes?: number;
+  temperature_c?: number;
+}
+
+export interface HardwareMetrics {
+  system: HardwareSystemMetrics;
+  gpu?: HardwareGpuMetrics;
+  temperature_available: boolean;
+}
+
+export interface HardwareStatus {
+  accelerator: HardwareAccelerator;
+  metrics: HardwareMetrics;
+}

@@ -1,6 +1,6 @@
 import type {
   ActivitySnapshot,
-  ClusterFace, FeedRow, MatchMode, Person, ReviewQueueResponse, SortMode,
+  ClusterFace, FeedRow, HardwareStatus, MatchMode, Person, ReviewQueueResponse, SortMode,
   VideoCard, VideoDetail,
 } from "./models";
 
@@ -152,4 +152,8 @@ export function undoAction(undo_token: string) {
 
 export function fetchActivity(afterId = 0) {
   return apiGet<ActivitySnapshot>(`/activity?after_id=${afterId}`);
+}
+
+export function fetchHardware() {
+  return apiGet<HardwareStatus>("/system/hardware");
 }

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useSources, useAddSource, useRescanSource, useRebuildSource, useDeleteSource } from "../hooks/queries/sources";
+import { HardwareStatus } from "../components/HardwareStatus";
 
 export function Settings() {
   const [subPath, setSubPath] = useState("");
@@ -71,6 +72,11 @@ export function Settings() {
           {err && <p className="text-sm text-red-400">{err}</p>}
           <Button type="submit" disabled={add.isPending || !subPath || !label}>Add source</Button>
         </form>
+      </section>
+
+      <section>
+        <h2 className="font-semibold mb-2">Hardware</h2>
+        <HardwareStatus />
       </section>
     </div>
   );

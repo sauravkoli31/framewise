@@ -12,6 +12,7 @@ dependencies = [
   "numpy>=1.26",
   "xxhash>=3.4",
   "python-multipart>=0.0.9",
+  "psutil>=5.9",
 ]
 
 [project.optional-dependencies]
