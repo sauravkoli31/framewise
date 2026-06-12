@@ -157,6 +157,20 @@ export const handlers = [
       },
     } })),
 
+  http.get("/api/clustering/quality", () =>
+    HttpResponse.json({ ok: true, data: {
+      persons_total: 29, single_video_persons: 25, cross_video_pairs: 10,
+      genuine_cross_video: { n: 10, p5: 0.37, p50: 0.47, p95: 0.58 },
+      impostor: { n: 29, p5: 0.14, p50: 0.39, p95: 0.48 },
+      operating_points: { far_1pct: 0.475, far_0_1pct: 0.475, eer: 0.44,
+                          genuine_recall_at_far_1pct: 0.5, distributions_overlap: true,
+                          suggested_merge_cos: 0.475 },
+      noise_faces: 54, size2_clusters: 3,
+      caveat: "genuine is survivorship-biased (measured on already-merged pairs)",
+      verdict: { level: "poor", headline: "Grouping is unreliable on this footage",
+                 detail: "Same-person and different-person faces look about equally similar." },
+    } })),
+
   http.get("/api/progress", () =>
     HttpResponse.json({ ok: true, data: {
       updated_at: "2026-06-12T12:00:00Z",

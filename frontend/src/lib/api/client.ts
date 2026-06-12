@@ -1,5 +1,6 @@
 import type {
   ActivitySnapshot,
+  ClusteringQuality,
   ClusterFace, FeedRow, HardwareStatus, MatchMode, Person, ProgressSnapshot, ReviewQueueResponse, SortMode,
   VideoCard, VideoDetail,
 } from "./models";
@@ -160,4 +161,8 @@ export function fetchHardware() {
 
 export function fetchProgress() {
   return apiGet<ProgressSnapshot>("/progress");
+}
+
+export function fetchClusteringQuality() {
+  return apiGet<ClusteringQuality>("/clustering/quality");
 }

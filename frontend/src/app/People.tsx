@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 
 import type { Person } from "../lib/api/models";
 import { artifactUrl } from "../lib/format";
+import { ClusteringQualityCard } from "../components/ClusteringQualityCard";
 import { EmptyState } from "../components/EmptyState";
 import { ImageSizeSlider } from "../components/ImageSizeSlider";
 import { VirtualGrid } from "../components/VirtualGrid";
@@ -75,6 +76,9 @@ export function People() {
     return (
       <>
         <ReviewBanner />
+        <div className="mb-4">
+          <ClusteringQualityCard />
+        </div>
         <EmptyState title="No people yet"
           hint="Once videos are scanned, recognized faces are grouped here for naming." />
       </>
@@ -83,6 +87,9 @@ export function People() {
   return (
     <>
       <ReviewBanner />
+      <div className="mb-4">
+        <ClusteringQualityCard />
+      </div>
       <div className="mb-3 flex items-center justify-end">
         <ImageSizeSlider value={tile} onChange={setTile} min={110} max={280} />
       </div>

@@ -173,6 +173,52 @@ export interface HardwareStatus {
   metrics: HardwareMetrics;
 }
 
+/**
+ * `GET /api/clustering/quality`. A grouping-quality readout: how reliably the
+ * face clusterer separates same-person from different-person faces on this
+ * footage, plus a plain-language `verdict`. Percentile fields (`p5`/`p50`/`p95`)
+ * may be `null`, and `cross_video_pairs` may be 0 — in which case `verdict.level`
+ * is "unknown" and the genuine distribution is empty. EXPENSIVE on the backend
+ * (scans faces): query with a long staleTime and NO polling.
+ */
+export interface QualityPercentiles {
+  /** Count of pairs/persons the percentiles were measured over. */
+  n: number;
+  p5: number | null;
+  p50: number | null;
+  p95: number | null;
+}
+
+export interface QualityOperatingPoints {
+  far_1pct: number | null;
+  far_0_1pct: number | null;
+  eer: number | null;
+  genuine_recall_at_far_1pct: number | null;
+  distributions_overlap: boolean;
+  suggested_merge_cos: number | null;
+}
+
+export type QualityLevel = "unknown" | "poor" | "fair" | "good";
+
+export interface QualityVerdict {
+  level: QualityLevel;
+  headline: string;
+  detail: string;
+}
+
+export interface ClusteringQuality {
+  persons_total: number;
+  single_video_persons: number;
+  cross_video_pairs: number;
+  genuine_cross_video: QualityPercentiles;
+  impostor: QualityPercentiles;
+  operating_points: QualityOperatingPoints;
+  noise_faces: number;
+  size2_clusters: number;
+  caveat: string;
+  verdict: QualityVerdict;
+}
+
 export interface ProgressStep {
   name: "PROBE" | "THUMBNAIL" | "SAMPLE_FRAMES" | "DETECT_FACES" | "CLUSTER";
   state: "done" | "running" | "pending" | "failed";
