@@ -41,3 +41,17 @@ def greedy_threshold_labels(mat: np.ndarray, threshold: float, min_cluster_size:
                 labels[idx] = nxt
             nxt += 1
     return labels
+
+
+def enforce_cannot_link(labels: list[int], cannot_pairs: list[tuple[int, int]]) -> list[int]:
+    """If two rows in the same non-noise group are CANNOT-linked, move the
+    second to a fresh label so they land in different groups. Pairs are ROW
+    INDICES into the matrix that produced `labels` (callers map their own ids
+    to row indices). Returns a new list; the input is not mutated."""
+    out = list(labels)
+    next_label = max(out) + 1 if out else 0
+    for ia, ib in cannot_pairs:
+        if out[ia] != -1 and out[ia] == out[ib]:
+            out[ib] = next_label   # split b out into its own cluster
+            next_label += 1
+    return out

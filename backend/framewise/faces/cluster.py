@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from framewise.contracts.embeddings import l2_normalize, pack_embedding, unpack_embedding
 from framewise.db.models import Face, FaceCluster, FaceConstraint, Person
 from framewise.faces import cluster_config as cfg
-from framewise.faces.core import greedy_threshold_labels
+from framewise.faces.core import enforce_cannot_link, greedy_threshold_labels
 from framewise.faces.medoids import person_representatives
 from framewise.faces.similarity import load_face_matrix
 
@@ -77,20 +77,14 @@ def recluster(session: Session, *,
     # (single-person clips), and unrelated faces (cosine < threshold) stay
     # separate or drop to noise (groups < min_cluster_size).
     labels = greedy_threshold_labels(mat, threshold=threshold, min_cluster_size=min_cluster_size)
-    # --- enforce cannot-link: if two faces in the same cluster are cannot-linked,
-    # move the second to a fresh label so they land in different persons ---
+    # enforce CANNOT-link constraints (face ids -> row indices, then pure core)
     cl_pairs = session.execute(
         select(FaceConstraint.face_a, FaceConstraint.face_b)
         .where(FaceConstraint.type == "CANNOT")).all()
     id_to_idx = {fid: k for k, fid in enumerate(ids)}
-    next_label = max(labels) + 1 if labels else 0
-    for a, b in cl_pairs:
-        ia, ib = id_to_idx.get(a), id_to_idx.get(b)
-        if ia is None or ib is None:
-            continue
-        if labels[ia] != -1 and labels[ia] == labels[ib]:
-            labels[ib] = next_label   # split b out into its own cluster
-            next_label += 1
+    labels = enforce_cannot_link(
+        labels, [(id_to_idx[a], id_to_idx[b]) for a, b in cl_pairs
+                 if a in id_to_idx and b in id_to_idx])
     clustered = 0
     for label in sorted(set(labels) - {-1}):
         members = [i for i, lb in zip(ids, labels) if int(lb) == label]

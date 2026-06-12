@@ -10,7 +10,7 @@ import sys
 import numpy as np
 
 from framewise.contracts.embeddings import l2_normalize
-from framewise.faces.core import greedy_threshold_labels
+from framewise.faces.core import enforce_cannot_link, greedy_threshold_labels
 
 
 def test_greedy_groups_by_cosine_threshold():
@@ -41,6 +41,22 @@ def test_greedy_threshold_is_inclusive():
     v[0] = 1.0
     mat = np.stack([v, v.copy()])   # identical rows: cosine exactly 1.0
     assert greedy_threshold_labels(mat, threshold=1.0, min_cluster_size=2) == [0, 0]
+
+
+def test_cannot_link_splits_second_face_to_fresh_label():
+    labels = [0, 0, 1, -1]
+    out = enforce_cannot_link(labels, [(0, 1)])
+    assert out == [0, 2, 1, -1]          # b moved to a brand-new label
+    assert labels == [0, 0, 1, -1]       # input not mutated
+
+
+def test_cannot_link_ignores_noise_and_cross_group_pairs():
+    labels = [0, 1, -1, -1]
+    assert enforce_cannot_link(labels, [(0, 1), (2, 3)]) == labels
+
+
+def test_cannot_link_all_noise_input():
+    assert enforce_cannot_link([-1, -1], [(0, 1)]) == [-1, -1]
 
 
 def test_core_module_stays_pure():
