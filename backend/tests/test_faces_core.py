@@ -4,6 +4,8 @@
 These run with NO database — that's the point of the module. The final test
 guards the purity invariant so DB coupling can't creep back in."""
 import inspect
+import subprocess
+import sys
 
 import numpy as np
 
@@ -34,8 +36,23 @@ def test_greedy_empty_input():
                                    threshold=0.5, min_cluster_size=2) == []
 
 
+def test_greedy_threshold_is_inclusive():
+    v = np.zeros(8, dtype=np.float32)
+    v[0] = 1.0
+    mat = np.stack([v, v.copy()])   # identical rows: cosine exactly 1.0
+    assert greedy_threshold_labels(mat, threshold=1.0, min_cluster_size=2) == [0, 0]
+
+
 def test_core_module_stays_pure():
     import framewise.faces.core as core
     src = inspect.getsource(core)
     assert "sqlalchemy" not in src
     assert "framewise.db" not in src
+    # transitive/aliased imports: a fresh interpreter importing core must not
+    # load the DB layer (in-process sys.modules is polluted by other tests)
+    out = subprocess.run(
+        [sys.executable, "-c",
+         "import sys, framewise.faces.core; "
+         "print(sorted(m for m in sys.modules if m.startswith(('sqlalchemy', 'framewise.db'))))"],
+        capture_output=True, text=True, check=True)
+    assert out.stdout.strip() == "[]"

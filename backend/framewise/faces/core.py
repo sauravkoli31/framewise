@@ -18,7 +18,6 @@ def greedy_threshold_labels(mat: np.ndarray, threshold: float, min_cluster_size:
     Returns a label per row (contiguous 0..K-1 for kept groups, -1 for noise)."""
     members: list[list[int]] = []
     sums: list[np.ndarray] = []
-    assign: list[int] = [-1] * len(mat)
     for i in range(len(mat)):
         vec = mat[i]
         best, best_sim = -1, threshold
@@ -28,9 +27,11 @@ def greedy_threshold_labels(mat: np.ndarray, threshold: float, min_cluster_size:
             if sim >= best_sim:
                 best, best_sim = g, sim
         if best == -1:
-            sums.append(vec.copy()); members.append([i]); assign[i] = len(sums) - 1
+            sums.append(vec.copy())
+            members.append([i])
         else:
-            sums[best] = sums[best] + vec; members[best].append(i); assign[i] = best
+            sums[best] = sums[best] + vec
+            members[best].append(i)
     # keep only groups >= min_cluster_size, renumber contiguously, rest -> -1
     labels = [-1] * len(mat)
     nxt = 0
