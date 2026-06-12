@@ -117,6 +117,38 @@ def analyze(session, *, rep_k: int = cfg.REP_K) -> dict:
     }
 
 
+def quality_verdict(report: dict) -> dict:
+    """A plain-language read on grouping quality from an analyze() report.
+    `level` ∈ unknown|poor|fair|good. The 'poor' trigger mirrors the model-swap
+    criterion (spec §8): genuine/impostor distributions overlap, or genuine
+    cross-video median similarity is below ~0.45."""
+    g = report.get("genuine_cross_video", {})
+    gp50 = g.get("p50")
+    overlap = bool(report.get("operating_points", {}).get("distributions_overlap"))
+    if not report.get("cross_video_pairs") or gp50 is None:
+        return {"level": "unknown",
+                "headline": "Not enough data to judge yet",
+                "detail": "No people appear across multiple videos yet, so grouping "
+                          "quality can't be measured. Name a few people or process "
+                          "more videos, then check back."}
+    if overlap or gp50 < 0.45:
+        return {"level": "poor",
+                "headline": "Grouping is unreliable on this footage",
+                "detail": "Same-person and different-person faces look about equally "
+                          "similar, so no threshold cleanly separates them. This is a "
+                          "recognition-model limitation on low-quality / varied video "
+                          "frames — a stronger model (AdaFace) is the targeted fix."}
+    if gp50 < 0.55:
+        return {"level": "fair",
+                "headline": "Grouping is workable but soft",
+                "detail": "Same-person faces are moderately more similar than different "
+                          "people. Expect some groups to need manual merge/split."}
+    return {"level": "good",
+            "headline": "Grouping is clean",
+            "detail": "Same-person faces are clearly more similar than different people, "
+                      "so the groups should be reliable."}
+
+
 def main() -> int:
     s = get_settings()
     eng = make_engine(f"sqlite:///{s.data_dir}/framewise.db", read_only=True)
