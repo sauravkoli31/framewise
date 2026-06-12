@@ -7,6 +7,8 @@ import { artifactUrl } from "../lib/format";
 import { EmptyState } from "../components/EmptyState";
 import { ImageSizeSlider } from "../components/ImageSizeSlider";
 import { useTileSize } from "../hooks/useTileSize";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 
 function ReviewBanner() {
   const { data, isLoading, isError } = useQuery({
@@ -18,14 +20,14 @@ function ReviewBanner() {
   return (
     <div
       data-testid="review-banner"
-      className="mb-4 flex items-center justify-between gap-3 rounded-lg border border-brand/30 bg-brand/10 px-4 py-3"
+      className="mb-4 flex items-center justify-between gap-3 rounded-lg border bg-card px-4 py-3"
     >
       <span className="text-sm">
         {total} face group{total === 1 ? "" : "s"} waiting to be named
       </span>
-      <Link to="/review" className="shrink-0 text-sm font-medium text-brand hover:underline">
-        Review now →
-      </Link>
+      <Button asChild variant="link" size="sm" className="shrink-0 text-brand">
+        <Link to="/review">Review now →</Link>
+      </Button>
     </div>
   );
 }
@@ -50,17 +52,17 @@ function PersonCard({ p }: { p: Person }) {
       <div className="p-2">
         {editing ? (
           <form onSubmit={(e) => { e.preventDefault(); rename.mutate(); }} className="flex gap-1">
-            <input autoFocus value={name} onChange={(e) => setName(e.target.value)}
+            <Input value={name} onChange={(e) => setName(e.target.value)}
               aria-label={`New name for ${p.name}`}
-              className="min-w-0 flex-1 bg-background border border-border rounded px-1 text-sm" />
-            <button type="submit" disabled={rename.isPending}
-              className="text-xs text-brand disabled:opacity-40">save</button>
+              className="min-w-0 flex-1 h-7 text-sm px-1" />
+            <Button type="submit" variant="ghost" size="xs" disabled={rename.isPending}>save</Button>
           </form>
         ) : (
           <div className="flex items-center justify-between gap-2">
             <Link to={`/library?people=${p.id}`} className="truncate text-sm hover:text-brand">{p.name}</Link>
-            <button type="button" onClick={() => { setName(p.name); setEditing(true); }}
-              className="text-xs opacity-60 hover:opacity-100" aria-label={`Rename ${p.name}`}>rename</button>
+            <Button type="button" variant="ghost" size="xs"
+              onClick={() => { setName(p.name); setEditing(true); }}
+              aria-label={`Rename ${p.name}`}>rename</Button>
           </div>
         )}
         <p className="text-xs opacity-50">{p.face_count} faces</p>

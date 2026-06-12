@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useActivityStream } from "../lib/useActivityStream";
 import { formatDuration } from "../lib/format";
+import { Badge } from "@/components/ui/badge";
 
 const LEVEL = { error: "text-red-400", warn: "text-amber-300", info: "opacity-80" } as Record<string, string>;
 
@@ -23,9 +24,9 @@ export function Activity() {
     <div data-testid="activity" className="space-y-6 max-w-5xl">
       <div className="flex items-center gap-3">
         <h1 className="text-xl font-bold">Activity</h1>
-        <span className={`text-xs px-2 py-0.5 rounded ${connected ? "bg-brand text-black" : "bg-surface opacity-60"}`}>
+        <Badge variant={connected ? "default" : "secondary"} className={connected ? "bg-brand text-black" : "opacity-60"}>
           {connected ? "live" : "polling"}
-        </span>
+        </Badge>
         <span className="ml-auto text-xs opacity-70">
           {totals.running} running · {totals.queued} queued · {totals.done} done · <span className={totals.failed ? "text-red-400" : ""}>{totals.failed} failed</span>
         </span>
