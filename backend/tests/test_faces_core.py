@@ -140,6 +140,26 @@ def test_blocked_pair_never_merges():
                                    blocked={frozenset((0, 1))}) == []
 
 
+def test_one_confirmed_plus_unconfirmed_can_merge():
+    S = _sim_matrix(2, [(0, 1, 0.9)])
+    assert complete_linkage_groups(S, threshold=0.5,
+                                   confirmed=frozenset({0})) == [[0, 1]]
+
+
+def test_disjoint_groups_ordered_by_smallest_member():
+    S = _sim_matrix(5, [(1, 2, 0.9), (3, 4, 0.8)])   # two pairs, 0 alone
+    assert complete_linkage_groups(S, threshold=0.5) == [[1, 2], [3, 4]]
+
+
+def test_blocked_pair_vetoes_transitive_group_union():
+    # 0-1 and 1-2 both above threshold and clique-complete via 0-2,
+    # but 0-2 is blocked: the union {0,1,2} must not form.
+    S = _sim_matrix(3, [(0, 1, 0.9), (1, 2, 0.8), (0, 2, 0.7)])
+    groups = complete_linkage_groups(S, threshold=0.5,
+                                     blocked={frozenset((0, 2))})
+    assert groups == [[0, 1]]   # best pair merges; 2 can't join across the block
+
+
 def test_core_module_stays_pure():
     import framewise.faces.core as core
     src = inspect.getsource(core)

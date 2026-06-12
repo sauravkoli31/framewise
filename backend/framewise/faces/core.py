@@ -1,4 +1,4 @@
-"""Pure face-identity algorithms: arrays in, labels/arrays out.
+"""Pure face-identity algorithms: arrays in, labels/groups/arrays out.
 
 THE SEAM: this module must stay runnable with no database — no SQLAlchemy and
 no DB-model imports (guarded by test_core_module_stays_pure, which greps this
@@ -6,6 +6,7 @@ source — keep those module names out of comments here too). The backend
 wraps these functions with DB orchestration (cluster.py, medoids.py, merge.py);
 benchmarks/ feeds them labeled embedding matrices directly. All embedding rows
 are L2-normalized float32, so cosine == dot."""
+from collections.abc import Set as AbstractSet
 import numpy as np
 from sklearn.cluster import KMeans
 
@@ -90,13 +91,15 @@ def representatives(mat: np.ndarray, k: int, min_support: int) -> np.ndarray:
 
 def complete_linkage_groups(sims: np.ndarray, threshold: float,
                             confirmed: frozenset[int] = frozenset(),
-                            blocked: set[frozenset] = frozenset()) -> list[list[int]]:
+                            blocked: AbstractSet[frozenset] = frozenset()) -> list[list[int]]:
     """Greedy best-pair-first COMPLETE-LINKAGE grouping over an (n, n) symmetric
     similarity matrix of indices 0..n-1. Two groups merge only if EVERY cross
     pair is >= threshold (no single-linkage chaining), the union contains <= 1
     `confirmed` index, and no cross pair is in `blocked` (set of 2-index
     frozensets). Returns groups of size >= 2 as sorted index lists, in index
-    order of their smallest member."""
+    order of their smallest member. The diagonal is never read. Tie-breaking
+    is deterministic: equal-similarity pairs are processed in ascending (i, j)
+    order, which can affect grouping on exact ties."""
     n = len(sims)
     pairs = []
     for i in range(n):
