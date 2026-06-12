@@ -59,7 +59,7 @@ function PersonCard({ p }: { p: Person }) {
               aria-label={`Rename ${p.name}`}>rename</Button>
           </div>
         )}
-        <p className="text-xs opacity-50">{p.face_count} faces</p>
+        <p className="text-xs opacity-50">in {p.video_count} video{p.video_count === 1 ? "" : "s"}</p>
       </div>
     </div>
   );

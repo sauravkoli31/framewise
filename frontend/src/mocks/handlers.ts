@@ -76,8 +76,8 @@ export const handlers = [
 
   http.get("/api/people", () =>
     HttpResponse.json({ ok: true, data: { items: [
-      { id: 1, name: "Mom", cover_face_id: 10, face_count: 12, cover_crop_sha: "aa" },
-      { id: 2, name: "Dad", cover_face_id: 11, face_count: 8, cover_crop_sha: null },
+      { id: 1, name: "Mom", cover_face_id: 10, face_count: 12, video_count: 4, cover_crop_sha: "aa" },
+      { id: 2, name: "Dad", cover_face_id: 11, face_count: 8, video_count: 3, cover_crop_sha: null },
     ] } })),
 
   http.get("/api/clusters/review", () =>

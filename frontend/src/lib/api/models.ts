@@ -32,6 +32,7 @@ export interface PersonRef {
 
 export interface Person extends PersonRef {
   face_count: number;
+  video_count: number;
 }
 
 export interface ClusterReviewItem {
