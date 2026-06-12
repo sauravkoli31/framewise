@@ -6,10 +6,12 @@ import type { ClusterFace } from "../../lib/api/models";
 test("slider emits the chosen numeric value", () => {
   let got = 0;
   render(<ImageSizeSlider value={72} onChange={(n) => { got = n; }} min={48} max={160} />);
-  const range = screen.getByRole("slider") as HTMLInputElement;
-  expect(range.value).toBe("72");
-  fireEvent.change(range, { target: { value: "120" } });
-  expect(got).toBe(120);
+  const thumb = screen.getByRole("slider");
+  // Radix Slider thumb surfaces aria-valuenow, not .value
+  expect(thumb).toHaveAttribute("aria-valuenow", "72");
+  // Keyboard End jumps to max; assert onChange is called with the numeric max value
+  fireEvent.keyDown(thumb, { key: "End" });
+  expect(got).toBe(160);
 });
 
 test("FaceGrid tileMin drives the auto-fill column min width", () => {
