@@ -16,6 +16,8 @@ test("golden path: review -> name -> filter -> play", async ({ page }) => {
   // ── 1. Review: name the unreviewed cluster ──────────────────────────────────
   await page.getByRole("link", { name: "Review" }).click();
   await expect(page).toHaveURL(/\/review$/);
+  // Review now lands on the hero portrait; click it to expand the face grid and combobox.
+  await page.getByTestId("hero-card").click({ timeout: 15000 });
   await expect(page.getByTestId("face-grid")).toBeVisible({ timeout: 15000 });
 
   const combobox = page.getByRole("combobox", { name: "Name this person" });
