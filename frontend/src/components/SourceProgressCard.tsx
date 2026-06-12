@@ -25,7 +25,7 @@ export function SourceProgressCard({ source }: { source: ProgressSource }) {
         </ul>
       )}
       {open && source.videos.length > 0 && (
-        <div className="mt-3 grid gap-2">
+        <div className="mt-3 grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(min(100%,30rem),1fr))]">
           {source.videos.map((v) => <VideoProgressCard key={v.id} video={v} />)}
         </div>
       )}
