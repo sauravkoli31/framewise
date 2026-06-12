@@ -15,6 +15,8 @@ parity — cosine drift between providers feeds the clustering thresholds.
 
     make bench-clustering        # CLUSTER_COS sweep over synthetic datasets
     make bench-pipeline VIDEO=/path/to/video.mov   # CPU vs CoreML detect+embed
+    python make_charts.py        # dashboard PNG from results/pipeline.json
+    python ../scripts/annotate_faces.py VIDEO.mov  # visual ref: boxed faces mp4
     make test-benchmarks         # harness self-tests
 
 Results land in `benchmarks/results/` (gitignored). Videos passed to

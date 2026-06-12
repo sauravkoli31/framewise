@@ -95,6 +95,9 @@ def run_provider(providers: list[str], frames: list[np.ndarray]):
         "faces": n_faces,
         "per_frame_ms_mean": round(1000 * float(np.mean(per_frame)), 1),
         "per_frame_ms_p95": round(1000 * float(np.percentile(per_frame, 95)), 1),
+        # raw series for make_charts.py
+        "per_frame_ms": [round(1000 * t, 1) for t in per_frame],
+        "faces_per_frame": [len(d) for d in detections],
     }
     return stats, detections
 
@@ -130,7 +133,9 @@ def parity(det_a, det_b) -> dict:
             "frames_with_count_mismatch": mismatched_frames,
             "cosine_mean": round(float(np.mean(cos)), 6),
             "cosine_p05": round(float(np.percentile(cos, 5)), 6),
-            "cosine_min": round(float(np.min(cos)), 6)}
+            "cosine_min": round(float(np.min(cos)), 6),
+            # raw pairs for make_charts.py
+            "cosines": [round(c, 6) for c in cos]}
 
 
 def main():
