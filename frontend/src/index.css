@@ -2,8 +2,9 @@
 @import "tw-animate-css";
 
 @theme {
-  --color-bg: #0b0d10;
-  --color-surface: #15191f;
+  /* The one surviving pre-shadcn token: the brand cyan used for selected/active
+     affordances (badges, selected chips, active nav). Everything else maps
+     through the shadcn variables below. */
   --color-brand: #7dd3fc;
 }
 

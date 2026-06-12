@@ -15,12 +15,16 @@ import { toast } from "sonner";
 export function Toast({ message, onUndo, onDismiss, timeoutMs = 6000 }: {
   message: string; onUndo?: () => void; onDismiss: () => void; timeoutMs?: number;
 }) {
-  // Keep the latest callbacks in refs so the effect closure is always current
-  // without those functions being in the deps array.
+  // Keep the latest callbacks in refs so the toast-creating effect's closure is
+  // always current without those functions being in its deps array. Updated in
+  // an effect (not during render) per the react-hooks/refs rule; effects run
+  // before any user interaction can invoke them.
   const onUndoRef = useRef(onUndo);
   const onDismissRef = useRef(onDismiss);
-  onUndoRef.current = onUndo;
-  onDismissRef.current = onDismiss;
+  useEffect(() => {
+    onUndoRef.current = onUndo;
+    onDismissRef.current = onDismiss;
+  });
 
   // Stable boolean — used as a dep so the action button appears/disappears when
   // the caller starts/stops passing onUndo, without making the function identity
