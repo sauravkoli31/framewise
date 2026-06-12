@@ -6,9 +6,13 @@ import type { ClusterFace } from "../../lib/api/models";
 test("slider emits the chosen numeric value", () => {
   let got = 0;
   render(<ImageSizeSlider value={72} onChange={(n) => { got = n; }} min={48} max={160} />);
-  const thumb = screen.getByRole("slider");
+  // Fix #1: thumb must carry the accessible name passed via aria-label
+  const thumb = screen.getByRole("slider", { name: "Image size" });
   // Radix Slider thumb surfaces aria-valuenow, not .value
   expect(thumb).toHaveAttribute("aria-valuenow", "72");
+  // ArrowRight increments by one step (step=4 in ImageSizeSlider)
+  fireEvent.keyDown(thumb, { key: "ArrowRight" });
+  expect(got).toBe(76); // 72 + 4
   // Keyboard End jumps to max; assert onChange is called with the numeric max value
   fireEvent.keyDown(thumb, { key: "End" });
   expect(got).toBe(160);
