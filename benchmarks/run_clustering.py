@@ -48,7 +48,7 @@ def main():
     ap.add_argument("--thresholds", default="0.30,0.35,0.40,0.45,0.50,0.55,0.60")
     ap.add_argument("--out", default="results/clustering.json")
     args = ap.parse_args()
-    results = run([float(t) for t in args.thresholds.split(",")])
+    results = run([float(t) for t in args.thresholds.split(",") if t.strip()])
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(results, indent=2))

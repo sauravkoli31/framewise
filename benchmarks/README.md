@@ -25,3 +25,10 @@ To benchmark real embeddings, prepare an `.npz` with `embeddings`
 (N, 512) float32 L2-normalized rows and `labels` (N,) int, and load it with
 `datasets.load_npz`. Keep real datasets OUT of git; only license-clean /
 public-domain sources, same policy as `fixtures/`.
+
+Calibration note: synthetic cross-identity cosine is ~0 in 512-dim, so
+thresholds 0.30-0.60 only bite when intra-class noise pushes within-identity
+cosine into that range (the `hard-overlapping` scenario). Flat-1.0 rows mean
+the scenario doesn't exercise the threshold — not that the threshold is
+irrelevant on real embeddings. Scenario calibration against real data is a
+follow-up.
