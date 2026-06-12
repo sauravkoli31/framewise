@@ -59,6 +59,10 @@ def test_cannot_link_all_noise_input():
     assert enforce_cannot_link([-1, -1], [(0, 1)]) == [-1, -1]
 
 
+def test_cannot_link_chained_pairs_get_distinct_fresh_labels():
+    assert enforce_cannot_link([0, 0, 0], [(0, 1), (0, 2)]) == [0, 1, 2]
+
+
 def test_core_module_stays_pure():
     import framewise.faces.core as core
     src = inspect.getsource(core)
