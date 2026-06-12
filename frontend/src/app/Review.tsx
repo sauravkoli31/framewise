@@ -1,18 +1,21 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  ApiError, fetchClusterFaces, fetchPeople, fetchReviewQueue,
+  ApiError, fetchClusterFaces, fetchClusterHero, fetchPeople, fetchReviewQueue,
   nameCluster, notAPerson, qk, qkReview, undoAction,
 } from "../lib/api/client";
 import type { NameComboboxHandle, NamePick } from "../components/NameCombobox";
 import { NameCombobox } from "../components/NameCombobox";
 import { FaceGrid } from "../components/FaceGrid";
+import { HeroCard } from "../components/HeroCard";
+import { HeroFilmstrip } from "../components/HeroFilmstrip";
 import { ImageSizeSlider } from "../components/ImageSizeSlider";
 import { useTileSize } from "../hooks/useTileSize";
 import { ReviewToolbar } from "../components/ReviewToolbar";
 import { ReviewNav, type SkippedItem } from "../components/ReviewNav";
 import { Toast } from "../components/Toast";
 import { EmptyState } from "../components/EmptyState";
+import { Button } from "@/components/ui/button";
 import type { ClusterReviewItem } from "../lib/api/models";
 
 type ToastState = { message: string; token?: string };
@@ -22,6 +25,8 @@ export function Review() {
   const qc = useQueryClient();
   const [toast, setToast] = useState<ToastState | null>(null);
   const [selected, setSelected] = useState<Set<number>>(new Set());
+  /** Landing ⇄ expanded toggle for the current group. */
+  const [expanded, setExpanded] = useState(false);
   /** Client-side cursor over the loaded queue (prev/next/skip move this). */
   const [pointer, setPointer] = useState(0);
   /** Cluster ids the user skipped this session (client-side only). */
@@ -58,23 +63,42 @@ export function Review() {
   const current = items[safePointer] ?? null;
   const cid = current?.cluster_id ?? 0;
 
+  // When the current cluster changes (action advances the queue, prev/next,
+  // skip, or filmstrip jump), drop back to the landing — render-phase
+  // adjustment keyed on the cid, same pattern as the pointer clamp above.
+  const cidRef = useRef(cid);
+  if (cidRef.current !== cid) {
+    cidRef.current = cid;
+    if (expanded) setExpanded(false);
+  }
+
   const { data: people } = useQuery({ queryKey: qk.people, queryFn: fetchPeople });
+
+  // --- Lazy hero: queue rows whose hero_sha is null get a server-computed one.
+  const heroQ = useQuery({
+    queryKey: ["cluster-hero", cid] as const,
+    queryFn: () => fetchClusterHero(cid),
+    enabled: !!current && current.hero_sha == null,
+    staleTime: Infinity,
+  });
+  const heroSha = current?.hero_sha ?? heroQ.data?.hero_sha ?? null;
 
   // --- Faces: load ALL faces of the current cluster (page through the cursor)
   // so the rendered set matches the header count (fixes the silent 50-cap).
+  // Only while expanded — landing never pays the load-all-faces cost.
   const facesQ = useInfiniteQuery({
     queryKey: qkReview.clusterFaces(cid),
     queryFn: ({ pageParam }) => fetchClusterFaces(cid, pageParam),
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.next_cursor,
-    enabled: !!current,
+    enabled: !!current && expanded,
   });
   const facesHasNext = facesQ.hasNextPage;
   const facesFetchingNext = facesQ.isFetchingNextPage;
   const facesFetchNext = facesQ.fetchNextPage;
   useEffect(() => {
-    if (current && facesHasNext && !facesFetchingNext) void facesFetchNext();
-  }, [current, facesHasNext, facesFetchingNext, facesFetchNext]);
+    if (current && expanded && facesHasNext && !facesFetchingNext) void facesFetchNext();
+  }, [current, expanded, facesHasNext, facesFetchingNext, facesFetchNext]);
 
   const faces = useMemo(
     () => facesQ.data?.pages.flatMap((p) => p.faces) ?? [],
@@ -93,10 +117,11 @@ export function Review() {
     setSelected(new Set(faces.map((f) => f.id)));
   }, [current, facesLoaded, faces]);
 
-  // Move focus to the combobox when the cluster changes (keyboard-continuous).
+  // Move focus to the combobox on expand (keyboard-continuous), so the letter
+  // shortcuts keep working on the landing.
   useEffect(() => {
-    if (current) comboRef.current?.focus();
-  }, [current]);
+    if (current && expanded) comboRef.current?.focus();
+  }, [current, expanded]);
 
   // --- Selection helpers ----------------------------------------------------
   const toggle = useCallback((id: number) => {
@@ -132,9 +157,12 @@ export function Review() {
   }
 
   const nameMut = useMutation({
-    // Always pass face_ids so the backend ejects deselected faces atomically.
+    // Pass face_ids only when faces are actually loaded (expanded); the backend
+    // treats a missing face_ids as "the whole cluster", which is exactly what we
+    // want when naming straight from the landing.
     mutationFn: (pick: NamePick) =>
-      nameCluster(cid, current!.version, { ...pick, face_ids: [...selected] }),
+      nameCluster(cid, current!.version,
+        expanded && facesLoaded ? { ...pick, face_ids: [...selected] } : pick),
     onSuccess: (r, pick) => {
       setToast({ message: "Named.", token: r.undo_token });
       // Remember who we just named for the "Same as" quick action.
@@ -187,6 +215,9 @@ export function Review() {
     nameMut.mutate({ person_id: lastNamed.id });
   }, [current, lastNamed, nameMut]);
 
+  const expand = useCallback(() => setExpanded(true), []);
+  const collapse = useCallback(() => setExpanded(false), []);
+
   // Skipped list for the nav menu (1-based position within the loaded queue).
   const skippedItems: SkippedItem[] = useMemo(
     () => items
@@ -196,26 +227,38 @@ export function Review() {
     [items, skipSet],
   );
 
+  // The next up-to-5 groups, mapped for the filmstrip.
+  const filmstrip = useMemo(
+    () => items.slice(safePointer + 1, safePointer + 6).map((it) => ({
+      cluster_id: it.cluster_id, hero_sha: it.hero_sha, sample: it.sample_crops[0] ?? null,
+    })),
+    [items, safePointer],
+  );
+  const filmstripOverflow = Math.max(0, items.length - safePointer - 6);
+
   // --- Keyboard shortcuts ---------------------------------------------------
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       if (!current || busy) return;
-      // Don't hijack typing in the combobox (it handles its own keys).
+      // Don't hijack typing in the combobox (it handles its own keys) — except
+      // Escape, which always collapses the expanded view.
       const t = e.target as HTMLElement | null;
       const typing = t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable);
+      if (e.key === "Escape") { e.preventDefault(); collapse(); return; }
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.key === "ArrowLeft") { e.preventDefault(); goPrev(); return; }
       if (e.key === "ArrowRight") { e.preventDefault(); goNext(); return; }
-      if (typing) return; // letter shortcuts only when not typing
+      if (typing) return; // letter / Enter shortcuts only when not typing
+      if (e.key === "Enter") { if (!expanded) { e.preventDefault(); expand(); } return; }
       const k = e.key.toLowerCase();
-      if (k === "a") { e.preventDefault(); selectAll(); }
+      if (k === "a") { if (expanded) { e.preventDefault(); selectAll(); } }
       else if (k === "s") { e.preventDefault(); skip(); }
       else if (k === "x") { e.preventDefault(); napMut.mutate(); }
       else if (k === "p" && lastNamed) { e.preventDefault(); sameAsLast(); }
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [current, busy, goPrev, goNext, selectAll, skip, napMut, lastNamed, sameAsLast]);
+  }, [current, busy, expanded, expand, collapse, goPrev, goNext, selectAll, skip, napMut, lastNamed, sameAsLast]);
 
   // --- Render ---------------------------------------------------------------
   if (queueQ.isLoading) return <div className="opacity-60">Loading…</div>;
@@ -235,6 +278,31 @@ export function Review() {
     "px-3 py-1.5 text-sm bg-surface rounded border border-white/15 " +
     "hover:ring-1 hover:ring-brand disabled:opacity-40";
 
+  // Quick-action row shared by both states (the primary "Review & name" button
+  // only appears on the landing, where it's the expand affordance).
+  const quickActions = (
+    <div className="flex flex-wrap items-center gap-3">
+      {!expanded && (
+        <button type="button"
+          className="px-3 py-1.5 text-sm rounded bg-brand text-black font-medium hover:brightness-110 disabled:opacity-40"
+          disabled={busy} onClick={expand}>
+          Review &amp; name <span className="opacity-60">⏎</span>
+        </button>
+      )}
+      {lastNamed && (
+        <button type="button" className={quickBtn} disabled={busy} onClick={sameAsLast}>
+          Same as "{lastNamed.name}" <span className="opacity-50">(P)</span>
+        </button>
+      )}
+      <button type="button" className={quickBtn} disabled={busy} onClick={skip}>
+        Skip <span className="opacity-50">(S)</span>
+      </button>
+      <button type="button" className={quickBtn} disabled={busy} onClick={() => napMut.mutate()}>
+        Not a person <span className="opacity-50">(X)</span>
+      </button>
+    </div>
+  );
+
   return (
     <div data-testid="review" className="space-y-4">
       <div className="flex items-center justify-between gap-3">
@@ -252,46 +320,61 @@ export function Review() {
         />
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <ReviewToolbar
-          selectedCount={selected.size}
-          total={faces.length}
-          onSelectAll={selectAll}
-          onDeselectAll={deselectAll}
-          onInvert={invert}
-          disabled={busy}
-        />
-        <ImageSizeSlider value={tile} onChange={setTile} min={48} max={160} />
-      </div>
+      {!expanded ? (
+        /* --- Landing: hero portrait + quick actions + upcoming filmstrip. --- */
+        <div className="space-y-5">
+          <HeroCard
+            heroSha={heroSha}
+            fallbackSha={current.sample_crops[0] ?? null}
+            faces={current.size}
+            videos={current.videos}
+            onExpand={expand}
+            disabled={busy}
+          />
+          <div className="flex justify-center">{quickActions}</div>
+          <HeroFilmstrip
+            items={filmstrip}
+            overflow={filmstripOverflow}
+            onJump={jumpTo}
+            disabled={busy}
+          />
+        </div>
+      ) : (
+        /* --- Expanded: today's full review screen. --- */
+        <div className="space-y-4">
+          <Button variant="ghost" size="sm" onClick={collapse} disabled={busy}>
+            ‹ Back
+          </Button>
 
-      <FaceGrid faces={faces} selected={selected} onToggle={toggle} tileMin={tile} />
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <ReviewToolbar
+              selectedCount={selected.size}
+              total={faces.length}
+              onSelectAll={selectAll}
+              onDeselectAll={deselectAll}
+              onInvert={invert}
+              disabled={busy}
+            />
+            <ImageSizeSlider value={tile} onChange={setTile} min={48} max={160} />
+          </div>
 
-      {/* Hero: Name ⇄ Merge combobox on its own boxed row (kept at a readable
-          width — a full-page-wide text input would be awkward). */}
-      <div className="border border-white/15 rounded-lg p-3 bg-surface/40 max-w-2xl">
-        <NameCombobox
-          ref={comboRef}
-          people={people?.items ?? []}
-          selectedCount={selected.size}
-          disabled={busy}
-          onPick={(pick) => nameMut.mutate(pick)}
-        />
-      </div>
+          <FaceGrid faces={faces} selected={selected} onToggle={toggle} tileMin={tile} />
 
-      {/* Quick actions row. */}
-      <div className="flex flex-wrap items-center gap-3">
-        {lastNamed && (
-          <button type="button" className={quickBtn} disabled={busy} onClick={sameAsLast}>
-            Same as "{lastNamed.name}" <span className="opacity-50">(P)</span>
-          </button>
-        )}
-        <button type="button" className={quickBtn} disabled={busy} onClick={skip}>
-          Skip <span className="opacity-50">(S)</span>
-        </button>
-        <button type="button" className={quickBtn} disabled={busy} onClick={() => napMut.mutate()}>
-          Not a person <span className="opacity-50">(X)</span>
-        </button>
-      </div>
+          {/* Hero: Name ⇄ Merge combobox on its own boxed row (kept at a readable
+              width — a full-page-wide text input would be awkward). */}
+          <div className="border border-white/15 rounded-lg p-3 bg-surface/40 max-w-2xl">
+            <NameCombobox
+              ref={comboRef}
+              people={people?.items ?? []}
+              selectedCount={selected.size}
+              disabled={busy}
+              onPick={(pick) => nameMut.mutate(pick)}
+            />
+          </div>
+
+          {quickActions}
+        </div>
+      )}
 
       {toast && <Toast message={toast.message}
         onUndo={toast.token ? () => undoMut.mutate(toast.token!) : undefined}
