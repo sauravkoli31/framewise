@@ -57,3 +57,15 @@
   --input: rgba(255, 255, 255, 0.15);
   --ring: #7dd3fc;
 }
+
+@layer base {
+  /* Tailwind v4 defaults bare `border`/`divide` color to currentColor (white
+     here), which shadcn components rely on being overridden. This is the
+     standard shadcn base layer the manual init skipped. */
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+}
