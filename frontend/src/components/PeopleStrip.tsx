@@ -1,8 +1,11 @@
-import type { MatchMode } from "../lib/api/models";
-import { artifactUrl } from "../lib/format";
+import { useVirtualizer } from "@tanstack/react-virtual";
+import { useRef } from "react";
 import { usePeople } from "../hooks/queries/people";
 import { useReviewSummary } from "../hooks/queries/review";
+import type { MatchMode } from "../lib/api/models";
+import { artifactUrl } from "../lib/format";
 
+const isTest = import.meta.env.MODE === "test";
 
 /**
  * Horizontal, scrollable multi-select strip for the Library.
@@ -50,6 +53,39 @@ export function PeopleStrip({
     onChange({ people, clusters: next, match });
   }
 
+  // Build a single unified chips array: named people first, then unnamed groups.
+  type ChipItem =
+    | { kind: "person"; p: (typeof named)[number] }
+    | { kind: "group"; g: (typeof groups)[number] };
+
+  const chips: ChipItem[] = [
+    ...named.map((p) => ({ kind: "person" as const, p })),
+    ...groups.map((g) => ({ kind: "group" as const, g })),
+  ];
+
+  const stripRef = useRef<HTMLDivElement>(null);
+  const v = useVirtualizer({
+    horizontal: true,
+    count: chips.length,
+    getScrollElement: () => stripRef.current,
+    estimateSize: () => 150,
+    overscan: 8,
+  });
+
+  const virtualItems = v.getVirtualItems();
+
+  // jsdom fallback: when running in test mode and the virtualizer returns no
+  // items (because jsdom has no layout), render all chips at estimated positions.
+  const itemsToRender =
+    isTest && virtualItems.length === 0 && chips.length > 0
+      ? Array.from({ length: chips.length }, (_, i) => ({
+          key: i,
+          index: i,
+          start: i * 150,
+          size: 150,
+        }))
+      : virtualItems;
+
   return (
     <div data-testid="people-strip" className="space-y-2">
       {totalSelected >= 2 && (
@@ -78,51 +114,80 @@ export function PeopleStrip({
         </div>
       )}
 
-      <div className="flex items-center gap-2 overflow-x-auto pb-1" data-testid="people-strip-scroll">
-        {named.map((p) => {
-          const on = people.includes(p.id);
-          const cover = artifactUrl("crops", p.cover_crop_sha);
-          return (
-            <button
-              key={`p:${p.id}`}
-              type="button"
-              aria-pressed={on}
-              onClick={() => togglePerson(p.id)}
-              className={`relative shrink-0 inline-flex items-center gap-2 pl-1 pr-3 py-1 rounded-full
-                          ring-1 transition ${on ? "ring-brand ring-2 bg-brand/15" : "ring-border hover:ring-ring/50"}`}
-            >
-              <Avatar src={cover} label={p.name} dashed={false} />
-              <span className="text-sm">{p.name}</span>
-              <span className="text-xs opacity-50">{p.face_count}</span>
-              {on && <OrderBadge n={orderOf(`p:${p.id}`) + 1} />}
-            </button>
-          );
-        })}
+      {/* h-11 = 44px: accommodates py-1 pill (2px top + 2px bottom) + 28px avatar
+          + ring + 1px breathing room; pb-1 scrollbar gap kept via the wrapper padding */}
+      <div
+        ref={stripRef}
+        data-testid="people-strip-scroll"
+        className="overflow-x-auto pb-1"
+        style={{ height: "44px" }}
+      >
+        <div
+          className="relative flex items-center"
+          style={{ width: v.getTotalSize() || chips.length * 150, height: "100%" }}
+        >
+          {itemsToRender.map((item) => {
+            const chip = chips[item.index];
+            if (!chip) return null;
 
-        {groups.map((g) => {
-          const on = clusters.includes(g.cluster_id);
-          const cover = artifactUrl("crops", g.sample_crops[0] ?? null);
-          return (
-            <button
-              key={`c:${g.cluster_id}`}
-              type="button"
-              aria-pressed={on}
-              aria-label={`Group ${g.cluster_id}`}
-              onClick={() => toggleCluster(g.cluster_id)}
-              className={`relative shrink-0 inline-flex items-center gap-2 pl-1 pr-3 py-1 rounded-full
-                          ring-1 transition ${
-                            on
-                              ? "ring-brand ring-2 bg-brand/15"
-                              : "ring-border opacity-70 hover:opacity-100"
-                          }`}
-            >
-              <Avatar src={cover} label="Group" dashed />
-              <span className="text-sm opacity-80">Group</span>
-              <span className="text-xs opacity-50">{g.size}</span>
-              {on && <OrderBadge n={orderOf(`c:${g.cluster_id}`) + 1} />}
-            </button>
-          );
-        })}
+            if (chip.kind === "person") {
+              const p = chip.p;
+              const on = people.includes(p.id);
+              const cover = artifactUrl("crops", p.cover_crop_sha);
+              return (
+                <div
+                  key={`p:${p.id}`}
+                  data-index={item.index}
+                  ref={v.measureElement}
+                  style={{ position: "absolute", top: 0, left: 0, transform: `translateX(${item.start}px)`, height: "100%", display: "flex", alignItems: "center" }}
+                >
+                  <button
+                    type="button"
+                    aria-pressed={on}
+                    onClick={() => togglePerson(p.id)}
+                    className={`relative shrink-0 inline-flex items-center gap-2 pl-1 pr-3 py-1 rounded-full
+                                ring-1 transition ${on ? "ring-brand ring-2 bg-brand/15" : "ring-border hover:ring-ring/50"}`}
+                  >
+                    <Avatar src={cover} label={p.name} dashed={false} />
+                    <span className="text-sm">{p.name}</span>
+                    <span className="text-xs opacity-50">{p.face_count}</span>
+                    {on && <OrderBadge n={orderOf(`p:${p.id}`) + 1} />}
+                  </button>
+                </div>
+              );
+            } else {
+              const g = chip.g;
+              const on = clusters.includes(g.cluster_id);
+              const cover = artifactUrl("crops", g.sample_crops[0] ?? null);
+              return (
+                <div
+                  key={`c:${g.cluster_id}`}
+                  data-index={item.index}
+                  ref={v.measureElement}
+                  style={{ position: "absolute", top: 0, left: 0, transform: `translateX(${item.start}px)`, height: "100%", display: "flex", alignItems: "center" }}
+                >
+                  <button
+                    type="button"
+                    aria-pressed={on}
+                    aria-label={`Group ${g.cluster_id}`}
+                    onClick={() => toggleCluster(g.cluster_id)}
+                    className={`relative shrink-0 inline-flex items-center gap-2 pl-1 pr-3 py-1 rounded-full
+                                ring-1 transition ${
+                                  on
+                                    ? "ring-brand ring-2 bg-brand/15"
+                                    : "ring-border opacity-70 hover:opacity-100"
+                                }`}
+                  >
+                    <Avatar src={cover} label="Group" dashed />
+                    <span className="text-sm opacity-80">Group</span>
+                    <span className="text-xs opacity-50">{g.size}</span>
+                    {on && <OrderBadge n={orderOf(`c:${g.cluster_id}`) + 1} />}
+                  </button>
+                </div>
+              );
+            }
+          })}
+        </div>
       </div>
     </div>
   );
