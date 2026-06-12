@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from framewise.contracts.embeddings import l2_normalize, pack_embedding, unpack_embedding
 from framewise.db.models import Face, FaceCluster, FaceConstraint, Person
 from framewise.faces import cluster_config as cfg
+from framewise.faces.core import greedy_threshold_labels
 from framewise.faces.medoids import person_representatives
 from framewise.faces.similarity import load_face_matrix
 
@@ -45,39 +46,6 @@ def assign_online(session: Session, video_id: int,
     return assigned
 
 
-def _greedy_threshold_labels(mat: np.ndarray, threshold: float, min_cluster_size: int) -> list[int]:
-    """Greedy single-pass grouping: each row joins the existing group whose
-    running centroid it is most similar to, if that cosine >= threshold; else it
-    seeds a new group. Membership is against the aggregate centroid (NOT any
-    single member), so it does not chain distinct identities the way single-
-    linkage does. Groups smaller than min_cluster_size become noise (-1).
-    Returns a label per row (contiguous 0..K-1 for kept groups, -1 for noise)."""
-    members: list[list[int]] = []
-    sums: list[np.ndarray] = []
-    assign: list[int] = [-1] * len(mat)
-    for i in range(len(mat)):
-        vec = mat[i]
-        best, best_sim = -1, threshold
-        for g in range(len(sums)):
-            centroid = sums[g]
-            sim = float(vec @ centroid) / (float(np.linalg.norm(centroid)) or 1.0)
-            if sim >= best_sim:
-                best, best_sim = g, sim
-        if best == -1:
-            sums.append(vec.copy()); members.append([i]); assign[i] = len(sums) - 1
-        else:
-            sums[best] = sums[best] + vec; members[best].append(i); assign[i] = best
-    # keep only groups >= min_cluster_size, renumber contiguously, rest -> -1
-    labels = [-1] * len(mat)
-    nxt = 0
-    for g, mem in enumerate(members):
-        if len(mem) >= min_cluster_size:
-            for idx in mem:
-                labels[idx] = nxt
-            nxt += 1
-    return labels
-
-
 def recluster(session: Session, *,
               min_cluster_size: int = cfg.HDBSCAN_MIN_CLUSTER_SIZE,
               threshold: float = cfg.CLUSTER_COS,
@@ -108,7 +76,7 @@ def recluster(session: Session, *,
     # identities into one giant cluster. A single tight group still coalesces
     # (single-person clips), and unrelated faces (cosine < threshold) stay
     # separate or drop to noise (groups < min_cluster_size).
-    labels = _greedy_threshold_labels(mat, threshold=threshold, min_cluster_size=min_cluster_size)
+    labels = greedy_threshold_labels(mat, threshold=threshold, min_cluster_size=min_cluster_size)
     # --- enforce cannot-link: if two faces in the same cluster are cannot-linked,
     # move the second to a fresh label so they land in different persons ---
     cl_pairs = session.execute(

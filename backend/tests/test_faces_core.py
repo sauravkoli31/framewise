@@ -1,0 +1,41 @@
+# backend/tests/test_faces_core.py
+"""Direct tests for the pure clustering core (framewise.faces.core).
+
+These run with NO database — that's the point of the module. The final test
+guards the purity invariant so DB coupling can't creep back in."""
+import inspect
+
+import numpy as np
+
+from framewise.contracts.embeddings import l2_normalize
+from framewise.faces.core import greedy_threshold_labels
+
+
+def test_greedy_groups_by_cosine_threshold():
+    e0, e1, e2 = np.eye(3, 8, dtype=np.float32)
+    mat = np.stack([
+        l2_normalize(e0 + 0.05 * e2),
+        l2_normalize(e0 - 0.05 * e2),
+        l2_normalize(e1 + 0.05 * e2),
+        l2_normalize(e1 - 0.05 * e2),
+        e2,  # lone face: seeds a group of 1 -> below min_cluster_size -> noise
+    ])
+    labels = greedy_threshold_labels(mat, threshold=0.6, min_cluster_size=2)
+    assert labels[0] == labels[1]
+    assert labels[2] == labels[3]
+    assert labels[0] != labels[2]
+    assert labels[4] == -1
+    # kept groups are renumbered contiguously from 0 in seed order
+    assert set(labels[:4]) == {0, 1}
+
+
+def test_greedy_empty_input():
+    assert greedy_threshold_labels(np.zeros((0, 8), dtype=np.float32),
+                                   threshold=0.5, min_cluster_size=2) == []
+
+
+def test_core_module_stays_pure():
+    import framewise.faces.core as core
+    src = inspect.getsource(core)
+    assert "sqlalchemy" not in src
+    assert "framewise.db" not in src
