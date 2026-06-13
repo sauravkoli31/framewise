@@ -36,14 +36,14 @@ export const reviewKeys = {
  * effect lives here) so prev/next/skip stays a local pointer move in the
  * component. Returns the flattened items + the backlog total + isLoading.
  */
-export function useReviewQueue(): {
+export function useReviewQueue(person?: number): {
   items: ClusterReviewItem[];
   total: number;
   isLoading: boolean;
 } {
   const queueQ = useInfiniteQuery({
-    queryKey: reviewKeys.queue,
-    queryFn: ({ pageParam }) => fetchReviewQueue(pageParam),
+    queryKey: person != null ? [...reviewKeys.queue, { person }] : reviewKeys.queue,
+    queryFn: ({ pageParam }) => fetchReviewQueue(pageParam, person),
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.next_cursor,
   });
