@@ -211,6 +211,7 @@ def _card(v: Video) -> dict:
             "fs_created": v.fs_created.isoformat() if v.fs_created else None}
 
 
+# Also imported by library.py (continue endpoint) — keep importable without ML deps.
 def _people_for_videos(s, vids: list[int], cap: int = 3) -> dict[int, list[dict]]:
     """Top-`cap` confirmed, non-ignored people per video (by face count), as
     {video_id: [{id, name, cover_sha}]}. One grouped query — never N+1."""
