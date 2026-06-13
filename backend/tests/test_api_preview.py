@@ -30,7 +30,7 @@ def _write_preview_frame(data_dir: Path, sha: str, color: str) -> None:
 def _seed(eng, data_dir, *, with_frames=True) -> int:
     with make_session_factory(eng)() as s:
         src = Source(label="s", root_path="/x"); s.add(src); s.flush()
-        v = Video(source_id=src.id, abs_path="/v", content_hash="a" * 64,
+        v = Video(source_id=src.id, abs_path="/v", content_hash="a" * 16,
                   filename="v.mp4", status="ready")
         s.add(v); s.flush()
         if with_frames:
@@ -49,7 +49,7 @@ def test_preview_generates_and_caches(monkeypatch, tmp_path):
     assert r.status_code == 200
     assert r.headers["content-type"] == "image/webp"
     assert r.content[:4] == b"RIFF" and r.content[8:12] == b"WEBP"
-    cache = preview_path(data_dir, "a" * 64)
+    cache = preview_path(data_dir, "a" * 16)
     assert cache.exists()
     mtime = cache.stat().st_mtime
     # second request is served from cache (no regeneration)
@@ -57,6 +57,44 @@ def test_preview_generates_and_caches(monkeypatch, tmp_path):
     assert r2.status_code == 200 and r2.content[:4] == b"RIFF"
     assert cache.stat().st_mtime == mtime
     assert r2.content == r.content
+
+
+def test_preview_generates_for_real_xxh64_content_hash(monkeypatch, tmp_path):
+    """Regression: real videos hash via xxh64 -> 16 hex chars, not a 64-char
+    SHA-256. preview_path() must accept that. Previously it validated the hash
+    with the artifact-SHA (64-char) rule, so every real video 404'd as bad_hash
+    and hover previews never loaded."""
+    client, eng, data_dir = _client(monkeypatch, tmp_path)
+    ch = "fb89afdd868d7b4e"  # 16-char xxh64 hexdigest, exactly like content_hash()
+    with make_session_factory(eng)() as s:
+        src = Source(label="s", root_path="/x"); s.add(src); s.flush()
+        v = Video(source_id=src.id, abs_path="/v", content_hash=ch,
+                  filename="v.mp4", status="ready")
+        s.add(v); s.flush()
+        for i, (sha, color) in enumerate([("1" * 64, "red"), ("2" * 64, "green"),
+                                          ("3" * 64, "blue")]):
+            _write_preview_frame(data_dir, sha, color)
+            s.add(PreviewFrame(video_id=v.id, ts_seconds=float(i), image_sha=sha))
+        s.commit()
+        vid = v.id
+    r = client.get(f"/api/videos/{vid}/preview")
+    assert r.status_code == 200
+    assert r.headers["content-type"] == "image/webp"
+    assert r.content[:4] == b"RIFF" and r.content[8:12] == b"WEBP"
+    assert preview_path(data_dir, ch).exists()
+
+
+def test_preview_cache_header_allows_revalidation(monkeypatch, tmp_path):
+    """Previews must be revalidated against the ETag, not blindly cached for
+    hours — otherwise a re-encode (e.g. a frame-timing change) never reaches an
+    already-warm browser, and the user keeps seeing the stale preview."""
+    client, eng, data_dir = _client(monkeypatch, tmp_path)
+    vid = _seed(eng, data_dir)
+    r = client.get(f"/api/videos/{vid}/preview")
+    assert r.status_code == 200
+    cc = r.headers.get("cache-control", "")
+    assert "no-cache" in cc and "max-age=86400" not in cc
+    assert r.headers.get("etag")  # revalidation needs an ETag to compare against
 
 
 def test_preview_404_for_missing_video(monkeypatch, tmp_path):
@@ -83,7 +121,7 @@ def test_preview_404_when_frame_files_missing(monkeypatch, tmp_path):
     # Seed PreviewFrame rows whose .jpg files were never written to disk.
     with make_session_factory(eng)() as s:
         src = Source(label="s", root_path="/x"); s.add(src); s.flush()
-        v = Video(source_id=src.id, abs_path="/v", content_hash="b" * 64,
+        v = Video(source_id=src.id, abs_path="/v", content_hash="b" * 16,
                   filename="v.mp4", status="ready")
         s.add(v); s.flush()
         s.add(PreviewFrame(video_id=v.id, ts_seconds=0.0, image_sha="9" * 64))

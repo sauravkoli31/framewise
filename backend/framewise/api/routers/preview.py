@@ -26,7 +26,11 @@ router = APIRouter()
 # Dedup concurrent first-hovers of the same video. defaultdict creates a lock on
 # first access; distinct content hashes generate in parallel.
 _locks: dict[str, asyncio.Lock] = defaultdict(asyncio.Lock)
-_CACHE_HEADERS = {"Cache-Control": "public, max-age=86400"}
+# Revalidate (don't blindly cache for hours): the bytes for a given content hash
+# can change when the encoder changes (e.g. frame timing), so the browser must
+# re-check the ETag. FileResponse adds ETag/Last-Modified and answers unchanged
+# requests with a cheap 304, so this costs a round-trip, not a re-download.
+_CACHE_HEADERS = {"Cache-Control": "no-cache"}
 
 
 def _load(video_id: int):

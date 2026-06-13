@@ -7,11 +7,11 @@ from pathlib import Path
 
 from PIL import Image
 
-PLAY_FPS = 10      # loop playback rate (display fps)
+FRAME_HOLD_MS = 1000   # each frame stays on screen this long before changing
 WIDTH = 320        # output width; height auto (keeps aspect)
 QUALITY = 50       # WebP quality (0..100); 50 balances size/quality
 METHOD = 4         # libwebp encode effort (0..6); 4 balances size vs encode time
-_FRAME_MS = max(1, round(1000 / PLAY_FPS))   # per-frame display duration
+_FRAME_MS = FRAME_HOLD_MS   # per-frame display duration
 
 
 def make_preview_webp(frame_jpeg_paths: list[Path]) -> bytes:
