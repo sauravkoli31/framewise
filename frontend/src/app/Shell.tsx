@@ -1,19 +1,30 @@
 import { NavLink, Outlet } from "react-router-dom";
 import { JobsIndicator } from "../components/JobsIndicator";
+import { ThemeToggle } from "../components/ThemeToggle";
+import { Brandmark } from "../components/Brandmark";
 import { useReviewTotal } from "../hooks/queries/review";
 import { Toaster } from "@/components/ui/sonner";
 import { Badge } from "@/components/ui/badge";
 
+// active underline sits on the header's bottom border: py-4 (16px) + 1px border + 2px
 const link = ({ isActive }: { isActive: boolean }) =>
-  `px-2 py-1 rounded ${isActive ? "text-brand" : "text-muted-foreground hover:text-foreground"}`;
+  `relative py-1.5 text-[15px] transition-colors ${
+    isActive
+      ? "text-foreground font-medium after:absolute after:inset-x-0 after:-bottom-[19px] after:h-0.5 after:bg-primary"
+      : "text-muted-foreground hover:text-foreground"
+  }`;
 
 export function Shell() {
   const reviewTotal = useReviewTotal();
   return (
-    <div className="min-h-screen bg-background text-foreground">
-      <header className="flex items-center gap-3 px-4 py-3 border-b">
-        <span className="font-bold text-brand">◢ Framewise</span>
-        <nav className="flex gap-1 text-sm">
+    <div className="relative min-h-screen bg-background text-foreground">
+      <div className="fw-glow" />
+      <div className="fw-grain" />
+      <header className="sticky top-0 z-20 flex items-center gap-8 border-b border-border bg-background/80 px-8 py-4 backdrop-blur-md">
+        <span className="flex items-center gap-2 font-display text-[20px] font-extrabold tracking-tight">
+          <Brandmark className="text-primary" /> Framewise
+        </span>
+        <nav className="flex gap-7">
           <NavLink to="/" end className={link}>Home</NavLink>
           <NavLink to="/library" className={link}>Library</NavLink>
           <NavLink to="/people" className={link}>People</NavLink>
@@ -23,7 +34,7 @@ export function Shell() {
               {reviewTotal > 0 && (
                 <Badge
                   data-testid="review-badge"
-                  className="min-w-[1.25rem] bg-brand px-1.5 text-xs font-semibold text-black"
+                  className="min-w-[1.25rem] bg-primary px-1.5 text-xs font-semibold text-primary-foreground"
                 >
                   <span aria-hidden="true">{reviewTotal}</span>
                   <span className="sr-only">{reviewTotal} groups to review</span>
@@ -35,9 +46,12 @@ export function Shell() {
           <NavLink to="/processing" className={link}>Processing</NavLink>
           <NavLink to="/settings" className={link}>Settings</NavLink>
         </nav>
-        <JobsIndicator />
+        <div className="ml-auto flex items-center gap-4">
+          <JobsIndicator />
+          <ThemeToggle />
+        </div>
       </header>
-      <main className="p-4">
+      <main className="relative z-10 mx-auto max-w-[1240px] px-8 py-8">
         <Outlet />
       </main>
       <Toaster position="bottom-center" />

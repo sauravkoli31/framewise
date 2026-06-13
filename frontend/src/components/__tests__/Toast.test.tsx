@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { Toaster } from "@/components/ui/sonner";
+import { ThemeProvider } from "@/theme/ThemeProvider";
 import { Toast } from "../Toast";
 
 /**
@@ -10,14 +11,16 @@ import { Toast } from "../Toast";
  * Auto-dismiss (onAutoClose) is driven by real CSS transitions that jsdom
  * doesn't run, so timer-based dismiss is not tested here — the caller-side
  * (onDismiss cleared by undoMut) is covered in Review.test.tsx instead.
+ *
+ * ThemeProvider is required because Toaster now calls useTheme().
  */
 
 function renderWithToaster(ui: React.ReactElement) {
   return render(
-    <>
+    <ThemeProvider>
       <Toaster />
       {ui}
-    </>,
+    </ThemeProvider>,
   );
 }
 
@@ -51,12 +54,12 @@ test("replacing Toast A with Toast B: B message visible, A onDismiss does not cl
   await screen.findByText("Message A");
 
   // Replace with B — cleanup sets active=false (guards against stale onDismiss),
-  // then the new effect mounts B.
+  // then the new effect mounts B. ThemeProvider is required because Toaster calls useTheme().
   rerender(
-    <>
+    <ThemeProvider>
       <Toaster />
       <Toast message="Message B" onDismiss={onDismissB} />
-    </>,
+    </ThemeProvider>,
   );
 
   // B must be visible — this is the meaningful invariant.

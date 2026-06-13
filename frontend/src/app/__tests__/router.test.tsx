@@ -2,17 +2,22 @@ import { render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider, createMemoryRouter } from "react-router-dom";
 import { routes } from "../routes";
+import { ThemeProvider } from "../../theme/ThemeProvider";
 
 function renderAt(path: string) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const r = createMemoryRouter(routes, { initialEntries: [path] });
-  return render(<QueryClientProvider client={client}><RouterProvider router={r} /></QueryClientProvider>);
+  return render(
+    <ThemeProvider>
+      <QueryClientProvider client={client}><RouterProvider router={r} /></QueryClientProvider>
+    </ThemeProvider>
+  );
 }
 
 test("index route renders Home inside Shell", async () => {
   renderAt("/");
   expect(await screen.findByTestId("home")).toBeInTheDocument();
-  expect(screen.getByText("◢ Framewise")).toBeInTheDocument();
+  expect(screen.getByText("Framewise")).toBeInTheDocument();
 });
 
 test("/library renders Library", async () => {
