@@ -1,7 +1,7 @@
 import type {
   ActivitySnapshot,
   ClusteringQuality,
-  ClusterFace, FeedRow, HardwareStatus, MatchMode, Person, ProgressSnapshot, ReviewQueueResponse, SortMode,
+  ClusterFace, ContinueItem, FeedRow, HardwareStatus, LibraryStats, MatchMode, Person, ProgressSnapshot, ReviewQueueResponse, SortMode,
   VideoCard, VideoDetail,
 } from "./models";
 
@@ -74,6 +74,7 @@ export function fetchVideos(opts: {
   size_min?: number;
   size_max?: number;
   sort?: SortMode;
+  include_people?: boolean;
 }) {
   const p = new URLSearchParams();
   if (opts.people?.length) { p.set("people", opts.people.join(",")); p.set("match", opts.match ?? "AND"); }
@@ -88,6 +89,7 @@ export function fetchVideos(opts: {
   if (opts.size_max != null) p.set("size_max", String(opts.size_max));
   if (opts.sort) p.set("sort", opts.sort);
   if (opts.cursor) p.set("cursor", opts.cursor);
+  if (opts.include_people) p.set("include_people", "true");
   const q = p.toString();
   return apiGet<VideoPage>(`/videos${q ? `?${q}` : ""}`);
 }
@@ -161,6 +163,14 @@ export function fetchHardware() {
 
 export function fetchProgress() {
   return apiGet<ProgressSnapshot>("/progress");
+}
+
+export function fetchLibraryStats() {
+  return apiGet<LibraryStats>("/library/stats");
+}
+
+export function fetchContinue() {
+  return apiGet<{ item: ContinueItem | null }>("/library/continue");
 }
 
 export function fetchClusteringQuality() {
