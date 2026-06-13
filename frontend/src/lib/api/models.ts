@@ -126,6 +126,8 @@ export interface VideoFilters {
   size_max?: number;
   sort?: SortMode;
   cursor?: string | null;
+  /** When true, the API response includes top people per video (for face-dot rendering). */
+  include_people?: boolean;
 }
 
 export interface JobRow {

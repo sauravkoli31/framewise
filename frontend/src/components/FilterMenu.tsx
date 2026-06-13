@@ -48,8 +48,8 @@ export function FilterMenu({
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
-        className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-md border text-sm
-                    transition ${hasBadge ? "border-ring text-ring" : "border-border bg-background hover:bg-accent hover:text-accent-foreground"}`}
+        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border text-[14px]
+                    transition ${hasBadge ? "border-ring text-ring" : "border-border bg-card hover:bg-accent hover:text-accent-foreground"}`}
       >
         {label}
         {hasBadge && (
