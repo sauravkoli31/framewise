@@ -358,6 +358,53 @@ test("Esc two-step: first Esc closes combobox dropdown, second Esc collapses to 
   expect(screen.getByTestId("review-grid")).toBeInTheDocument();
 });
 
+test("accepting a suggestion names the cluster with that person_id", async () => {
+  let body: Record<string, unknown> | null = null;
+  server.use(
+    http.get("/api/clusters/review", () =>
+      HttpResponse.json({ ok: true, data: {
+        items: [{
+          cluster_id: 1, version: 4, size: 5, status: "unreviewed",
+          sample_crops: ["aa"], hero_sha: SHA, videos: 1,
+          suggestions: [{ person_id: 9, name: "Mom", score: 0.41, confidence: "likely" }],
+        }],
+        next_cursor: null, total: 1,
+      } })),
+    http.get("/api/clusters/:cid/faces", () =>
+      HttpResponse.json({ ok: true, data: {
+        faces: [{ id: 100, crop_sha: "aa", det_score: 0.9 }], next_cursor: null,
+      } })),
+    http.post("/api/clusters/:cid/name", async ({ request }) => {
+      body = (await request.json()) as Record<string, unknown>;
+      return HttpResponse.json({ ok: true, data: { undo_token: "t", person_id: 9, cluster_version: 5 } });
+    }),
+  );
+  renderReview();
+  await expandReview();
+  const chip = await screen.findByTestId("suggestion-chip");
+  expect(chip).toHaveTextContent("Mom");
+  fireEvent.click(chip);
+  await waitFor(() => expect(body).toMatchObject({ person_id: 9, version: 4 }));
+});
+
+test("grid tile shows a top-1 suggestion hint chip", async () => {
+  server.use(http.get("/api/clusters/review", () =>
+    HttpResponse.json({ ok: true, data: {
+      items: [{
+        cluster_id: 1, version: 1, size: 5, status: "unreviewed",
+        sample_crops: ["aa"], hero_sha: SHA, videos: 1,
+        suggestions: [
+          { person_id: 9, name: "Mom", score: 0.41, confidence: "likely" },
+          { person_id: 8, name: "Aunt", score: 0.33, confidence: "possible" },
+        ],
+      }],
+      next_cursor: null, total: 1,
+    } })));
+  renderReview();
+  const grid = await screen.findByTestId("review-grid");
+  expect(within(grid).getByTestId("suggestion-hint")).toHaveTextContent("Likely Mom");
+});
+
 test("clicking Undo calls the API and clears the toast", async () => {
   let undone = false;
   server.use(http.post("/api/actions/undo", () => { undone = true;

@@ -59,6 +59,13 @@ export interface Person extends PersonRef {
   video_count: number;
 }
 
+export interface Suggestion {
+  person_id: number;
+  name: string;
+  score: number;
+  confidence: "strong" | "likely" | "possible";
+}
+
 export interface ClusterReviewItem {
   cluster_id: number;
   version: number;
@@ -67,6 +74,9 @@ export interface ClusterReviewItem {
   sample_crops: string[];
   hero_sha: string | null;
   videos: number;
+  /** Ranked confirmed-person matches for this unreviewed cluster (may be empty
+   *  or absent on older payloads). */
+  suggestions?: Suggestion[];
 }
 
 export interface ClusterFace {

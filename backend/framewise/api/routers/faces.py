@@ -9,6 +9,7 @@ from framewise.contracts.envelope import error, ok, encode_cursor, decode_cursor
 from framewise.db.models import FaceCluster, Face
 from framewise.db.session import make_session_factory
 from framewise.faces import review as rv
+from framewise.faces.suggest import cluster_suggestions
 
 router = APIRouter()
 PAGE = 50
@@ -77,13 +78,16 @@ def review_list(cursor: str | None = None):
             select(FaceCluster).where(FaceCluster.status == "unreviewed")
             .order_by(FaceCluster.size.desc(), FaceCluster.id).offset(off).limit(PAGE + 1)
         ).all()
+        page = rows[:PAGE]
+        sugg = cluster_suggestions(s, [c.id for c in page])
         items = []
-        for c in rows[:PAGE]:
+        for c in page:
             vids = s.scalar(select(func.count(func.distinct(Face.video_id)))
                             .where(Face.cluster_id == c.id)) or 0
             items.append({"cluster_id": c.id, "version": c.version, "size": c.size,
                           "status": c.status, "hero_sha": c.hero_sha, "videos": vids,
-                          "sample_crops": _sample_crops(s, c)})
+                          "sample_crops": _sample_crops(s, c),
+                          "suggestions": sugg.get(c.id, [])})
         nxt = encode_cursor(off + PAGE) if len(rows) > PAGE else None
         # total = ALL unreviewed clusters (same filter as the page, no offset/limit)
         total = s.scalar(
