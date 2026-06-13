@@ -24,15 +24,19 @@ def person_medoids(session: Session) -> dict[int, np.ndarray]:
 
 
 def person_representatives(session: Session, k: int = cfg.REP_K,
-                          min_support: int = cfg.REP_MIN_SUPPORT) -> dict[int, np.ndarray]:
+                          min_support: int = cfg.REP_MIN_SUPPORT,
+                          person_ids: set[int] | None = None) -> dict[int, np.ndarray]:
     """Up to `k` diverse unit representatives per person (KMeans-medoid over
     QUALITY-PASSING faces). Captures multi-modal appearance (glasses/lighting)
-    without selecting outlier crops. Returns {person_id: (<=k, DIM) float32}."""
-    rows = session.execute(
-        select(Face.person_id, Face.embedding)
-        .where(Face.person_id.is_not(None), Face.embedding.is_not(None),
-               Face.quality_flags == 0)
-        .order_by(Face.id)).all()
+    without selecting outlier crops. Returns {person_id: (<=k, DIM) float32}.
+    When `person_ids` is given, only those persons are considered (the rest are
+    never loaded)."""
+    q = (select(Face.person_id, Face.embedding)
+         .where(Face.person_id.is_not(None), Face.embedding.is_not(None),
+                Face.quality_flags == 0))
+    if person_ids is not None:
+        q = q.where(Face.person_id.in_(person_ids))
+    rows = session.execute(q.order_by(Face.id)).all()
     acc: dict[int, list[np.ndarray]] = {}
     for pid, blob in rows:
         acc.setdefault(pid, []).append(unpack_embedding(blob))
