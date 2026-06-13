@@ -1,4 +1,4 @@
-.PHONY: test-backend test-frontend test-e2e golden egress docker-smoke phase0 diagnose-clustering test-benchmarks bench-clustering
+.PHONY: test-backend test-frontend test-e2e golden egress docker-smoke phase0 diagnose-clustering test-benchmarks bench-clustering bench-pipeline
 
 test-backend:
 	cd backend && . .venv/bin/activate && pytest -q
@@ -29,3 +29,6 @@ test-benchmarks:
 
 bench-clustering:
 	cd benchmarks && . ../backend/.venv/bin/activate && python run_clustering.py
+
+bench-pipeline:   # usage: make bench-pipeline VIDEO=/path/to/video.mov
+	cd benchmarks && . ../backend/.venv/bin/activate && python run_pipeline.py $(VIDEO)

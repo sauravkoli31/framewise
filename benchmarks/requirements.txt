@@ -1,3 +1,5 @@
 # Benchmarks reuse the backend venv; this file documents the install:
 #   pip install -r benchmarks/requirements.txt   (from repo root, venv active)
 -e ./backend[ml,dev]
+# charts (make_charts.py) only:
+matplotlib
