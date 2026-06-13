@@ -1,6 +1,6 @@
-import { render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { VideoCard } from "../VideoCard";
 
 const base = {
@@ -47,4 +47,18 @@ test("shows StatusChip only for non-ready status", () => {
 test("does not render face-dots when no people", () => {
   render(<MemoryRouter><VideoCard card={base} /></MemoryRouter>);
   expect(screen.queryByTestId("face-dots")).toBeNull();
+});
+
+test("shows a hover-preview overlay after the hover-intent delay, removes it on leave", () => {
+  vi.useFakeTimers();
+  render(<MemoryRouter><VideoCard card={base} /></MemoryRouter>);
+  const link = screen.getByRole("link");
+  expect(screen.queryByTestId("hover-preview")).toBeNull();
+  fireEvent.mouseEnter(link);
+  act(() => vi.advanceTimersByTime(400));
+  const pv = screen.getByTestId("hover-preview") as HTMLImageElement;
+  expect(pv.src).toContain("/api/videos/3/preview");
+  fireEvent.mouseLeave(link);
+  expect(screen.queryByTestId("hover-preview")).toBeNull();
+  vi.useRealTimers();
 });
