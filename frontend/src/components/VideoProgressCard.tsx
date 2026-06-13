@@ -19,18 +19,18 @@ function shortDuration(s: number | null | undefined): string {
   return sec > 0 ? `${m}m ${sec}s` : `${m}m`;
 }
 
-/** Per-step bar colour by state. Done/running are filled with the brand accent
- *  (running additionally pulses), failed is red, pending is muted. */
+/** Per-step bar colour by state. Done/running are filled with the primary accent
+ *  (running additionally pulses), failed is destructive, pending is muted. */
 function barClass(state: ProgressStep["state"]): string {
   switch (state) {
     case "done":
-      return "bg-brand";
+      return "bg-primary/70";
     case "running":
-      return "bg-brand animate-pulse";
+      return "bg-primary animate-pulse";
     case "failed":
-      return "bg-red-600";
+      return "bg-destructive";
     default:
-      return "bg-border";
+      return "bg-muted";
   }
 }
 
@@ -51,10 +51,10 @@ export function VideoProgressCard({ video: v }: { video: ProgressVideo }) {
   ].filter(Boolean) as string[];
 
   return (
-    <div className="rounded-lg border bg-card p-3">
+    <div className="bg-card border border-border rounded-[10px] p-3">
       {/* Top: preview + title / metadata */}
       <div className="flex gap-3">
-        <div className="aspect-video w-32 shrink-0 overflow-hidden rounded bg-muted">
+        <div className="aspect-video w-32 shrink-0 overflow-hidden rounded-md bg-muted">
           {thumb ? (
             <img src={thumb} alt={v.filename} loading="lazy" className="h-full w-full object-cover" />
           ) : (
@@ -65,19 +65,19 @@ export function VideoProgressCard({ video: v }: { video: ProgressVideo }) {
         </div>
 
         <div className="min-w-0 flex-1">
-          <div className="truncate text-sm font-semibold" title={v.filename}>
+          <div className="truncate text-sm font-semibold tracking-tight" title={v.filename}>
             {v.filename}
           </div>
           {meta.length > 0 && (
-            <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
+            <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-meta">
               {meta.map((m) => <span key={m}>{m}</span>)}
             </div>
           )}
           <div className="mt-1 text-xs">
             {invalid ? (
-              <span className="text-red-500">invalid</span>
+              <span className="text-destructive">invalid</span>
             ) : allDone ? (
-              <span className="text-brand">done</span>
+              <span className="text-primary">done</span>
             ) : active ? (
               <span className="text-muted-foreground">
                 {STEP_LABELS[v.current_step as ProgressStep["name"]] ?? v.current_step}
@@ -100,9 +100,9 @@ export function VideoProgressCard({ video: v }: { video: ProgressVideo }) {
               <div className={`h-1.5 w-full rounded-full transition-colors ${barClass(st.state)}`} />
               <div className="flex items-baseline justify-between gap-1">
                 <span
-                  className={`truncate text-xs ${
+                  className={`truncate text-eyebrow text-[11px] tracking-wide ${
                     st.state === "failed"
-                      ? "text-red-500"
+                      ? "text-destructive"
                       : filled
                       ? "text-foreground"
                       : "text-muted-foreground"

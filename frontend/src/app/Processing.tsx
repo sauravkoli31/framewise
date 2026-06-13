@@ -7,10 +7,13 @@ export default function Processing() {
   const t = data.totals;
   const active = data.sources.some((s) => s.videos.some((v) => v.current_step));
   return (
-    <div className="space-y-4 p-6">
+    <div className="space-y-6 p-6">
       <div className="flex items-baseline justify-between">
-        <h1 className="text-xl font-semibold">Processing</h1>
-        <span className="text-sm text-muted-foreground">
+        <div>
+          <p className="text-eyebrow mb-1">Scan</p>
+          <h1 className="font-display text-2xl font-semibold tracking-tight">Processing</h1>
+        </div>
+        <span className="text-meta">
           {t.done}/{t.videos} videos · {t.invalid} invalid
           {!data.rates.calibrated && active ? " · estimating…" : ""}
           {active ? ` · ~${Math.max(0, Math.round(t.eta_seconds / 60))}m left` : " · idle"}
