@@ -25,6 +25,10 @@ from framewise.worker.registry import register
 
 DATA_DIR = get_settings().data_dir
 
+# Frames sampled evenly across each video, reused to build the on-demand hover
+# preview (the more frames, the smoother the loop). Tunable.
+PREVIEW_FRAME_COUNT = 30
+
 
 def _video(session: Session, video_id: int) -> Video:
     v = session.scalar(select(Video).where(Video.id == video_id))
@@ -115,7 +119,7 @@ def thumbnail_video(payload, ctx):
 def sample_frames_video(payload, ctx):
     with _video_txn(ctx, payload["video_id"]) as (s, v):
         dur = v.duration or 2.0
-        for ts, sha in frames_mod.sample_preview_frames(Path(v.abs_path), dur, 15, DATA_DIR):
+        for ts, sha in frames_mod.sample_preview_frames(Path(v.abs_path), dur, PREVIEW_FRAME_COUNT, DATA_DIR):
             s.add(PreviewFrame(video_id=v.id, ts_seconds=ts, image_sha=sha))
         for ts, sha in frames_mod.sample_detection_frames(Path(v.abs_path), dur, DATA_DIR):
             s.add(DetectionFrame(video_id=v.id, ts_seconds=ts, image_sha=sha))
