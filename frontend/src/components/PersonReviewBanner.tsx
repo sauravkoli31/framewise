@@ -8,8 +8,8 @@ import { useReviewQueue } from "../hooks/queries/review";
  *  while loading or when there are no candidates. */
 export function PersonReviewBanner({ personId }: { personId: number }) {
   const { total, isLoading } = useReviewQueue(personId);
-  const { data } = usePeople();
-  if (isLoading || total <= 0) return null;
+  const { data, isLoading: peopleLoading } = usePeople();
+  if (isLoading || peopleLoading || total <= 0) return null;
   const name = data?.items.find((p) => p.id === personId)?.name ?? "this person";
   return (
     <div
