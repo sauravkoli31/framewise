@@ -70,19 +70,47 @@ def _sample_crops(s, cluster, limit: int = 4) -> list[str]:
 @router.get("/clusters/review",
             responses={200: {"description": "Paginated list of unreviewed clusters"},
                        **_422})
-def review_list(cursor: str | None = None):
+def review_list(cursor: str | None = None, suggested_person: int | None = None):
     off = _safe_decode_cursor(cursor)
     with make_session_factory(get_engine())() as s:
-        rows = s.scalars(
-            select(FaceCluster).where(FaceCluster.status == "unreviewed")
-            .order_by(FaceCluster.size.desc(), FaceCluster.id).offset(off).limit(PAGE + 1)
-        ).all()
-        page = rows[:PAGE]
         # Deferred import: cluster_suggestions pulls faces.core -> sklearn, which
-        # the base/Docker image lacks. Importing at call time (not module load)
-        # keeps the API booting ml-free (phase0 docker-smoke/egress invariant).
+        # the base/Docker image lacks. Importing at call time keeps the API
+        # booting ml-free (phase0 docker-smoke/egress invariant).
         from framewise.faces.suggest import cluster_suggestions
-        sugg = cluster_suggestions(s, [c.id for c in page])
+        if suggested_person is None:
+            rows = s.scalars(
+                select(FaceCluster).where(FaceCluster.status == "unreviewed")
+                .order_by(FaceCluster.size.desc(), FaceCluster.id)
+                .offset(off).limit(PAGE + 1)).all()
+            page = rows[:PAGE]
+            sugg = cluster_suggestions(s, [c.id for c in page])
+            has_more = len(rows) > PAGE
+            total = s.scalar(
+                select(func.count()).select_from(FaceCluster)
+                .where(FaceCluster.status == "unreviewed")) or 0
+        else:
+            # The candidate test (top match is this person at strong/likely) is on
+            # a COMPUTED suggestion, not a column, so it can't be expressed in SQL.
+            # Score every unreviewed cluster, keep the matches, order by score
+            # desc, then page in memory.
+            all_clusters = s.scalars(
+                select(FaceCluster).where(FaceCluster.status == "unreviewed")
+                .order_by(FaceCluster.id)).all()
+            sugg = cluster_suggestions(s, [c.id for c in all_clusters])
+
+            def _match_score(cid: int):
+                top = (sugg.get(cid) or [None])[0]
+                if top and top["person_id"] == suggested_person \
+                        and top["confidence"] in ("strong", "likely"):
+                    return top["score"]
+                return None
+
+            scored = [(c, sc) for c in all_clusters
+                      if (sc := _match_score(c.id)) is not None]
+            scored.sort(key=lambda t: (-t[1], t[0].id))   # score desc, id asc
+            total = len(scored)
+            page = [c for c, _ in scored[off:off + PAGE]]
+            has_more = off + PAGE < total
         items = []
         for c in page:
             vids = s.scalar(select(func.count(func.distinct(Face.video_id)))
@@ -91,12 +119,7 @@ def review_list(cursor: str | None = None):
                           "status": c.status, "hero_sha": c.hero_sha, "videos": vids,
                           "sample_crops": _sample_crops(s, c),
                           "suggestions": sugg.get(c.id, [])})
-        nxt = encode_cursor(off + PAGE) if len(rows) > PAGE else None
-        # total = ALL unreviewed clusters (same filter as the page, no offset/limit)
-        total = s.scalar(
-            select(func.count()).select_from(FaceCluster)
-            .where(FaceCluster.status == "unreviewed")
-        ) or 0
+        nxt = encode_cursor(off + PAGE) if has_more else None
     return ok({"items": items, "next_cursor": nxt, "total": total})
 
 
