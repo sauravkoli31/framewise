@@ -8,10 +8,12 @@ import subprocess
 import sys
 
 import numpy as np
+import pytest
 
 from framewise.contracts.embeddings import l2_normalize
 from framewise.faces.core import (complete_linkage_groups, enforce_cannot_link,
-                                   greedy_threshold_labels, representatives)
+                                   greedy_threshold_labels, rank_person_matches,
+                                   representatives)
 
 
 def test_greedy_groups_by_cosine_threshold():
@@ -158,6 +160,39 @@ def test_blocked_pair_vetoes_transitive_group_union():
     groups = complete_linkage_groups(S, threshold=0.5,
                                      blocked={frozenset((0, 2))})
     assert groups == [[0, 1]]   # best pair merges; 2 can't join across the block
+
+
+def test_rank_person_matches_orders_by_score_desc_and_floors():
+    centroid = np.array([1.0, 0.0], dtype=np.float32)
+    rep_mat = np.array([[1.0, 0.0],            # person 0: cosine 1.0
+                        [0.5, 0.8660254]],     # person 1: cosine 0.5
+                       dtype=np.float32)
+    owner = np.array([0, 1])
+    out = rank_person_matches(centroid, rep_mat, owner, n_persons=2, top_k=3, floor=0.4)
+    assert [i for i, _ in out] == [0, 1]
+    assert out[0][1] == pytest.approx(1.0)
+    # floor above person 1's score drops it
+    out2 = rank_person_matches(centroid, rep_mat, owner, n_persons=2, top_k=3, floor=0.6)
+    assert [i for i, _ in out2] == [0]
+
+
+def test_rank_person_matches_takes_max_over_a_persons_reps():
+    centroid = np.array([1.0, 0.0], dtype=np.float32)
+    rep_mat = np.array([[0.0, 1.0], [1.0, 0.0]], dtype=np.float32)  # both reps -> person 0
+    owner = np.array([0, 0])
+    out = rank_person_matches(centroid, rep_mat, owner, n_persons=1, top_k=3, floor=0.0)
+    assert out[0][0] == 0 and out[0][1] == pytest.approx(1.0)
+
+
+def test_rank_person_matches_caps_top_k_and_handles_empty():
+    centroid = np.array([1.0, 0.0], dtype=np.float32)
+    rep_mat = np.array([[1.0, 0.0], [0.9, 0.4358899]], dtype=np.float32)
+    owner = np.array([0, 1])
+    assert len(rank_person_matches(centroid, rep_mat, owner, 2, top_k=1, floor=0.0)) == 1
+    empty = rank_person_matches(np.zeros(2, dtype=np.float32),
+                                np.zeros((0, 2), dtype=np.float32),
+                                np.array([], dtype=int), n_persons=0, top_k=3, floor=0.3)
+    assert empty == []
 
 
 def test_core_module_stays_pure():

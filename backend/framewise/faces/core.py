@@ -141,3 +141,26 @@ def complete_linkage_groups(sims: np.ndarray, threshold: float,
         seen.add(key)
         groups.append(sorted(key))
     return groups
+
+
+def rank_person_matches(centroid: np.ndarray, rep_mat: np.ndarray, owner: np.ndarray,
+                        n_persons: int, top_k: int, floor: float) -> list[tuple[int, float]]:
+    """Rank persons by how well a cluster centroid matches their representatives.
+
+    centroid: unit (DIM). rep_mat: (sum_k, DIM) L2-normalized person reps stacked.
+    owner: (sum_k,) maps each rep row to a person index in [0, n_persons). Returns
+    up to top_k (person_index, score) pairs where score = max-over-that-person's-
+    reps cosine and score >= floor, sorted by score desc (ties broken by lower
+    person index). All rows are unit vectors, so cosine == dot."""
+    if rep_mat.size == 0 or n_persons == 0:
+        return []
+    sims = rep_mat @ centroid                      # (sum_k,)
+    scored: list[tuple[int, float]] = []
+    for i in range(n_persons):
+        member = sims[owner == i]
+        if member.size:
+            s = float(member.max())
+            if s >= floor:
+                scored.append((i, s))
+    scored.sort(key=lambda t: (-t[1], t[0]))
+    return scored[:top_k]
