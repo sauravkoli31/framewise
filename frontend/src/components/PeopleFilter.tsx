@@ -18,7 +18,7 @@ export function PeopleFilter({ selected, match, onChange }: {
         <div className="inline-flex rounded-md overflow-hidden border border-border text-[13px]">
           {(["AND", "OR"] as MatchMode[]).map((m) => (
             <button key={m} type="button" aria-pressed={match === m} onClick={() => onChange(selected, m)}
-              className={`px-2 py-1 ${match === m ? "bg-brand text-black" : "opacity-70"}`}>{m}</button>
+              className={`px-2 py-1 ${match === m ? "bg-primary text-primary-foreground" : "opacity-70"}`}>{m}</button>
           ))}
         </div>
       )}
@@ -27,7 +27,7 @@ export function PeopleFilter({ selected, match, onChange }: {
         return (
           <button key={p.id} type="button" aria-pressed={on} onClick={() => toggle(p.id)}
             className={`px-2 py-1 rounded-full text-[13px] border ${on
-              ? "bg-brand text-black border-brand" : "border-border opacity-80 hover:opacity-100"}`}>
+              ? "bg-primary text-primary-foreground border-primary" : "border-border opacity-80 hover:opacity-100"}`}>
             {p.name} <span className="opacity-60">{p.video_count}</span>
           </button>
         );

@@ -56,7 +56,7 @@ export function FilterMenu({
           <span
             data-testid={testid ? `${testid}-badge` : undefined}
             className="min-w-[1.1rem] h-[1.1rem] px-1 grid place-items-center rounded-full
-                       bg-brand text-black text-[13px] font-semibold leading-none"
+                       bg-primary text-primary-foreground text-[13px] font-semibold leading-none"
           >
             {typeof badge === "number" ? badge : ""}
           </span>

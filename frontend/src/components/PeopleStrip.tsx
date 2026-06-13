@@ -105,7 +105,7 @@ export function PeopleStrip({
                 type="button"
                 aria-pressed={match === m}
                 onClick={() => onChange({ people, clusters, match: m })}
-                className={`px-2.5 py-1 ${match === m ? "bg-brand text-black" : "opacity-70 hover:opacity-100"}`}
+                className={`px-2.5 py-1 ${match === m ? "bg-primary text-primary-foreground" : "opacity-70 hover:opacity-100"}`}
               >
                 {label}
               </button>
@@ -219,7 +219,7 @@ function OrderBadge({ n }: { n: number }) {
     <span
       data-testid="order-badge"
       className="absolute -top-1 -right-1 min-w-[1rem] h-4 px-1 grid place-items-center rounded-full
-                 bg-brand text-black text-[13px] font-semibold leading-none"
+                 bg-primary text-primary-foreground text-[13px] font-semibold leading-none"
     >
       {n}
     </span>

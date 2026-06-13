@@ -24,7 +24,7 @@ function ReviewBanner() {
       <span className="text-sm">
         {total} face group{total === 1 ? "" : "s"} waiting to be named
       </span>
-      <Button asChild variant="link" size="sm" className="shrink-0 text-brand">
+      <Button asChild variant="link" size="sm" className="shrink-0 text-primary">
         <Link to="/review">Review now →</Link>
       </Button>
     </div>
@@ -54,7 +54,7 @@ function PersonCard({ p }: { p: Person }) {
           </form>
         ) : (
           <div className="flex items-center justify-between gap-2">
-            <Link to={`/library?people=${p.id}`} className="truncate text-sm hover:text-brand">{p.name}</Link>
+            <Link to={`/library?people=${p.id}`} className="truncate text-sm hover:text-primary">{p.name}</Link>
             <Button type="button" variant="ghost" size="xs"
               onClick={() => { setName(p.name); setEditing(true); }}
               aria-label={`Rename ${p.name}`}>rename</Button>

@@ -62,7 +62,7 @@ export function SizeFilter({
                 type="button"
                 aria-pressed={unit === u}
                 onClick={() => setUnit(u)}
-                className={`px-2 py-0.5 ${unit === u ? "bg-brand text-black" : "opacity-70"}`}
+                className={`px-2 py-0.5 ${unit === u ? "bg-primary text-primary-foreground" : "opacity-70"}`}
               >
                 {u}
               </button>

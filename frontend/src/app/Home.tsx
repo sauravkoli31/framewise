@@ -31,7 +31,7 @@ export function Home() {
   );
 
   const hero = (
-    <section className="grid items-end gap-10 border-b border-border pb-9 md:grid-cols-2">
+    <section className="fw-rise grid items-end gap-10 border-b border-border pb-9 md:grid-cols-2">
       <div>
         <p className="text-eyebrow mb-4">Your library</p>
         <h1 className="font-display text-4xl font-extrabold tracking-tight md:text-5xl">Recently added</h1>
