@@ -16,6 +16,20 @@ export function formatBytes(bytes: number | null | undefined): string {
   return `${Number(v.toFixed(i === 0 ? 0 : 1))} ${units[i]}`;
 }
 
+/**
+ * Human-friendly container/format label. Prefers the file extension (clean,
+ * e.g. "MP4"/"MKV") over ffprobe's raw comma-listed `format_name`
+ * (e.g. "mov,mp4,m4a,3gp,3g2,mj2"); falls back to the container's first token.
+ * Returns null when neither is known.
+ */
+export function formatContainer(
+  filename: string | null | undefined,
+  container: string | null | undefined,
+): string | null {
+  const ext = filename?.includes(".") ? filename.split(".").pop() || null : null;
+  return (ext || container?.split(",")[0] || null)?.toUpperCase() ?? null;
+}
+
 /** seconds -> "m:ss" or "h:mm:ss"; null/NaN -> "" */
 export function formatDuration(s: number | null | undefined): string {
   if (s == null || Number.isNaN(s) || s < 0) return "";
