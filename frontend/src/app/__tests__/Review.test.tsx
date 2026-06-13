@@ -2,6 +2,7 @@ import { render, screen, fireEvent, waitFor, within } from "@testing-library/rea
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { http, HttpResponse } from "msw";
 import { Toaster } from "@/components/ui/sonner";
+import { ThemeProvider } from "../../theme/ThemeProvider";
 import { server } from "../../mocks/server";
 import { Review } from "../Review";
 
@@ -9,11 +10,14 @@ function renderReview() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   // Toaster must be mounted so sonner's portal is present in the DOM;
   // without it, toast text and Undo buttons are invisible to queries.
+  // ThemeProvider is required because Toaster now calls useTheme().
   return render(
-    <QueryClientProvider client={client}>
-      <Toaster />
-      <Review />
-    </QueryClientProvider>,
+    <ThemeProvider>
+      <QueryClientProvider client={client}>
+        <Toaster />
+        <Review />
+      </QueryClientProvider>
+    </ThemeProvider>,
   );
 }
 

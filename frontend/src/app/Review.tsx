@@ -271,8 +271,8 @@ export function Review() {
         /* --- Landing: a scannable grid of every untagged group's hero. --- */
         <>
           <div className="flex items-baseline justify-between gap-3">
-            <h1 className="text-xl font-bold">Who is this?</h1>
-            <span className="text-sm text-muted-foreground">
+            <h1 className="font-display text-xl font-bold tracking-tight">Who is this?</h1>
+            <span className="text-meta">
               {total} group{total === 1 ? "" : "s"} to review
             </span>
           </div>
@@ -314,7 +314,7 @@ export function Review() {
 
           {/* Hero: Name ⇄ Merge combobox on its own boxed row (kept at a readable
               width — a full-page-wide text input would be awkward). */}
-          <div className="border border-border rounded-lg p-3 bg-card/40 max-w-2xl">
+          <div className="border border-border rounded-[10px] p-3 bg-card max-w-2xl">
             <NameCombobox
               ref={comboRef}
               people={people?.items ?? []}

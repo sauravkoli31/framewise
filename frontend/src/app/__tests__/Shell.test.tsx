@@ -4,6 +4,7 @@ import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { http, HttpResponse } from "msw";
 import { server } from "../../mocks/server";
 import { Shell } from "../Shell";
+import { ThemeProvider } from "../../theme/ThemeProvider";
 
 function renderShell() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -11,7 +12,11 @@ function renderShell() {
     [{ path: "/", element: <Shell />, children: [{ index: true, element: <div>page</div> }] }],
     { initialEntries: ["/"] },
   );
-  return render(<QueryClientProvider client={client}><RouterProvider router={r} /></QueryClientProvider>);
+  return render(
+    <ThemeProvider>
+      <QueryClientProvider client={client}><RouterProvider router={r} /></QueryClientProvider>
+    </ThemeProvider>
+  );
 }
 
 test("renders the nav links and jobs indicator", async () => {

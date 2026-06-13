@@ -1,6 +1,5 @@
 import { Cpu, Zap } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatBytes } from "@/lib/format";
 import { useHardware } from "../hooks/queries/hardware";
 import type {
@@ -11,10 +10,10 @@ import type {
 /** A labelled live-metric tile (value + optional sub-line). */
 function Metric({ label, value, hint }: { label: string; value: string; hint?: string }) {
   return (
-    <div className="rounded-lg border bg-muted/30 px-3 py-2">
-      <p className="text-xs text-muted-foreground">{label}</p>
-      <p className="text-lg font-semibold tabular-nums">{value}</p>
-      {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
+    <div className="rounded-lg border border-border bg-muted/30 px-3 py-2">
+      <p className="text-meta">{label}</p>
+      <p className="font-display text-lg font-semibold tabular-nums">{value}</p>
+      {hint && <p className="text-meta mt-0.5">{hint}</p>}
     </div>
   );
 }
@@ -35,11 +34,11 @@ function SystemMetrics({ sys }: { sys: HardwareSystemMetrics }) {
 
   if (sys.cpu_percent != null) {
     tiles.push(
-      <div key="cpu" className="rounded-lg border bg-muted/30 px-3 py-2">
-        <p className="text-xs text-muted-foreground">CPU</p>
-        <p className="text-lg font-semibold tabular-nums">{Math.round(sys.cpu_percent)}%</p>
+      <div key="cpu" className="rounded-lg border border-border bg-muted/30 px-3 py-2">
+        <p className="text-meta">CPU</p>
+        <p className="font-display text-lg font-semibold tabular-nums">{Math.round(sys.cpu_percent)}%</p>
         {sys.cpu_count != null && (
-          <p className="text-xs text-muted-foreground">{sys.cpu_count} cores</p>
+          <p className="text-meta mt-0.5">{sys.cpu_count} cores</p>
         )}
         <PercentBar percent={sys.cpu_percent} />
       </div>,
@@ -49,10 +48,10 @@ function SystemMetrics({ sys }: { sys: HardwareSystemMetrics }) {
   if (sys.ram_used_bytes != null && sys.ram_total_bytes != null) {
     const pct = sys.ram_percent ?? (sys.ram_used_bytes / sys.ram_total_bytes) * 100;
     tiles.push(
-      <div key="ram" className="rounded-lg border bg-muted/30 px-3 py-2">
-        <p className="text-xs text-muted-foreground">RAM</p>
-        <p className="text-lg font-semibold tabular-nums">{Math.round(pct)}%</p>
-        <p className="text-xs text-muted-foreground">
+      <div key="ram" className="rounded-lg border border-border bg-muted/30 px-3 py-2">
+        <p className="text-meta">RAM</p>
+        <p className="font-display text-lg font-semibold tabular-nums">{Math.round(pct)}%</p>
+        <p className="text-meta mt-0.5">
           {formatBytes(sys.ram_used_bytes)} / {formatBytes(sys.ram_total_bytes)}
         </p>
         <PercentBar percent={pct} />
@@ -89,9 +88,9 @@ function GpuMetrics({
 
   if (gpu.utilization_percent != null) {
     tiles.push(
-      <div key="util" className="rounded-lg border bg-muted/30 px-3 py-2">
-        <p className="text-xs text-muted-foreground">GPU utilization</p>
-        <p className="text-lg font-semibold tabular-nums">
+      <div key="util" className="rounded-lg border border-border bg-muted/30 px-3 py-2">
+        <p className="text-meta">GPU utilization</p>
+        <p className="font-display text-lg font-semibold tabular-nums">
           {Math.round(gpu.utilization_percent)}%
         </p>
         <PercentBar percent={gpu.utilization_percent} />
@@ -134,85 +133,78 @@ export function HardwareStatus() {
   const { data, isLoading, isError } = useHardware();
 
   return (
-    <Card data-testid="hardware-status">
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <Cpu className="size-4" aria-hidden="true" />
-          Hardware
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-5">
-        {isLoading && <p className="text-sm text-muted-foreground">Loading hardware status…</p>}
-        {isError && !data && (
-          <p className="text-sm text-muted-foreground">Hardware status unavailable.</p>
-        )}
+    <div data-testid="hardware-status" className="space-y-5">
+      {isLoading && <p className="text-sm text-muted-foreground">Loading hardware status…</p>}
+      {isError && !data && (
+        <p className="text-sm text-muted-foreground">Hardware status unavailable.</p>
+      )}
 
-        {data && (
-          <>
-            {/* In use */}
-            <div>
-              <p className="mb-1.5 text-sm font-medium">In use</p>
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-sm">{data.accelerator.active_label}</span>
-                <Badge variant={data.accelerator.using_gpu ? "default" : "secondary"}>
-                  {data.accelerator.using_gpu ? (
-                    <>
-                      <Zap className="size-3" aria-hidden="true" />
-                      GPU
-                    </>
-                  ) : (
-                    "CPU"
-                  )}
-                </Badge>
-              </div>
-            </div>
-
-            {/* Available providers */}
-            <div>
-              <p className="mb-1.5 text-sm font-medium">Available providers</p>
-              <ul className="space-y-1">
-                {data.accelerator.available.map((p) => {
-                  const isActive = p.provider === data.accelerator.active;
-                  return (
-                    <li
-                      key={p.provider}
-                      className="flex items-center justify-between rounded-md border bg-muted/30 px-3 py-1.5 text-sm"
-                    >
-                      <span className="truncate">{p.label}</span>
-                      <span className="flex shrink-0 items-center gap-1.5">
-                        {p.accelerator && (
-                          <Badge variant="outline" className="text-[10px]">
-                            accelerator
-                          </Badge>
-                        )}
-                        {isActive && (
-                          <Badge variant="default" className="text-[10px]">
-                            active
-                          </Badge>
-                        )}
-                      </span>
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-
-            {/* Live metrics */}
-            <div>
-              <p className="mb-1.5 text-sm font-medium">Live metrics</p>
-              <div className="space-y-3">
-                <SystemMetrics sys={data.metrics.system} />
-                {data.metrics.gpu && (
-                  <GpuMetrics
-                    gpu={data.metrics.gpu}
-                    showTemp={data.metrics.temperature_available}
-                  />
+      {data && (
+        <>
+          {/* In use */}
+          <div>
+            <p className="text-eyebrow mb-2">In use</p>
+            <div className="flex flex-wrap items-center gap-2">
+              <Cpu className="size-4 text-muted-foreground" aria-hidden="true" />
+              <span className="text-sm font-medium">{data.accelerator.active_label}</span>
+              <Badge variant={data.accelerator.using_gpu ? "default" : "secondary"}>
+                {data.accelerator.using_gpu ? (
+                  <>
+                    <Zap className="size-3" aria-hidden="true" />
+                    GPU
+                  </>
+                ) : (
+                  "CPU"
                 )}
-              </div>
+              </Badge>
             </div>
-          </>
-        )}
-      </CardContent>
-    </Card>
+          </div>
+
+          {/* Available providers */}
+          <div>
+            <p className="text-eyebrow mb-2">Available providers</p>
+            <ul className="space-y-1">
+              {data.accelerator.available.map((p) => {
+                const isActive = p.provider === data.accelerator.active;
+                return (
+                  <li
+                    key={p.provider}
+                    className="flex items-center justify-between rounded-md border border-border bg-muted/30 px-3 py-1.5 text-sm"
+                  >
+                    <span className="truncate">{p.label}</span>
+                    <span className="flex shrink-0 items-center gap-1.5">
+                      {p.accelerator && (
+                        <Badge variant="outline" className="text-[13px]">
+                          accelerator
+                        </Badge>
+                      )}
+                      {isActive && (
+                        <Badge variant="default" className="text-[13px]">
+                          active
+                        </Badge>
+                      )}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+
+          {/* Live metrics */}
+          <div>
+            <p className="text-eyebrow mb-2">Live metrics</p>
+            <div className="space-y-3">
+              <SystemMetrics sys={data.metrics.system} />
+              {data.metrics.gpu && (
+                <GpuMetrics
+                  gpu={data.metrics.gpu}
+                  showTemp={data.metrics.temperature_available}
+                />
+              )}
+            </div>
+          </div>
+        </>
+      )}
+    </div>
   );
 }

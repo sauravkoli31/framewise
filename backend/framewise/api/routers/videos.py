@@ -75,7 +75,7 @@ def list_videos(people: str | None = None, match: str = "AND",
                 q: str | None = None, clusters: str | None = None,
                 filetype: str | None = None,
                 size_min: int | None = None, size_max: int | None = None,
-                sort: str = "newest"):
+                sort: str = "newest", include_people: bool = False):
     off = _safe_decode_cursor(cursor)
     is_and = match.upper() == "AND"
     sort = sort if sort in _SORTS else "newest"
@@ -170,6 +170,10 @@ def list_videos(people: str | None = None, match: str = "AND",
 
         rows = s.scalars(stmt.offset(off).limit(PAGE + 1)).all()
         items = [_card(v) for v in rows[:PAGE]]
+        if include_people:
+            pmap = _people_for_videos(s, [v.id for v in rows[:PAGE]])
+            for it in items:
+                it["people"] = pmap.get(it["id"], [])
         nxt = encode_cursor(off + PAGE) if len(rows) > PAGE else None
     return ok({"items": items, "next_cursor": nxt})
 
@@ -205,6 +209,35 @@ def _card(v: Video) -> dict:
             "status": status, "playable": playable, "duration": v.duration,
             "size": v.size,
             "fs_created": v.fs_created.isoformat() if v.fs_created else None}
+
+
+# Also imported by library.py (continue endpoint) — keep importable without ML deps.
+def _people_for_videos(s, vids: list[int], cap: int = 3) -> dict[int, list[dict]]:
+    """Top-`cap` confirmed, non-ignored people per video (by face count), as
+    {video_id: [{id, name, cover_sha}]}. One grouped query — never N+1."""
+    if not vids:
+        return {}
+    cnt = func.count(Face.id).label("c")
+    rows = s.execute(
+        select(Face.video_id, Person.id, Person.name, Person.cover_face_id, cnt)
+        .join(Person, Person.id == Face.person_id)
+        .where(Face.video_id.in_(vids), Face.ignored == False,  # noqa: E712
+               Person.id.in_(confirmed_person_ids_subq()))
+        .group_by(Face.video_id, Person.id)
+        .order_by(Face.video_id, cnt.desc(), Person.id)).all()
+    cover_ids = [r[3] for r in rows if r[3] is not None]
+    crops: dict[int, str] = {}
+    if cover_ids:
+        crops = {fid: sha for fid, sha in s.execute(
+            select(Face.id, Face.crop_sha).where(Face.id.in_(cover_ids))).all()}
+    out: dict[int, list[dict]] = {}
+    for vid, pid, name, cover, _c in rows:
+        lst = out.setdefault(vid, [])
+        if len(lst) >= cap:
+            continue
+        lst.append({"id": pid, "name": name,
+                    "cover_sha": (crops.get(cover) if cover is not None else None)})
+    return out
 
 
 @router.get("/videos/{video_id}", responses={404: {"description": "Video not found"}})

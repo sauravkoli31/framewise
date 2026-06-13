@@ -46,7 +46,7 @@ export function ReviewNav({
       >
         ←
       </Button>
-      <span className="text-sm text-muted-foreground min-w-[7rem] text-center">
+      <span className="text-meta min-w-[7rem] text-center">
         Group {position} of {total}
       </span>
       <Button

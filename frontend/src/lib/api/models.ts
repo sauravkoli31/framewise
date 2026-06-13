@@ -15,6 +15,30 @@ export interface VideoCard {
   size?: number;
   /** ISO capture/created date (spec §5.2), or null when unknown. */
   fs_created?: string | null;
+  /** Top people detected in this video; present only when the list was fetched
+   *  with include_people. */
+  people?: VideoCardPerson[];
+}
+
+export interface VideoCardPerson {
+  id: number;
+  name: string;
+  cover_sha: string | null;
+}
+
+export interface LibraryStats {
+  videos: number;
+  faces: number;
+  people: number;
+}
+
+export interface ContinueItem {
+  id: number;
+  filename: string;
+  thumb_sha: string | null;
+  duration: number | null;
+  position_s: number;
+  people?: VideoCardPerson[];
 }
 
 export interface FeedRow {
@@ -102,6 +126,8 @@ export interface VideoFilters {
   size_max?: number;
   sort?: SortMode;
   cursor?: string | null;
+  /** When true, the API response includes top people per video (for face-dot rendering). */
+  include_people?: boolean;
 }
 
 export interface JobRow {

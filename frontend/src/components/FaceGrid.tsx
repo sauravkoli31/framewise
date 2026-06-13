@@ -48,7 +48,7 @@ function FaceTile({ f, on, onToggle }: {
       className={`group relative aspect-square rounded overflow-hidden border-2 transition
         focus:outline-hidden focus-visible:ring-2 focus-visible:ring-ring ${
           on
-            ? "border-brand"
+            ? "border-primary"
             : "border-transparent opacity-40 hover:opacity-70 hover:border-border"
         }`}
     >
@@ -59,7 +59,7 @@ function FaceTile({ f, on, onToggle }: {
         className="w-full h-full object-cover"
       />
       {on ? (
-        <span className="absolute top-0.5 right-0.5 text-[10px] bg-brand text-black px-1 rounded leading-none py-0.5">
+        <span className="absolute top-0.5 right-0.5 text-[10px] bg-primary text-primary-foreground px-1 rounded leading-none py-0.5">
           ✓
         </span>
       ) : (

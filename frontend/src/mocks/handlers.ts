@@ -171,6 +171,12 @@ export const handlers = [
                  detail: "Same-person and different-person faces look about equally similar." },
     } })),
 
+  http.get("/api/library/stats", () =>
+    HttpResponse.json({ ok: true, data: { videos: 12, faces: 47, people: 3 } })),
+
+  http.get("/api/library/continue", () =>
+    HttpResponse.json({ ok: true, data: { item: null } })),
+
   http.get("/api/progress", () =>
     HttpResponse.json({ ok: true, data: {
       updated_at: "2026-06-12T12:00:00Z",

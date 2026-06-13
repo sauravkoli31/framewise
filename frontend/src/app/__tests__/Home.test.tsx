@@ -16,10 +16,21 @@ function renderHome(initial = "/") {
   );
 }
 
+test("renders hero with display heading and library stats", async () => {
+  renderHome();
+  // hero h1 always present
+  expect(await screen.findByRole("heading", { level: 1, name: /recently added/i })).toBeInTheDocument();
+  // stats widget
+  expect(await screen.findByTestId("library-stats")).toBeInTheDocument();
+  // eyebrow label
+  expect(screen.getByText("Your library")).toBeInTheDocument();
+});
+
 test("renders feed rows with their titles and cards when query is empty", async () => {
   renderHome();
-  expect(await screen.findByText("Recently added")).toBeInTheDocument();
-  expect(screen.getByText("Unwatched")).toBeInTheDocument();
+  // feed section h2 for "Recently added" row
+  expect(await screen.findByRole("heading", { level: 2, name: /recently added/i })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { level: 2, name: /unwatched/i })).toBeInTheDocument();
   const links = await screen.findAllByRole("link");
   expect(links.some((a) => a.getAttribute("href") === "/library/1")).toBe(true);
 });
@@ -32,25 +43,30 @@ test("shows empty state when there are no rows", async () => {
 
 test("search box is present alongside the curated feed", async () => {
   renderHome();
-  expect(await screen.findByText("Recently added")).toBeInTheDocument();
+  // feed section visible
+  expect(await screen.findByRole("heading", { level: 2, name: /recently added/i })).toBeInTheDocument();
   expect(screen.getByRole("searchbox")).toBeInTheDocument();
 });
 
 test("typing a query replaces the feed with the shared results grid", async () => {
   renderHome();
-  // feed first
-  expect(await screen.findByText("Recently added")).toBeInTheDocument();
+  // feed first — h2 row heading visible
+  expect(await screen.findByRole("heading", { level: 2, name: /recently added/i })).toBeInTheDocument();
   fireEvent.change(screen.getByRole("searchbox"), { target: { value: "video-1" } });
-  // results grid appears; curated feed row disappears
+  // results grid appears; curated feed row h2 disappears (hero h1 stays)
   expect(await screen.findByTestId("video-results")).toBeInTheDocument();
-  await waitFor(() => expect(screen.queryByText("Recently added")).not.toBeInTheDocument());
+  await waitFor(() =>
+    expect(screen.queryByRole("heading", { level: 2, name: /recently added/i })).not.toBeInTheDocument(),
+  );
   expect(await screen.findByText("video-1.mp4")).toBeInTheDocument();
 });
 
 test("a pre-seeded query in the URL shows results immediately, not the feed", async () => {
   renderHome("/?q=video-2");
   expect(await screen.findByText("video-2.mp4")).toBeInTheDocument();
-  expect(screen.queryByText("Recently added")).not.toBeInTheDocument();
+  // feed row h2 not shown; hero h1 is still present
+  expect(screen.queryByRole("heading", { level: 2, name: /recently added/i })).not.toBeInTheDocument();
+  expect(screen.getByRole("heading", { level: 1, name: /recently added/i })).toBeInTheDocument();
   expect((screen.getByRole("searchbox") as HTMLInputElement).value).toBe("video-2");
 });
 
@@ -58,5 +74,6 @@ test("clearing the query returns to the curated feed", async () => {
   renderHome("/?q=video-1");
   expect(await screen.findByText("video-1.mp4")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: /clear search/i }));
-  expect(await screen.findByText("Recently added")).toBeInTheDocument();
+  // feed row h2 returns
+  expect(await screen.findByRole("heading", { level: 2, name: /recently added/i })).toBeInTheDocument();
 });

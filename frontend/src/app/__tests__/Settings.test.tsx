@@ -2,11 +2,18 @@ import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { http, HttpResponse } from "msw";
 import { server } from "../../mocks/server";
+import { ThemeProvider } from "../../theme/ThemeProvider";
 import { Settings } from "../Settings";
 
 function renderSettings() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(<QueryClientProvider client={client}><Settings /></QueryClientProvider>);
+  return render(
+    <ThemeProvider>
+      <QueryClientProvider client={client}>
+        <Settings />
+      </QueryClientProvider>
+    </ThemeProvider>,
+  );
 }
 
 test("lists sources and can add one", async () => {
@@ -65,4 +72,9 @@ test("delete is a no-op when not confirmed", async () => {
   await new Promise((r) => setTimeout(r, 30));
   expect(deleted).toBe(false);
   vi.restoreAllMocks();
+});
+
+test("appearance section renders the theme toggle", async () => {
+  renderSettings();
+  expect(await screen.findByRole("button", { name: /toggle light or dark theme/i })).toBeInTheDocument();
 });

@@ -48,15 +48,15 @@ export function FilterMenu({
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
-        className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-md border text-sm
-                    transition ${hasBadge ? "border-ring text-ring" : "border-border bg-background hover:bg-accent hover:text-accent-foreground"}`}
+        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border text-[14px]
+                    transition ${hasBadge ? "border-ring text-ring" : "border-border bg-card hover:bg-accent hover:text-accent-foreground"}`}
       >
         {label}
         {hasBadge && (
           <span
             data-testid={testid ? `${testid}-badge` : undefined}
             className="min-w-[1.1rem] h-[1.1rem] px-1 grid place-items-center rounded-full
-                       bg-brand text-black text-[10px] font-semibold leading-none"
+                       bg-primary text-primary-foreground text-[13px] font-semibold leading-none"
           >
             {typeof badge === "number" ? badge : ""}
           </span>

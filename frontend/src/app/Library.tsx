@@ -53,7 +53,14 @@ export function Library() {
   );
 
   return (
-    <div data-testid="library" className="space-y-4">
+    <div data-testid="library" className="space-y-6">
+      {/* Page header */}
+      <div className="space-y-0.5">
+        <p className="text-eyebrow">Video library</p>
+        <h1 className="font-display text-3xl font-bold tracking-tight">Library</h1>
+      </div>
+
+      {/* Toolbar row: search + filter/sort chips */}
       <div className="flex flex-wrap items-center gap-3">
         <div className="w-full max-w-[340px]">
           <SearchBar value={filters.q ?? ""} onChange={(q) => update({ q })} />

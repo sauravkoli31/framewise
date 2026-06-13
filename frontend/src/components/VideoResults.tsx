@@ -17,6 +17,9 @@ export function VideoResults({
   filters: VideoFilters;
   height?: string;
 }) {
+  // Always request people so VideoCard can render face-dots. Merging here means
+  // both Library and Home-search get face-dots without callers having to repeat it.
+  const filtersWithPeople: VideoFilters = { ...filters, include_people: true };
   const {
     data,
     isLoading,
@@ -25,7 +28,7 @@ export function VideoResults({
     fetchNextPage,
     hasNextPage,
     isFetchingNextPage,
-  } = useVideos(filters);
+  } = useVideos(filtersWithPeople);
 
   const items = data?.pages.flatMap((p) => p.items) ?? [];
 

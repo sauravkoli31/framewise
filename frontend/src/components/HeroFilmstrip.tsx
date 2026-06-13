@@ -18,7 +18,7 @@ export function HeroFilmstrip({ items, overflow, onJump, disabled }: HeroFilmstr
   if (items.length === 0) return null;
   return (
     <div data-testid="hero-filmstrip" className="flex items-center justify-center gap-2">
-      <span className="text-xs text-muted-foreground">Up next:</span>
+      <span className="text-eyebrow">Up next</span>
       {items.map((it) => {
         const src = artifactUrl("hero_crops", it.hero_sha) ?? artifactUrl("crops", it.sample);
         return (

@@ -48,6 +48,9 @@ def create_app(serve_spa: bool = True) -> FastAPI:
     from framewise.api.routers import clustering as clustering_router
     app.include_router(clustering_router.router, prefix="/api")
 
+    from framewise.api.routers import library as library_router
+    app.include_router(library_router.router, prefix="/api")
+
     # Serve the built SPA (history fallback) when present. Registered AFTER the
     # API routes so /api/* and /openapi.json take precedence over the catch-all.
     # serve_spa=False is used by the API contract test so the static catch-all

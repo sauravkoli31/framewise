@@ -3,6 +3,20 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useSources, useAddSource, useRescanSource, useRebuildSource, useDeleteSource } from "../hooks/queries/sources";
 import { HardwareStatus } from "../components/HardwareStatus";
+import { ThemeToggle } from "../components/ThemeToggle";
+
+// ── Shared panel wrapper ────────────────────────────────────────────────────
+function Panel({ label, title, children }: { label: string; title: string; children: React.ReactNode }) {
+  return (
+    <section className="bg-card border border-border rounded-[10px] p-5 space-y-4">
+      <div>
+        <p className="text-eyebrow mb-0.5">{label}</p>
+        <h2 className="font-display text-lg font-bold tracking-tight">{title}</h2>
+      </div>
+      {children}
+    </section>
+  );
+}
 
 export function Settings() {
   const [subPath, setSubPath] = useState("");
@@ -25,16 +39,34 @@ export function Settings() {
   });
 
   const sources = data?.items ?? [];
+
   return (
     <div className="max-w-2xl space-y-6">
-      <section>
-        <h1 className="text-xl font-bold mb-3">Sources</h1>
+      {/* Page header */}
+      <div>
+        <p className="text-eyebrow mb-1">Configuration</p>
+        <h1 className="font-display text-2xl font-bold tracking-tight">Settings</h1>
+      </div>
+
+      {/* ── Appearance ─────────────────────────────────────────────────── */}
+      <Panel label="Appearance" title="Theme">
+        <div className="flex items-center justify-between gap-4">
+          <div>
+            <p className="text-sm font-medium">Color theme</p>
+            <p className="text-meta mt-0.5">Switch between light and dark mode.</p>
+          </div>
+          <ThemeToggle />
+        </div>
+      </Panel>
+
+      {/* ── Sources ────────────────────────────────────────────────────── */}
+      <Panel label="Sources" title="Video libraries">
         <ul className="space-y-2">
           {sources.map((s) => (
-            <li key={s.id} className="flex items-center justify-between rounded-lg border bg-card px-4 py-3">
+            <li key={s.id} className="flex items-center justify-between rounded-lg border border-border bg-muted/30 px-4 py-3">
               <div>
-                <p className="font-medium">{s.label}</p>
-                <p className="text-xs opacity-60">{s.root_path} · {s.status}</p>
+                <p className="text-sm font-medium">{s.label}</p>
+                <p className="text-meta mt-0.5">{s.root_path} · {s.status}</p>
               </div>
               <div className="flex gap-2">
                 <Button type="button" variant="outline" size="sm"
@@ -54,30 +86,34 @@ export function Settings() {
               </div>
             </li>
           ))}
-          {sources.length === 0 && <li className="opacity-60 text-sm">No sources yet.</li>}
+          {sources.length === 0 && (
+            <li className="text-meta">No sources yet.</li>
+          )}
         </ul>
-      </section>
+      </Panel>
 
-      <section>
-        <h2 className="font-semibold mb-2">Add a source</h2>
-        <form onSubmit={(e) => { e.preventDefault(); add.mutate({ sub_path: subPath, label }); }} className="space-y-2">
-          <label htmlFor="source-path" className="block text-sm">Folder (under the configured media roots)
+      {/* ── Add source ─────────────────────────────────────────────────── */}
+      <Panel label="Sources" title="Add a source">
+        <form onSubmit={(e) => { e.preventDefault(); add.mutate({ sub_path: subPath, label }); }} className="space-y-3">
+          <label htmlFor="source-path" className="block text-sm">
+            Folder (under the configured media roots)
             <Input id="source-path" value={subPath} onChange={(e) => setSubPath(e.target.value)}
               className="mt-1" placeholder="home/2024" />
           </label>
-          <label htmlFor="source-label" className="block text-sm">Label
+          <label htmlFor="source-label" className="block text-sm">
+            Label
             <Input id="source-label" value={label} onChange={(e) => setLabel(e.target.value)}
               className="mt-1" placeholder="Home videos" />
           </label>
-          {err && <p className="text-sm text-red-400">{err}</p>}
+          {err && <p className="text-sm text-destructive">{err}</p>}
           <Button type="submit" disabled={add.isPending || !subPath || !label}>Add source</Button>
         </form>
-      </section>
+      </Panel>
 
-      <section>
-        <h2 className="font-semibold mb-2">Hardware</h2>
+      {/* ── Hardware ───────────────────────────────────────────────────── */}
+      <Panel label="System" title="Hardware">
         <HardwareStatus />
-      </section>
+      </Panel>
     </div>
   );
 }

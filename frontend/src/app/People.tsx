@@ -24,7 +24,7 @@ function ReviewBanner() {
       <span className="text-sm">
         {total} face group{total === 1 ? "" : "s"} waiting to be named
       </span>
-      <Button asChild variant="link" size="sm" className="shrink-0 text-brand">
+      <Button asChild variant="link" size="sm" className="shrink-0 text-primary">
         <Link to="/review">Review now →</Link>
       </Button>
     </div>
@@ -42,7 +42,7 @@ function PersonCard({ p }: { p: Person }) {
       <Link to={`/library?people=${p.id}`} className="block aspect-square bg-black/40">
         {cover
           ? <img src={cover} alt={p.name} className="w-full h-full object-cover" />
-          : <div className="w-full h-full grid place-items-center text-white/30 text-xs">no face</div>}
+          : <div className="w-full h-full grid place-items-center text-white/30 text-[13px]">no face</div>}
       </Link>
       <div className="p-2">
         {editing ? (
@@ -54,13 +54,13 @@ function PersonCard({ p }: { p: Person }) {
           </form>
         ) : (
           <div className="flex items-center justify-between gap-2">
-            <Link to={`/library?people=${p.id}`} className="truncate text-sm hover:text-brand">{p.name}</Link>
+            <Link to={`/library?people=${p.id}`} className="truncate text-sm hover:text-primary">{p.name}</Link>
             <Button type="button" variant="ghost" size="xs"
               onClick={() => { setName(p.name); setEditing(true); }}
               aria-label={`Rename ${p.name}`}>rename</Button>
           </div>
         )}
-        <p className="text-xs opacity-50">in {p.video_count} video{p.video_count === 1 ? "" : "s"}</p>
+        <p className="text-[13px] opacity-50">in {p.video_count} video{p.video_count === 1 ? "" : "s"}</p>
       </div>
     </div>
   );
@@ -72,9 +72,14 @@ export function People() {
   const [tile, setTile] = useTileSize("people-tile", 150);
   if (isLoading) return <div className="opacity-60">Loading…</div>;
   const people = data?.items ?? [];
+  const count = people.length;
   if (people.length === 0) {
     return (
       <>
+        <header className="mb-6">
+          <p className="text-eyebrow mb-1">People</p>
+          <h1 className="font-display text-3xl font-bold tracking-tight">No people yet</h1>
+        </header>
         <ReviewBanner />
         <div className="mb-4">
           <ClusteringQualityCard />
@@ -86,6 +91,10 @@ export function People() {
   }
   return (
     <>
+      <header className="mb-6">
+        <p className="text-eyebrow mb-1">{count} {count === 1 ? "person" : "people"}</p>
+        <h1 className="font-display text-3xl font-bold tracking-tight">People</h1>
+      </header>
       <ReviewBanner />
       <div className="mb-4">
         <ClusteringQualityCard />

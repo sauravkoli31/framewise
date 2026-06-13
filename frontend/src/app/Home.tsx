@@ -1,6 +1,8 @@
 import { useCallback, useMemo } from "react";
 import { useSearchParams } from "react-router-dom";
+import { ContinueCard } from "../components/ContinueCard";
 import { EmptyState } from "../components/EmptyState";
+import { LibraryStats } from "../components/LibraryStats";
 import { SearchBar } from "../components/SearchBar";
 import { VideoCard } from "../components/VideoCard";
 import { VideoResults } from "../components/VideoResults";
@@ -28,6 +30,17 @@ export function Home() {
     [setParams],
   );
 
+  const hero = (
+    <section className="fw-rise grid items-end gap-10 border-b border-border pb-9 md:grid-cols-2">
+      <div>
+        <p className="text-eyebrow mb-4">Your library</p>
+        <h1 className="font-display text-4xl font-extrabold tracking-tight md:text-5xl">Recently added</h1>
+        <div className="mt-7"><LibraryStats /></div>
+      </div>
+      <ContinueCard />
+    </section>
+  );
+
   const bar = (
     <div className="w-full max-w-[340px]">
       <SearchBar value={q} onChange={setQuery} />
@@ -39,21 +52,23 @@ export function Home() {
   if (searching) {
     return (
       <div data-testid="home" className="space-y-4">
+        {hero}
         {bar}
         <VideoResults filters={filters} />
       </div>
     );
   }
 
-  return <HomeFeed bar={bar} />;
+  return <HomeFeed hero={hero} bar={bar} />;
 }
 
-function HomeFeed({ bar }: { bar: React.ReactNode }) {
+function HomeFeed({ hero, bar }: { hero: React.ReactNode; bar: React.ReactNode }) {
   const { data, isLoading, isError } = useFeed();
 
   if (isLoading) {
     return (
-      <div data-testid="home" className="space-y-4">
+      <div data-testid="home" className="space-y-8">
+        {hero}
         {bar}
         <div className="opacity-60">Loading…</div>
       </div>
@@ -61,16 +76,18 @@ function HomeFeed({ bar }: { bar: React.ReactNode }) {
   }
   if (isError) {
     return (
-      <div data-testid="home" className="space-y-4">
+      <div data-testid="home" className="space-y-8">
+        {hero}
         {bar}
-        <EmptyState title="Couldn’t load your library" hint="Is the Framewise server running?" />
+        <EmptyState title="Couldn't load your library" hint="Is the Framewise server running?" />
       </div>
     );
   }
   const rows = data?.rows ?? [];
   if (rows.length === 0) {
     return (
-      <div data-testid="home" className="space-y-4">
+      <div data-testid="home" className="space-y-8">
+        {hero}
         {bar}
         <EmptyState
           title="Nothing here yet"
@@ -81,10 +98,11 @@ function HomeFeed({ bar }: { bar: React.ReactNode }) {
   }
   return (
     <div data-testid="home" className="space-y-8">
+      {hero}
       {bar}
       {rows.map((row) => (
         <section key={row.key}>
-          <h2 className="text-lg font-semibold mb-3">{row.title}</h2>
+          <h2 className="font-display text-2xl font-bold tracking-tight mb-3">{row.title}</h2>
           <div className="flex gap-3 overflow-x-auto pb-2">
             {row.videos.map((c) => (
               <div key={c.id} className="w-56 shrink-0">

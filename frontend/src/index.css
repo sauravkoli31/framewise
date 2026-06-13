@@ -2,10 +2,8 @@
 @import "tw-animate-css";
 
 @theme {
-  /* The one surviving pre-shadcn token: the brand cyan used for selected/active
-     affordances (badges, selected chips, active nav). Everything else maps
-     through the shadcn variables below. */
-  --color-brand: #7dd3fc;
+  --font-display: "Schibsted Grotesk Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Hanken Grotesk Variable", ui-sans-serif, system-ui, sans-serif;
 }
 
 @theme inline {
@@ -28,44 +26,92 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+  --color-hair: var(--hair);
+  --color-hair2: var(--hair2);
+  --color-tile: var(--tile);
+  --color-tile2: var(--tile2);
+  --color-brand: var(--acc);
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
 }
 
+/* shadcn token MAPPING (static; resolves through the per-theme palette vars). */
 :root {
+  --radius: 0.625rem;
+  --background: var(--bg);
+  --foreground: var(--fg);
+  --card: var(--surface);
+  --card-foreground: var(--fg);
+  --popover: var(--surface);
+  --popover-foreground: var(--fg);
+  --primary: var(--acc);
+  --primary-foreground: var(--accfg);
+  --secondary: var(--surface2);
+  --secondary-foreground: var(--fg);
+  --muted: var(--surface2);
+  --muted-foreground: var(--dim);
+  --accent: var(--surface2);
+  --accent-foreground: var(--fg);
+  --destructive: #dc2626;
+  --destructive-foreground: #ffffff;
+  --border: var(--hair);
+  --input: var(--hair);
+  --ring: var(--acc);
+}
+
+/* Daylight (light) — default + explicit. */
+:root, :root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f4f3ef;  --surface: #fffdf9;  --surface2: #eceae4;
+  --fg: #141310;  --dim: #6c695f;
+  --hair: rgba(0,0,0,.11);  --hair2: rgba(0,0,0,.19);
+  --acc: #0e7490;  --accfg: #ffffff;
+  --tile: #e6e4dc;  --tile2: #d9d6cd;  --grain: .04;
+}
+
+/* Mono Noir (dark). */
+:root[data-theme="dark"] {
   color-scheme: dark;
-  --radius: 0.5rem;
-  --background: #0b0d10;
-  --foreground: #f4f4f5;
-  --card: #15191f;
-  --card-foreground: #f4f4f5;
-  --popover: #15191f;
-  --popover-foreground: #f4f4f5;
-  --primary: #7dd3fc;
-  --primary-foreground: #0b0d10;
-  --secondary: #1f242c;
-  --secondary-foreground: #f4f4f5;
-  --muted: #1f242c;
-  --muted-foreground: #a1a1aa;
-  --accent: #1f242c;
-  --accent-foreground: #f4f4f5;
-  --destructive: #ef4444;
-  --destructive-foreground: #fafafa;
-  --border: rgba(255, 255, 255, 0.15);
-  --input: rgba(255, 255, 255, 0.15);
-  --ring: #7dd3fc;
+  --bg: #09090a;  --surface: #141619;  --surface2: #1b1d21;
+  --fg: #f2f2f3;  --dim: #9598a0;
+  --hair: rgba(255,255,255,.10);  --hair2: rgba(255,255,255,.17);
+  --acc: #7dd3fc;  --accfg: #06222e;
+  --tile: #191b1f;  --tile2: #23252a;  --grain: .05;
 }
 
 @layer base {
-  /* Tailwind v4 defaults bare `border`/`divide` color to currentColor (white
-     here), which shadcn components rely on being overridden. This is the
-     standard shadcn base layer the manual init skipped. */
-  * {
-    @apply border-border outline-ring/50;
+  * { @apply border-border outline-ring/50; }
+  body { @apply bg-background text-foreground; font-family: var(--font-sans); }
+}
+
+@layer components {
+  /* Type scale — 13px hard floor, "Grotesk caps" labels. */
+  .text-eyebrow {
+    font-size: 13px; font-weight: 600; text-transform: uppercase;
+    letter-spacing: 0.075em; color: var(--muted-foreground);
   }
-  body {
-    @apply bg-background text-foreground;
+  .text-meta {
+    font-size: 13px; font-weight: 500; font-variant-numeric: tabular-nums;
+    color: var(--muted-foreground);
   }
+}
+
+/* Atmosphere: film grain + accent glow. Fixed, behind content, no pointer events. */
+.fw-grain {
+  position: fixed; inset: 0; pointer-events: none; z-index: 0; opacity: var(--grain);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+.fw-glow {
+  position: fixed; inset: 0; pointer-events: none; z-index: 0;
+  background: radial-gradient(55% 45% at 88% -8%, color-mix(in srgb, var(--acc) 12%, transparent), transparent 70%);
+}
+
+/* Staggered grid reveal — opt-in via .fw-rise; respects reduced motion. */
+@keyframes fw-rise { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
+.fw-rise { animation: fw-rise 0.5s ease both; }
+@media (prefers-reduced-motion: reduce) {
+  .fw-rise { animation: none; }
+  * { transition: none !important; }
 }
