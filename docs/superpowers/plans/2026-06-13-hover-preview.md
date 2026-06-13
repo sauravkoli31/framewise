@@ -74,41 +74,35 @@ git commit -m "feat(media): preview_path helper (previews/<hash>.webp)"
 
 ---
 
-### Task 2: `make_preview_webp` encoder
+### Task 2: `make_preview_webp` encoder (Pillow) + `pillow` as a base dependency
 
 **Files:**
+- Modify: `backend/pyproject.toml`
 - Create: `backend/framewise/media/preview.py`
 - Test: `backend/tests/test_preview_encode.py`
 
-- [ ] **Step 1: Write the failing test.** Create `backend/tests/test_preview_encode.py`:
+> **Why Pillow, not ffmpeg:** WebP is an optional ffmpeg codec that many builds omit (notably Homebrew's `ffmpeg`, which has no `libwebp`), so `-c:v libwebp` fails on the dev machine and any host without it. Pillow bundles its own libwebp and produces animated WebP everywhere (macOS, Linux, Docker). PIL is not an ML lib, so the API still boots ml-free.
+
+- [ ] **Step 1: Move `pillow` to base dependencies.** In `backend/pyproject.toml`, delete the `"pillow>=10.0",` line from the `[project.optional-dependencies]` ML group and add `"pillow>=10.0",` to the base `[project]` `dependencies = [ ... ]` list. Verify: `cd backend && .venv/bin/python -c "import PIL, sys; print('PIL', PIL.__version__); print('ml-free:', not any(m in sys.modules for m in ('sklearn','onnxruntime','cv2')))"` → prints a version and `ml-free: True`.
+
+- [ ] **Step 2: Write the failing test.** Create `backend/tests/test_preview_encode.py` (input JPEGs are made with Pillow — no ffmpeg, so this never skips):
 ```python
-import shutil
-import subprocess
 from pathlib import Path
 
 import pytest
+from PIL import Image
 
 from framewise.media.preview import make_preview_webp
 
 
-def _ffmpeg() -> str:
-    exe = shutil.which("ffmpeg")
-    if exe is None:
-        pytest.skip("ffmpeg not on PATH")
-    return exe
-
-
-def _solid_jpeg(path: Path, color: str) -> None:
-    subprocess.run(
-        [_ffmpeg(), "-nostdin", "-y", "-f", "lavfi",
-         "-i", f"color=c={color}:s=320x180:d=1", "-frames:v", "1", str(path)],
-        check=True, capture_output=True)
+def _jpeg(path: Path, color: str) -> None:
+    Image.new("RGB", (320, 180), color).save(path, format="JPEG")
 
 
 def test_make_preview_webp_returns_animated_webp(tmp_path):
     paths = []
     for i, c in enumerate(["red", "green", "blue", "yellow"]):
-        p = tmp_path / f"f{i}.jpg"; _solid_jpeg(p, c); paths.append(p)
+        p = tmp_path / f"f{i}.jpg"; _jpeg(p, c); paths.append(p)
     data = make_preview_webp(paths)
     # WebP container magic + animation marker.
     assert data[:4] == b"RIFF" and data[8:12] == b"WEBP"
@@ -120,68 +114,52 @@ def test_make_preview_webp_empty_raises():
         make_preview_webp([])
 ```
 
-- [ ] **Step 2: Run it — fails.** `cd backend && .venv/bin/pytest tests/test_preview_encode.py -v` → ImportError.
+- [ ] **Step 3: Run it — fails.** `cd backend && .venv/bin/pytest tests/test_preview_encode.py -v` → ImportError (`make_preview_webp` undefined).
 
-- [ ] **Step 3: Implement.** Create `backend/framewise/media/preview.py`:
+- [ ] **Step 4: Implement.** Create `backend/framewise/media/preview.py`:
 ```python
 """Assemble a looping, muted, low-res animated WebP from a video's already-
-sampled preview-frame JPEGs. ffmpeg-only (no ML), so the API stays ml-free.
-
-Frames are streamed to ffmpeg via image2pipe (no temp dir), mirroring
-thumbnail.py. Output goes to a temp .webp FILE rather than a pipe: the animated
-WebP muxer needs a seekable output to backfill the ANIM frame count."""
-import os
-import shutil
-import subprocess
-import tempfile
-import uuid
+sampled preview-frame JPEGs, using Pillow. Pillow bundles its own libwebp, so
+this works regardless of the host ffmpeg build (many omit libwebp). PIL is not
+an ML lib, so the API still boots ml-free. No subprocess."""
+import io
 from pathlib import Path
 
-PLAY_FPS = 10      # playback rate of the loop (display fps, not the sampling rate)
+from PIL import Image
+
+PLAY_FPS = 10      # loop playback rate (display fps)
 WIDTH = 320        # output width; height auto (keeps aspect)
-QUALITY = 50       # libwebp -q:v (0..100); 50 is a good size/quality balance
-
-
-def _ffmpeg() -> str:
-    exe = shutil.which("ffmpeg")
-    if exe is None:
-        raise RuntimeError("ffmpeg not found on PATH")
-    return exe
+QUALITY = 50       # WebP quality (0..100); 50 balances size/quality
+_FRAME_MS = max(1, round(1000 / PLAY_FPS))   # per-frame display duration
 
 
 def make_preview_webp(frame_jpeg_paths: list[Path]) -> bytes:
-    """Encode the ordered JPEGs into a single looping animated WebP and return
-    its bytes. Raises ValueError if no frames, RuntimeError if ffmpeg fails."""
+    """Encode the ordered JPEG frames into one looping animated WebP and return
+    its bytes. Raises ValueError if no frames."""
     if not frame_jpeg_paths:
         raise ValueError("no frames to encode")
-    blob = b"".join(Path(p).read_bytes() for p in frame_jpeg_paths)
-    tmp = Path(tempfile.gettempdir()) / f"fw-preview-{uuid.uuid4().hex}.webp"
-    try:
-        subprocess.run(
-            [_ffmpeg(), "-nostdin", "-y", "-f", "image2pipe",
-             "-framerate", str(PLAY_FPS), "-i", "pipe:0",
-             "-vf", f"scale={WIDTH}:-2:flags=lanczos",
-             "-loop", "0", "-an",
-             "-c:v", "libwebp", "-q:v", str(QUALITY), "-compression_level", "6",
-             str(tmp)],
-            input=blob, check=True, capture_output=True, timeout=120)
-        data = tmp.read_bytes()
-        if not data:
-            raise RuntimeError("ffmpeg produced an empty webp")
-        return data
-    finally:
-        try:
-            os.unlink(tmp)
-        except FileNotFoundError:
-            pass
+    frames: list[Image.Image] = []
+    for p in frame_jpeg_paths:
+        im = Image.open(p).convert("RGB")
+        if im.width != WIDTH:
+            height = max(1, round(im.height * WIDTH / im.width))
+            im = im.resize((WIDTH, height))
+        frames.append(im)
+    buf = io.BytesIO()
+    frames[0].save(buf, format="WEBP", save_all=True, append_images=frames[1:],
+                   duration=_FRAME_MS, loop=0, quality=QUALITY, method=4)
+    data = buf.getvalue()
+    if not data:
+        raise RuntimeError("Pillow produced an empty webp")
+    return data
 ```
 
-- [ ] **Step 4: Run it — passes.** `cd backend && .venv/bin/pytest tests/test_preview_encode.py -v` → 2 passed (or skipped if no ffmpeg).
+- [ ] **Step 5: Run it — passes.** `cd backend && .venv/bin/pytest tests/test_preview_encode.py -v` → 2 passed.
 
-- [ ] **Step 5: Commit.**
+- [ ] **Step 6: Commit.**
 ```bash
-git add backend/framewise/media/preview.py backend/tests/test_preview_encode.py
-git commit -m "feat(media): make_preview_webp — animated webp from sampled frames"
+git add backend/pyproject.toml backend/framewise/media/preview.py backend/tests/test_preview_encode.py
+git commit -m "feat(media): make_preview_webp via Pillow + pillow as base dep"
 ```
 
 ---
@@ -195,24 +173,15 @@ git commit -m "feat(media): make_preview_webp — animated webp from sampled fra
 
 - [ ] **Step 1: Write the failing test.** Create `backend/tests/test_api_preview.py`:
 ```python
-import shutil
-import subprocess
 from pathlib import Path
 
-import pytest
+from PIL import Image
 from fastapi.testclient import TestClient
 from framewise.api.app import create_app
 from framewise.api.deps import get_engine
 from framewise.contracts.paths import ArtifactKind, artifact_path, preview_path
 from framewise.db.models import Base, Source, Video, PreviewFrame
 from framewise.db.session import make_session_factory
-
-
-def _ffmpeg() -> str:
-    exe = shutil.which("ffmpeg")
-    if exe is None:
-        pytest.skip("ffmpeg not on PATH")
-    return exe
 
 
 def _client(monkeypatch, tmp_path):
@@ -230,9 +199,7 @@ def _write_preview_frame(data_dir: Path, sha: str, color: str) -> None:
     read it back during generation."""
     dest = artifact_path(data_dir, ArtifactKind.PREVIEW, sha)
     dest.parent.mkdir(parents=True, exist_ok=True)
-    subprocess.run([_ffmpeg(), "-nostdin", "-y", "-f", "lavfi",
-                    "-i", f"color=c={color}:s=320x180:d=1", "-frames:v", "1", str(dest)],
-                   check=True, capture_output=True)
+    Image.new("RGB", (320, 180), color).save(dest, format="JPEG")
 
 
 def _seed(eng, data_dir, *, with_frames=True) -> int:
@@ -283,8 +250,8 @@ def test_preview_404_when_no_frames_yet(monkeypatch, tmp_path):
 ```python
 """On-demand hover-preview WebP. Generates a looping animated WebP from a video's
 already-sampled preview frames the first time it's requested, caches it on disk
-(keyed by content hash), and serves the cache thereafter. ffmpeg + ORM only — no
-ML imports, so the API still boots ml-free."""
+(keyed by content hash), and serves the cache thereafter. Pillow + ORM only — no
+heavy-ML imports (sklearn/onnxruntime/cv2), so the API still boots ml-free."""
 import asyncio
 import os
 import uuid
@@ -370,7 +337,7 @@ async def preview(video_id: int):
     app.include_router(preview_router.router, prefix="/api")
 ```
 
-- [ ] **Step 5: Run it — passes.** `cd backend && .venv/bin/pytest tests/test_api_preview.py -v` → 3 passed (or skipped without ffmpeg).
+- [ ] **Step 5: Run it — passes.** `cd backend && .venv/bin/pytest tests/test_api_preview.py -v` → 3 passed.
 
 - [ ] **Step 6: Verify ml-free.** `cd backend && .venv/bin/python -c "import framewise.api.routers.preview, sys; print('sklearn' in sys.modules, 'onnxruntime' in sys.modules, 'cv2' in sys.modules)"` → `False False False`.
 
@@ -644,8 +611,8 @@ git commit -m "feat(ui): VideoCard hover-preview overlay"
 ---
 
 ## Notes for the implementer
-- **No new dependencies.** Everything uses the already-required ffmpeg (with libwebp, which ships in standard/Docker ffmpeg builds) and existing libs.
-- **Animated-webp encoder:** Task 2's test asserts the output contains an `ANIM` chunk. On most ffmpeg builds `-c:v libwebp` with multiple piped frames + `-loop 0` produces an animated webp. If your build emits a single-frame (non-`ANIM`) webp, switch the encoder to `-c:v libwebp_anim` (same other flags) — the test will tell you which your build needs.
+- **Dependency change:** `pillow` moves from the ML extras to the base `dependencies` (Task 2 Step 1) so the ml-free API/image can encode WebP. It's already installed in the dev venv; the change just makes it a declared base dep (and gets it into the Docker base-deps install). The ml-free boot gate is unaffected — it guards against sklearn/onnxruntime/cv2, not PIL.
+- **Animated-webp:** Task 2's test asserts an `ANIM` chunk. Pillow emits animated WebP when given `save_all=True` + `append_images=[...]` (verified working: a 4-frame save produces RIFF/WEBP with `ANIM`). The `features.check("webp_anim")` probe is unreliable on Pillow 12 (returns False even though saving works) — trust the actual save, which the test exercises.
 - **Preview frames must exist** for a preview to generate — videos processed before Task 4 have 15 frames (still works, slightly choppier); brand-new/unprocessed videos return 404 "not ready" and the card simply keeps its thumbnail. This is intended.
 - **Don't touch** the generic `/api/artifacts/{kind}/{sha}` route or add a DB migration — the preview cache is a derived file keyed by `content_hash`.
 - The dedup `_locks` defaultdict grows by one lock per distinct hashed video ever previewed — negligible for a local library; don't add eviction unless it ever matters.
