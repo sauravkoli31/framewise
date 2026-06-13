@@ -16,7 +16,6 @@ export function LibraryStats() {
   return (
     <div className="flex gap-9" data-testid="library-stats">
       <Stat n={data?.videos} label="Videos" />
-      <Stat n={data?.faces} label="Faces found" accent />
       <Stat n={data?.people} label="People" />
     </div>
   );

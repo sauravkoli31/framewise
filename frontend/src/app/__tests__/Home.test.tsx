@@ -26,6 +26,18 @@ test("renders hero with display heading and library stats", async () => {
   expect(screen.getByText("Your library")).toBeInTheDocument();
 });
 
+test("does not render a continue card in the hero", async () => {
+  // Even when the backend has a resume item, the hero must not show it.
+  server.use(http.get("*/api/library/continue", () =>
+    HttpResponse.json({ ok: true, data: { item: {
+      id: 9, filename: "resume.mp4", thumb_sha: null, duration: 100, position_s: 42, people: [],
+    } } })));
+  renderHome();
+  // wait until the feed has loaded (parallel continue query has resolved by now)
+  await screen.findByRole("heading", { level: 2, name: /unwatched/i });
+  expect(screen.queryByTestId("continue-card")).not.toBeInTheDocument();
+});
+
 test("renders feed rows with their titles and cards when query is empty", async () => {
   renderHome();
   // feed section h2 for "Recently added" row

@@ -1,6 +1,5 @@
 import { useCallback, useMemo } from "react";
 import { useSearchParams } from "react-router-dom";
-import { ContinueCard } from "../components/ContinueCard";
 import { EmptyState } from "../components/EmptyState";
 import { LibraryStats } from "../components/LibraryStats";
 import { SearchBar } from "../components/SearchBar";
@@ -31,13 +30,10 @@ export function Home() {
   );
 
   const hero = (
-    <section className="fw-rise grid items-end gap-10 border-b border-border pb-9 md:grid-cols-2">
-      <div>
-        <p className="text-eyebrow mb-4">Your library</p>
-        <h1 className="font-display text-4xl font-extrabold tracking-tight md:text-5xl">Recently added</h1>
-        <div className="mt-7"><LibraryStats /></div>
-      </div>
-      <ContinueCard />
+    <section className="fw-rise border-b border-border pb-9">
+      <p className="text-eyebrow mb-4">Your library</p>
+      <h1 className="font-display text-4xl font-extrabold tracking-tight md:text-5xl">Recently added</h1>
+      <div className="mt-7"><LibraryStats /></div>
     </section>
   );
 
