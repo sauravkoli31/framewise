@@ -2,7 +2,6 @@ import { render, screen, fireEvent, waitFor, within } from "@testing-library/rea
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryRouter, MemoryRouter, RouterProvider } from "react-router-dom";
 import { http, HttpResponse } from "msw";
-import { expect, test } from "vitest";
 import { Toaster } from "@/components/ui/sonner";
 import { ThemeProvider } from "../../theme/ThemeProvider";
 import { server } from "../../mocks/server";
@@ -428,7 +427,14 @@ test("clicking Undo calls the API and clears the toast", async () => {
 function renderReviewWithRouter(initial: string) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const r = createMemoryRouter([{ path: "/review", element: <Review /> }], { initialEntries: [initial] });
-  return render(<QueryClientProvider client={qc}><RouterProvider router={r} /></QueryClientProvider>);
+  return render(
+    <ThemeProvider>
+      <QueryClientProvider client={qc}>
+        <Toaster />
+        <RouterProvider router={r} />
+      </QueryClientProvider>
+    </ThemeProvider>,
+  );
 }
 
 test("review page with ?person filters the queue and shows a clearable chip", async () => {

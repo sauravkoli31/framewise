@@ -202,6 +202,14 @@ export function Review() {
 
   const collapse = useCallback(() => setExpanded(false), []);
 
+  const personChip = personId != null ? (
+    <span data-testid="review-person-filter"
+      className="inline-flex items-center gap-1 rounded-full border border-border px-2 py-0.5 text-[13px]">
+      Likely: {people?.items.find((p) => p.id === personId)?.name ?? `#${personId}`}
+      <Link to="/review" aria-label="Clear person filter" className="opacity-60 hover:opacity-100">✕</Link>
+    </span>
+  ) : null;
+
   // Skipped list for the in-review nav menu (1-based position within the queue).
   const skippedItems: SkippedItem[] = useMemo(
     () => items
@@ -241,13 +249,9 @@ export function Review() {
   if (items.length === 0) {
     return (
       <>
-        {personId != null && (
+        {personChip && (
           <div className="flex items-baseline gap-3 mb-2">
-            <span data-testid="review-person-filter"
-              className="inline-flex items-center gap-1 rounded-full border border-border px-2 py-0.5 text-[13px]">
-              Likely: {people?.items.find((p) => p.id === personId)?.name ?? `#${personId}`}
-              <Link to="/review" aria-label="Clear person filter" className="opacity-60 hover:opacity-100">✕</Link>
-            </span>
+            {personChip}
           </div>
         )}
         <EmptyState title="All caught up" hint="No face groups left to review." />
@@ -288,13 +292,7 @@ export function Review() {
           <div className="flex items-baseline justify-between gap-3">
             <div className="flex items-baseline gap-3">
               <h1 className="font-display text-xl font-bold tracking-tight">Who is this?</h1>
-              {personId != null && (
-                <span data-testid="review-person-filter"
-                  className="inline-flex items-center gap-1 rounded-full border border-border px-2 py-0.5 text-[13px]">
-                  Likely: {people?.items.find((p) => p.id === personId)?.name ?? `#${personId}`}
-                  <Link to="/review" aria-label="Clear person filter" className="opacity-60 hover:opacity-100">✕</Link>
-                </span>
-              )}
+              {personChip}
             </div>
             <span className="text-meta">
               {total} group{total === 1 ? "" : "s"} to review
