@@ -1,4 +1,3 @@
-import json
 import numpy as np
 from framewise.db.session import make_engine, make_session_factory
 from framewise.db.models import (Base, Source, Video, DetectionFrame, Face,
@@ -27,9 +26,10 @@ def _scaffold(s):
 
 
 def test_confidence_bands():
-    assert _confidence(0.50) == "strong"
-    assert _confidence(0.40) == "likely"
-    assert _confidence(0.33) == "possible"
+    from framewise.faces import cluster_config as cfg
+    assert _confidence(cfg.ASSIGN_COS) == "strong"
+    assert _confidence(cfg.SUGGEST_LIKELY_COS) == "likely"
+    assert _confidence(cfg.SUGGEST_LIKELY_COS - 0.001) == "possible"
 
 
 def test_suggests_confirmed_person_and_skips_provisional(tmp_path):
@@ -83,3 +83,38 @@ def test_missing_centroid_falls_back_to_faces(tmp_path):
         s.commit()
         out = cluster_suggestions(s, [c.id])
         assert out[c.id] and out[c.id][0]["person_id"] == mom.id
+
+
+def test_empty_cluster_ids_returns_empty(tmp_path):
+    Session = _setup(tmp_path)
+    with Session() as s:
+        assert cluster_suggestions(s, []) == {}
+
+
+def test_ranks_multiple_confirmed_people_by_score_and_caps_top_k(tmp_path):
+    Session = _setup(tmp_path)
+    with Session() as s:
+        v, fr = _scaffold(s)
+
+        def axis(i):
+            e = np.zeros(512, dtype=np.float32); e[i] = 1.0
+            return l2_normalize(e)
+
+        people = []
+        for pi in range(3):
+            p = Person(name=f"P{pi}"); s.add(p); s.flush()
+            for j in range(3):
+                _face(s, v.id, fr.id, pi * 10 + j, axis(pi), person_id=p.id, locked=True)
+            people.append(p)
+        # centroid mostly along axis0, partly axis1, nothing on axis2
+        blend = l2_normalize(axis(0) * 0.9 + axis(1) * 0.4)
+        c = FaceCluster(size=2, status="unreviewed", version=1,
+                        centroid=pack_embedding(blend)); s.add(c); s.flush()
+        s.commit()
+        out = cluster_suggestions(s, [c.id], top_k=2)
+        result = out[c.id]
+        assert result[0]["person_id"] == people[0].id          # closest first
+        assert len(result) <= 2                                  # top_k respected
+        assert people[2].id not in [g["person_id"] for g in result]  # below floor, excluded
+        scores = [g["score"] for g in result]
+        assert scores == sorted(scores, reverse=True)            # descending

@@ -25,7 +25,7 @@ def _cluster_centroid(session: Session, c: FaceCluster | None) -> np.ndarray | N
     passing faces if the column is empty (legacy clusters). None if neither."""
     if c is None:
         return None
-    if c.centroid:
+    if c.centroid is not None:
         return unpack_embedding(c.centroid)
     rows = session.execute(
         select(Face.embedding).where(Face.cluster_id == c.id,
@@ -44,6 +44,8 @@ def cluster_suggestions(session: Session, cluster_ids: list[int], *,
     person it likely is. Returns {cluster_id: [{person_id, name, score,
     confidence}, ...]} sorted by score desc. Reps + names are computed once.
     Provisional (unconfirmed) persons are never suggested."""
+    if not cluster_ids:
+        return {}
     confirmed = set(session.scalars(confirmed_person_ids_subq()).all())
     if not confirmed:
         return {cid: [] for cid in cluster_ids}
@@ -56,9 +58,11 @@ def cluster_suggestions(session: Session, cluster_ids: list[int], *,
     owner = np.concatenate([np.full(len(b), i) for i, b in enumerate(blocks)])
     names = dict(session.execute(
         select(Person.id, Person.name).where(Person.id.in_(pids))).all())
+    clusters = {c.id: c for c in session.scalars(
+        select(FaceCluster).where(FaceCluster.id.in_(cluster_ids)))}
     out: dict[int, list[dict]] = {}
     for cid in cluster_ids:
-        centroid = _cluster_centroid(session, session.get(FaceCluster, cid))
+        centroid = _cluster_centroid(session, clusters.get(cid))
         if centroid is None:
             out[cid] = []
             continue
