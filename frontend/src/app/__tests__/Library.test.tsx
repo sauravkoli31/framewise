@@ -221,3 +221,25 @@ test("hydrates the full filter set from the URL on load", async () => {
   // search box reflects the hydrated q
   expect((screen.getByRole("searchbox") as HTMLInputElement).value).toBe("foo");
 });
+
+test("Library shows the person-review banner for a single selected person", async () => {
+  server.use(
+    http.get("*/api/people", () =>
+      HttpResponse.json({ ok: true, data: { items: [
+        { id: 3, name: "Mom", cover_face_id: null, cover_crop_sha: null, video_count: 5 }] } })),
+    http.get("*/api/clusters/review", () =>
+      HttpResponse.json({ ok: true, data: { items: [], next_cursor: null, total: 2 } })),
+  );
+  renderLib("/library?people=3");
+  expect(await screen.findByTestId("person-review-banner")).toBeInTheDocument();
+});
+
+test("Library hides the person-review banner when two people are selected", async () => {
+  server.use(
+    http.get("*/api/clusters/review", () =>
+      HttpResponse.json({ ok: true, data: { items: [], next_cursor: null, total: 2 } })),
+  );
+  renderLib("/library?people=3,4");
+  await screen.findByTestId("library");
+  expect(screen.queryByTestId("person-review-banner")).not.toBeInTheDocument();
+});

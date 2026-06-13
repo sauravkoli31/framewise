@@ -6,6 +6,7 @@ import { SizeFilter } from "../components/SizeFilter";
 import { SortMenu } from "../components/SortMenu";
 import { PeopleStrip } from "../components/PeopleStrip";
 import { VideoResults } from "../components/VideoResults";
+import { PersonReviewBanner } from "../components/PersonReviewBanner";
 import type { VideoFilters } from "../lib/api/models";
 import { filtersFromParams, DEFAULT_SORT } from "../lib/videoFilters";
 
@@ -85,6 +86,10 @@ export function Library() {
         match={filters.match ?? "AND"}
         onChange={({ people, clusters, match }) => update({ people, clusters, match })}
       />
+
+      {filters.people?.length === 1 && !filters.clusters?.length && (
+        <PersonReviewBanner personId={filters.people[0]} />
+      )}
 
       <VideoResults filters={filters} />
     </div>
