@@ -312,6 +312,24 @@ export function Review() {
 
           <FaceGrid faces={faces} selected={selected} onToggle={toggle} tileMin={tile} />
 
+          {(current.suggestions ?? []).length > 0 && (
+            <div className="flex flex-wrap items-center gap-2" data-testid="suggestion-row">
+              <span className="text-meta">Suggestions:</span>
+              {(current.suggestions ?? []).map((sg) => (
+                <button
+                  key={sg.person_id}
+                  type="button"
+                  data-testid="suggestion-chip"
+                  className={quickBtn}
+                  disabled={busy}
+                  onClick={() => namePick({ person_id: sg.person_id })}
+                >
+                  {sg.name} <span className="opacity-50">· {sg.confidence}</span>
+                </button>
+              ))}
+            </div>
+          )}
+
           {/* Hero: Name ⇄ Merge combobox on its own boxed row (kept at a readable
               width — a full-page-wide text input would be awkward). */}
           <div className="border border-border rounded-[10px] p-3 bg-card max-w-2xl">
