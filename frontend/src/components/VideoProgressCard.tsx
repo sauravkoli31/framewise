@@ -1,5 +1,5 @@
 import type { ProgressVideo, ProgressStep } from "../lib/api/models";
-import { artifactUrl, formatBytes, formatDuration } from "../lib/format";
+import { artifactUrl, formatBytes, formatContainer, formatDuration } from "../lib/format";
 
 /** Friendly labels for the five pipeline steps, in pipeline order. */
 const STEP_LABELS: Record<ProgressStep["name"], string> = {
@@ -39,10 +39,7 @@ export function VideoProgressCard({ video: v }: { video: ProgressVideo }) {
   const invalid = v.valid === false;
   const active = !!v.current_step;
   const allDone = v.steps.length > 0 && v.steps.every((s) => s.state === "done");
-  // Prefer the file extension (clean, e.g. "MKV") over ffprobe's raw, comma-listed
-  // format_name; fall back to the container's first token when there's no extension.
-  const ext = v.filename.includes(".") ? v.filename.split(".").pop() ?? null : null;
-  const format = (ext || v.container?.split(",")[0] || null)?.toUpperCase() ?? null;
+  const format = formatContainer(v.filename, v.container);
   const meta = [
     format,
     v.size != null ? formatBytes(v.size) : null,

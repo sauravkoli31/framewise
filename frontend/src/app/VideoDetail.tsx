@@ -1,7 +1,7 @@
 import { Link, useParams } from "react-router-dom";
 import { Player } from "../components/Player";
 import { VideoCard } from "../components/VideoCard";
-import { artifactUrl, formatDuration } from "../lib/format";
+import { artifactUrl, formatContainer, formatDuration } from "../lib/format";
 import { useVideoDetail, useVideosByIds } from "../hooks/queries/videos";
 
 function RelatedStrip({ title, ids }: { title: string; ids: number[] }) {
@@ -41,7 +41,8 @@ export function VideoDetail() {
       <div className="bg-card border border-border rounded-[10px] px-5 py-4">
         <h1 className="font-display text-xl font-bold tracking-tight">{v.filename}</h1>
         <p className="text-meta mt-1">
-          {[v.video_codec, v.container, v.width && v.height ? `${v.width}×${v.height}` : null,
+          {[v.video_codec, formatContainer(v.filename, v.container),
+            v.width && v.height ? `${v.width}×${v.height}` : null,
             formatDuration(v.duration)].filter(Boolean).join(" · ")}
         </p>
       </div>
