@@ -1,30 +1,50 @@
 import { render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
+import { expect, test } from "vitest";
 import { VideoCard } from "../VideoCard";
-import type { VideoCard as Card } from "../../lib/api/models";
 
-const base: Card = { id: 7, filename: "trip.mp4", thumb_sha: "abc",
-  status: "ready", playable: true, duration: 65 };
+const base = {
+  id: 3, filename: "Sunset Drive.mp4", thumb_sha: "thumbsha", status: "ready" as const,
+  playable: true, duration: 760, size: 1_100_000_000, fs_created: null,
+};
 
-function wrap(card: Card) {
-  return render(<MemoryRouter><VideoCard card={card} /></MemoryRouter>);
-}
+test("renders thumbnail, filename and duration", () => {
+  render(<MemoryRouter><VideoCard card={base} /></MemoryRouter>);
+  const img = screen.getByAltText("Sunset Drive.mp4") as HTMLImageElement;
+  expect(img.src).toContain("/api/artifacts/thumbnails/thumbsha");
+  expect(screen.getByText("Sunset Drive.mp4")).toBeInTheDocument();
+  expect(screen.getByText("12:40")).toBeInTheDocument();
+});
 
-test("links to the detail route and shows filename + duration", () => {
-  wrap(base);
+test("renders face-dots when people are present", () => {
+  render(<MemoryRouter><VideoCard card={{ ...base,
+    people: [{ id: 1, name: "Ana", cover_sha: "x" }] }} /></MemoryRouter>);
+  expect(screen.getByTestId("face-dots")).toBeInTheDocument();
+});
+
+test("links to the detail route", () => {
+  render(<MemoryRouter><VideoCard card={base} /></MemoryRouter>);
   const link = screen.getByRole("link");
-  expect(link).toHaveAttribute("href", "/library/7");
-  expect(screen.getByText("trip.mp4")).toBeInTheDocument();
-  expect(screen.getByText("1:05")).toBeInTheDocument();
+  expect(link).toHaveAttribute("href", "/library/3");
 });
 
-test("renders thumbnail from artifact url when present", () => {
-  wrap(base);
-  expect(screen.getByRole("img")).toHaveAttribute("src", "/api/artifacts/thumbnails/abc");
-});
-
-test("shows a placeholder (no img) when thumb missing, and a Preview-only chip", () => {
-  wrap({ ...base, thumb_sha: null, status: "preview_only", playable: false });
+test("shows no preview placeholder when thumb is missing", () => {
+  render(<MemoryRouter><VideoCard card={{ ...base, thumb_sha: null }} /></MemoryRouter>);
   expect(screen.queryByRole("img")).toBeNull();
+  expect(screen.getByText("no preview")).toBeInTheDocument();
+});
+
+test("shows StatusChip only for non-ready status", () => {
+  const { rerender } = render(
+    <MemoryRouter><VideoCard card={{ ...base, status: "preview_only", playable: false, thumb_sha: null }} /></MemoryRouter>
+  );
   expect(screen.getByText("Preview only")).toBeInTheDocument();
+
+  rerender(<MemoryRouter><VideoCard card={base} /></MemoryRouter>);
+  expect(screen.queryByText("Preview only")).toBeNull();
+});
+
+test("does not render face-dots when no people", () => {
+  render(<MemoryRouter><VideoCard card={base} /></MemoryRouter>);
+  expect(screen.queryByTestId("face-dots")).toBeNull();
 });
