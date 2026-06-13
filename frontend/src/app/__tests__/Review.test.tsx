@@ -1,6 +1,8 @@
 import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createMemoryRouter, MemoryRouter, RouterProvider } from "react-router-dom";
 import { http, HttpResponse } from "msw";
+import { expect, test } from "vitest";
 import { Toaster } from "@/components/ui/sonner";
 import { ThemeProvider } from "../../theme/ThemeProvider";
 import { server } from "../../mocks/server";
@@ -12,12 +14,14 @@ function renderReview() {
   // without it, toast text and Undo buttons are invisible to queries.
   // ThemeProvider is required because Toaster now calls useTheme().
   return render(
-    <ThemeProvider>
-      <QueryClientProvider client={client}>
-        <Toaster />
-        <Review />
-      </QueryClientProvider>
-    </ThemeProvider>,
+    <MemoryRouter>
+      <ThemeProvider>
+        <QueryClientProvider client={client}>
+          <Toaster />
+          <Review />
+        </QueryClientProvider>
+      </ThemeProvider>
+    </MemoryRouter>,
   );
 }
 
@@ -415,4 +419,33 @@ test("clicking Undo calls the API and clears the toast", async () => {
   fireEvent.click(await screen.findByRole("button", { name: /undo/i }));
   await waitFor(() => expect(undone).toBe(true));
   await waitFor(() => expect(screen.queryByRole("button", { name: /undo/i })).toBeNull());
+});
+
+// ---------------------------------------------------------------------------
+// ?person= filter + clearable chip
+// ---------------------------------------------------------------------------
+
+function renderReviewWithRouter(initial: string) {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const r = createMemoryRouter([{ path: "/review", element: <Review /> }], { initialEntries: [initial] });
+  return render(<QueryClientProvider client={qc}><RouterProvider router={r} /></QueryClientProvider>);
+}
+
+test("review page with ?person filters the queue and shows a clearable chip", async () => {
+  let seenUrl = "";
+  server.use(
+    http.get("*/api/people", () =>
+      HttpResponse.json({ ok: true, data: { items: [
+        { id: 3, name: "Mom", cover_face_id: null, cover_crop_sha: null, video_count: 5 }] } })),
+    http.get("*/api/clusters/review", ({ request }) => {
+      seenUrl = request.url;
+      return HttpResponse.json({ ok: true, data: { items: [], next_cursor: null, total: 0 } });
+    }),
+  );
+  renderReviewWithRouter("/review?person=3");
+  const chip = await screen.findByTestId("review-person-filter");
+  expect(chip).toHaveTextContent("Mom");
+  expect(seenUrl).toContain("suggested_person=3");
+  // the clear control returns to the unfiltered review
+  expect(screen.getByRole("link", { name: /clear/i })).toHaveAttribute("href", "/review");
 });

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import { ApiError } from "../lib/api/client";
 import { usePeople } from "../hooks/queries/people";
 import {
@@ -35,9 +36,14 @@ export function Review() {
   /** Face-tile min width (px), user-adjustable + persisted. */
   const [tile, setTile] = useTileSize("review-tile", 72);
 
+  const [searchParams] = useSearchParams();
+  const personParam = searchParams.get("person");
+  const personId = personParam != null && Number.isFinite(Number(personParam))
+    ? Number(personParam) : undefined;
+
   // --- Queue: load the WHOLE backlog so the grid shows every untagged group
   // and prev/next inside the expanded view is a local pointer move.
-  const { items, total, isLoading: queueLoading } = useReviewQueue();
+  const { items, total, isLoading: queueLoading } = useReviewQueue(personId);
 
   // Clamp the pointer whenever the queue shrinks (server actions remove items)
   // — render-phase adjustment, not an effect.
@@ -235,6 +241,15 @@ export function Review() {
   if (items.length === 0) {
     return (
       <>
+        {personId != null && (
+          <div className="flex items-baseline gap-3 mb-2">
+            <span data-testid="review-person-filter"
+              className="inline-flex items-center gap-1 rounded-full border border-border px-2 py-0.5 text-[13px]">
+              Likely: {people?.items.find((p) => p.id === personId)?.name ?? `#${personId}`}
+              <Link to="/review" aria-label="Clear person filter" className="opacity-60 hover:opacity-100">✕</Link>
+            </span>
+          </div>
+        )}
         <EmptyState title="All caught up" hint="No face groups left to review." />
         {toast && <Toast message={toast.message}
           onUndo={toast.token ? () => undoMut.mutate(toast.token!) : undefined}
@@ -271,7 +286,16 @@ export function Review() {
         /* --- Landing: a scannable grid of every untagged group's hero. --- */
         <>
           <div className="flex items-baseline justify-between gap-3">
-            <h1 className="font-display text-xl font-bold tracking-tight">Who is this?</h1>
+            <div className="flex items-baseline gap-3">
+              <h1 className="font-display text-xl font-bold tracking-tight">Who is this?</h1>
+              {personId != null && (
+                <span data-testid="review-person-filter"
+                  className="inline-flex items-center gap-1 rounded-full border border-border px-2 py-0.5 text-[13px]">
+                  Likely: {people?.items.find((p) => p.id === personId)?.name ?? `#${personId}`}
+                  <Link to="/review" aria-label="Clear person filter" className="opacity-60 hover:opacity-100">✕</Link>
+                </span>
+              )}
+            </div>
             <span className="text-meta">
               {total} group{total === 1 ? "" : "s"} to review
             </span>
