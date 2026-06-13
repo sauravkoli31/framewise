@@ -76,3 +76,18 @@ def test_preview_404_for_deleted_video(monkeypatch, tmp_path):
     with make_session_factory(eng)() as s:
         v = s.get(Video, vid); v.deleted = True; s.commit()
     assert client.get(f"/api/videos/{vid}/preview").status_code == 404
+
+
+def test_preview_404_when_frame_files_missing(monkeypatch, tmp_path):
+    client, eng, data_dir = _client(monkeypatch, tmp_path)
+    # Seed PreviewFrame rows whose .jpg files were never written to disk.
+    with make_session_factory(eng)() as s:
+        src = Source(label="s", root_path="/x"); s.add(src); s.flush()
+        v = Video(source_id=src.id, abs_path="/v", content_hash="b" * 64,
+                  filename="v.mp4", status="ready")
+        s.add(v); s.flush()
+        s.add(PreviewFrame(video_id=v.id, ts_seconds=0.0, image_sha="9" * 64))
+        s.commit()
+        vid = v.id
+    r = client.get(f"/api/videos/{vid}/preview")
+    assert r.status_code == 404
