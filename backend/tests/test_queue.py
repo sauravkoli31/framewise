@@ -88,3 +88,22 @@ def test_reclaim_orphans(tmp_db_url):
         assert n == 1
         again = q.claim_next(conn, worker_id="w2", lease_seconds=60)
         assert again is not None and again["attempts"] == 2
+
+
+def test_reclaim_own_worker_jobs_regardless_of_lease(tmp_db_url):
+    """A worker's own startup reclaim frees jobs still 'running' under its id even
+    with a valid lease (the previous process is gone), while the periodic
+    (worker_id-less) reclaim leaves a still-leased job untouched."""
+    eng, Session = _setup(tmp_db_url)
+    with Session() as s:
+        q.enqueue(s, JobType.NOOP, {})
+        s.commit()
+    with eng.connect() as conn:
+        job = q.claim_next(conn, worker_id="w1", lease_seconds=9999)  # long valid lease
+        assert job is not None
+        # periodic reclaim (no worker id) must NOT touch a still-leased live job
+        assert q.reclaim_orphans(conn) == 0
+        # w1 restarting reclaims its OWN still-running job regardless of lease
+        assert q.reclaim_orphans(conn, worker_id="w1") == 1
+        # ...and another worker can now claim it
+        assert q.claim_next(conn, worker_id="w2", lease_seconds=60) is not None

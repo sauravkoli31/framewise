@@ -60,10 +60,23 @@ def fail(conn: Connection, job_id: int, error: str) -> None:
     conn.commit()
 
 
-def reclaim_orphans(conn: Connection) -> int:
+def reclaim_orphans(conn: Connection, worker_id: str | None = None) -> int:
+    """Re-queue 'running' jobs that are no longer being worked:
+    - those whose lease has expired (a dead / stalled worker), and
+    - when `worker_id` is given (call this at a worker's own startup) any job
+      still marked running under THAT worker's id — a fresh start means the
+      previous process holding them is gone, so reclaim them regardless of lease.
+
+    The lease is set well above the longest job, so a LIVE job is never
+    expired-reclaimed; the periodic call (worker_id=None) only frees genuine
+    orphans. (A heartbeat would be cleaner but SQLite's single writer is held by
+    long write-transaction handlers like detect_faces, so it can't renew mid-job.)
+    """
     res = conn.execute(text("""
         UPDATE jobs SET status='queued', worker_id=NULL, lease_until=NULL
-        WHERE status='running' AND (lease_until IS NULL OR lease_until < :now)
-    """), {"now": _utcnow().isoformat()})
+        WHERE status='running'
+          AND ((lease_until IS NULL OR lease_until < :now)
+               OR (:wid IS NOT NULL AND worker_id = :wid))
+    """), {"now": _utcnow().isoformat(), "wid": worker_id})
     conn.commit()
     return res.rowcount
