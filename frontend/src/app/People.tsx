@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
+import { Pencil } from "lucide-react";
 
 import type { Person } from "../lib/api/models";
 import { artifactUrl } from "../lib/format";
@@ -38,12 +39,20 @@ function PersonCard({ p }: { p: Person }) {
   const rename = useRenamePerson({ onSuccess: () => setEditing(false) });
 
   return (
-    <div className="bg-card border border-border rounded-lg overflow-hidden">
+    <div className="group relative bg-card border border-border rounded-lg overflow-hidden">
       <Link to={`/library?people=${p.id}`} className="block aspect-square bg-black/40">
         {cover
           ? <img src={cover} alt={p.name} className="w-full h-full object-cover" />
           : <div className="w-full h-full grid place-items-center text-white/30 text-[13px]">no face</div>}
       </Link>
+      {!editing && (
+        <Button type="button" variant="ghost" size="icon-sm"
+          onClick={() => { setName(p.name); setEditing(true); }}
+          aria-label={`Rename ${p.name}`}
+          className="absolute right-2 top-2 z-10 bg-background/70 text-foreground backdrop-blur-sm hover:bg-background/90 opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100">
+          <Pencil />
+        </Button>
+      )}
       <div className="p-2">
         {editing ? (
           <form onSubmit={(e) => { e.preventDefault(); rename.mutate({ id: p.id, name }); }} className="flex gap-1">
@@ -53,12 +62,7 @@ function PersonCard({ p }: { p: Person }) {
             <Button type="submit" variant="ghost" size="xs" disabled={rename.isPending}>save</Button>
           </form>
         ) : (
-          <div className="flex items-center justify-between gap-2">
-            <Link to={`/library?people=${p.id}`} className="truncate text-sm hover:text-primary">{p.name}</Link>
-            <Button type="button" variant="ghost" size="xs"
-              onClick={() => { setName(p.name); setEditing(true); }}
-              aria-label={`Rename ${p.name}`}>rename</Button>
-          </div>
+          <Link to={`/library?people=${p.id}`} className="block truncate text-sm hover:text-primary">{p.name}</Link>
         )}
         <p className="text-[13px] opacity-50">in {p.video_count} video{p.video_count === 1 ? "" : "s"}</p>
       </div>
