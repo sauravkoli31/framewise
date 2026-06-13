@@ -9,7 +9,6 @@ from framewise.contracts.envelope import error, ok, encode_cursor, decode_cursor
 from framewise.db.models import FaceCluster, Face
 from framewise.db.session import make_session_factory
 from framewise.faces import review as rv
-from framewise.faces.suggest import cluster_suggestions
 
 router = APIRouter()
 PAGE = 50
@@ -79,6 +78,10 @@ def review_list(cursor: str | None = None):
             .order_by(FaceCluster.size.desc(), FaceCluster.id).offset(off).limit(PAGE + 1)
         ).all()
         page = rows[:PAGE]
+        # Deferred import: cluster_suggestions pulls faces.core -> sklearn, which
+        # the base/Docker image lacks. Importing at call time (not module load)
+        # keeps the API booting ml-free (phase0 docker-smoke/egress invariant).
+        from framewise.faces.suggest import cluster_suggestions
         sugg = cluster_suggestions(s, [c.id for c in page])
         items = []
         for c in page:
