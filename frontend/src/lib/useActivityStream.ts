@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { ActivitySnapshot, JobRow, LogLine } from "./api/models";
 import { fetchActivity } from "./api/client";
+import { useJobsSummary } from "../hooks/queries/jobs";
 
 const LOG_CAP = 500;
 
@@ -17,13 +18,32 @@ const EMPTY: ActivityState = {
   running: [], recent: [], logs: [], connected: false,
 };
 
+/**
+ * Gated activity feed.
+ *
+ * `useJobsSummary()` (3s poll) is the gate: active = running + queued > 0.
+ * - While active, open an `EventSource` to `/api/activity/stream` and apply
+ *   each pushed (raw `ActivitySnapshot`) frame; `connected` is true.
+ * - While idle, the stream is closed; we fetch a single `/api/activity`
+ *   one-shot so the page still shows the last state; `connected` is false.
+ *
+ * Return shape is unchanged (`{ totals, running, recent, logs, connected }`).
+ */
 export function useActivityStream(): ActivityState {
+  const summary = useJobsSummary();
+  const totals = summary.data?.totals;
+  // Don't act on the gate until the summary has resolved, so we never flash an
+  // idle one-shot before we know whether processing is actually active.
+  const ready = !!totals;
+  const active = ready && totals.running + totals.queued > 0;
+
   const [state, setState] = useState<ActivityState>(EMPTY);
   const lastId = useRef(0);
 
   useEffect(() => {
+    if (!ready) return;
+
     let es: EventSource | null = null;
-    let poll: ReturnType<typeof setInterval> | null = null;
     let cancelled = false;
 
     function apply(snap: ActivitySnapshot, connected: boolean) {
@@ -35,27 +55,32 @@ export function useActivityStream(): ActivityState {
       }));
     }
 
-    function startPolling() {
-      if (poll) return;
-      const tick = () => { void fetchActivity(lastId.current).then((s) => !cancelled && apply(s, false)); };
-      tick();
-      poll = setInterval(tick, 2000);
+    if (!active) {
+      // Idle: ensure the stream is closed and capture the last state once.
+      setState((prev) => ({ ...prev, connected: false }));
+      void fetchActivity(lastId.current).then((s) => !cancelled && apply(s, false));
+      return () => { cancelled = true; };
     }
 
     if (typeof EventSource !== "undefined") {
       es = new EventSource("/api/activity/stream");
       es.onmessage = (e) => { if (!cancelled) apply(JSON.parse(e.data) as ActivitySnapshot, true); };
-      es.onerror = () => { es?.close(); es = null; if (!cancelled) startPolling(); };
+      es.onerror = () => {
+        es?.close(); es = null;
+        if (!cancelled) {
+          setState((prev) => ({ ...prev, connected: false }));
+          void fetchActivity(lastId.current).then((s) => !cancelled && apply(s, false));
+        }
+      };
     } else {
-      startPolling();
+      void fetchActivity(lastId.current).then((s) => !cancelled && apply(s, false));
     }
 
     return () => {
       cancelled = true;
       es?.close();
-      if (poll) clearInterval(poll);
     };
-  }, []);
+  }, [active, ready]);
 
   return state;
 }

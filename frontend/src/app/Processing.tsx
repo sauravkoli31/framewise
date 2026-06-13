@@ -1,8 +1,8 @@
-import { useProgress } from "../hooks/queries/progress";
+import { useProgressStream } from "../hooks/queries/progress";
 import { SourceProgressCard } from "../components/SourceProgressCard";
 
 export default function Processing() {
-  const { data, isLoading } = useProgress();
+  const { data, isLoading } = useProgressStream();
   if (isLoading || !data) return <div className="p-6 text-muted-foreground">Loading…</div>;
   const t = data.totals;
   const active = data.sources.some((s) => s.videos.some((v) => v.current_step));
