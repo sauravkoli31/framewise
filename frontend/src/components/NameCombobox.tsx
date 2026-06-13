@@ -200,7 +200,7 @@ export const NameCombobox = forwardRef<NameComboboxHandle, NameComboboxProps>(fu
                     {cover ? (
                       <img src={cover} alt="" className="w-7 h-7 rounded object-cover shrink-0" />
                     ) : (
-                      <span className="w-7 h-7 rounded bg-white/10 shrink-0" aria-hidden />
+                      <span className="w-7 h-7 rounded bg-muted shrink-0" aria-hidden />
                     )}
                     <span className="truncate flex-1">{p.name}</span>
                     <span className={isActive ? "opacity-70" : "text-muted-foreground"}>{p.video_count} videos</span>
@@ -216,7 +216,7 @@ export const NameCombobox = forwardRef<NameComboboxHandle, NameComboboxProps>(fu
                   onMouseEnter={() => setActive(i)}
                   onMouseDown={(e) => { e.preventDefault(); commit(opt); }}
                   className={`px-2 py-1.5 text-sm cursor-pointer ${
-                    isActive ? "bg-accent text-accent-foreground" : "text-brand hover:bg-accent/50"
+                    isActive ? "bg-accent text-accent-foreground" : "text-primary hover:bg-accent/50"
                   }`}
                 >
                   + Create new person "{opt.name}"
@@ -257,11 +257,7 @@ export const NameCombobox = forwardRef<NameComboboxHandle, NameComboboxProps>(fu
         disabled={!canCommit}
         onClick={commitPrimary}
         data-merge={mergeTarget ? "true" : "false"}
-        className={`w-full px-4 py-2 text-sm font-medium rounded transition disabled:opacity-40 ${
-          mergeTarget
-            ? "bg-violet-500 text-white hover:bg-violet-400"
-            : "bg-brand text-black hover:brightness-110"
-        }`}
+        className={`w-full px-4 py-2 text-sm font-medium rounded transition disabled:opacity-40 bg-primary text-primary-foreground hover:bg-primary/90`}
       >
         {primaryLabel}
       </button>

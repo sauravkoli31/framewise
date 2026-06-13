@@ -31,7 +31,7 @@ export function ReviewToolbar({
       <Button variant="outline" size="sm" type="button" disabled={disabled} onClick={onInvert}>
         Invert
       </Button>
-      <span data-testid="selection-count" className="text-xs text-muted-foreground ml-auto" aria-live="polite">
+      <span data-testid="selection-count" className="text-meta ml-auto" aria-live="polite">
         {selectedCount} of {total} selected
       </span>
     </div>

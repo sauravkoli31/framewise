@@ -19,7 +19,7 @@ export function ReviewGroupGrid({ items, onOpen, disabled }: ReviewGroupGridProp
   return (
     <div
       data-testid="review-grid"
-      className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5"
+      className="grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(140px,1fr))]"
     >
       {items.map((it) => (
         <ReviewGroupTile key={it.cluster_id} item={it} onOpen={onOpen} disabled={disabled} />
