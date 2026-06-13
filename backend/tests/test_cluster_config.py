@@ -9,3 +9,9 @@ def test_threshold_invariants():
     assert cfg.HDBSCAN_MIN_CLUSTER_SIZE >= 2
     assert 0.0 < cfg.ASSIGN_COS <= 1.0
     assert cfg.MERGE_WARN_P > 0
+
+
+def test_suggest_thresholds_respect_invariant():
+    # suggestion floor <= "likely" cutoff <= auto-assign line
+    assert cfg.SUGGEST_COS <= cfg.SUGGEST_LIKELY_COS <= cfg.ASSIGN_COS
+    assert cfg.SUGGEST_TOP_K >= 1

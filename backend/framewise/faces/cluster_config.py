@@ -4,6 +4,13 @@
 ASSIGN_COS = 0.45           # online: assign a face to a person if max-over-reps cosine >= this
 CLUSTER_COS = 0.45          # batch grouping: a face joins a group iff cosine to centroid >= this
 MERGE_COS = 0.50            # clique auto-merge: EVERY person-pair in a group must be >= this
+# Review suggestions: rank CONFIRMED people whose representative is at least this
+# similar to an unreviewed cluster's centroid. Strictly below ASSIGN_COS (those
+# faces are already auto-assigned by assign_online and never reach review).
+# Defaults pending the per-library diagnostic; validate via benchmarks/.
+SUGGEST_COS = 0.32          # floor: surface a confirmed-person match >= this
+SUGGEST_LIKELY_COS = 0.38   # score >= this -> "likely", else "possible"
+SUGGEST_TOP_K = 3           # max ranked suggestions per cluster
 REP_K = 3                   # KMeans modes (representatives) kept per person
 REP_MIN_SUPPORT = 2         # drop a representative mode with fewer than this many faces (noise)
 MERGE_WARN_P = 5000         # warn-log before the O(P^2) merge scan above this many persons
