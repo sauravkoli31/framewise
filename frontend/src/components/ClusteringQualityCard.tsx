@@ -30,7 +30,7 @@ function Metric({ label, value, hint }: { label: string; value: string; hint?: s
     <div className="rounded-lg border border-border bg-muted/30 px-3 py-2">
       <p className="text-eyebrow mb-0.5">{label}</p>
       <p className="font-display text-lg font-semibold tabular-nums">{value}</p>
-      {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
+      {hint && <p className="text-[13px] text-muted-foreground">{hint}</p>}
     </div>
   );
 }
@@ -73,7 +73,7 @@ function QualityBody({ q }: { q: ClusteringQuality }) {
 
       {/* Call to action for poor footage — one line, not preachy. */}
       {q.verdict.level === "poor" && (
-        <p className="text-xs text-muted-foreground">
+        <p className="text-[13px] text-muted-foreground">
           A stronger embedding model (AdaFace) would separate these faces better.
         </p>
       )}

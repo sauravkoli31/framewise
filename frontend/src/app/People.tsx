@@ -42,7 +42,7 @@ function PersonCard({ p }: { p: Person }) {
       <Link to={`/library?people=${p.id}`} className="block aspect-square bg-black/40">
         {cover
           ? <img src={cover} alt={p.name} className="w-full h-full object-cover" />
-          : <div className="w-full h-full grid place-items-center text-white/30 text-xs">no face</div>}
+          : <div className="w-full h-full grid place-items-center text-white/30 text-[13px]">no face</div>}
       </Link>
       <div className="p-2">
         {editing ? (
@@ -60,7 +60,7 @@ function PersonCard({ p }: { p: Person }) {
               aria-label={`Rename ${p.name}`}>rename</Button>
           </div>
         )}
-        <p className="text-xs opacity-50">in {p.video_count} video{p.video_count === 1 ? "" : "s"}</p>
+        <p className="text-[13px] opacity-50">in {p.video_count} video{p.video_count === 1 ? "" : "s"}</p>
       </div>
     </div>
   );

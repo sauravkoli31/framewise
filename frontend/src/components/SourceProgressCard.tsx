@@ -26,7 +26,7 @@ export function SourceProgressCard({ source }: { source: ProgressSource }) {
         <div className="h-full bg-primary transition-[width] duration-300" style={{ width: `${source.percent_done}%` }} />
       </div>
       {source.invalid_files.length > 0 && (
-        <ul className="mt-2 text-xs text-destructive">
+        <ul className="mt-2 text-[13px] text-destructive">
           {source.invalid_files.map((f) => <li key={f.filename}>⚠ {f.filename} — {f.reason}</li>)}
         </ul>
       )}

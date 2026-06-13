@@ -101,7 +101,7 @@ export function Activity() {
             only the visible window of log lines is mounted. */}
         <div
           data-testid="log-panel"
-          className="h-72 bg-card border border-border rounded-[10px] p-3 font-mono text-xs leading-relaxed overflow-hidden"
+          className="h-72 bg-card border border-border rounded-[10px] p-3 font-mono text-[13px] leading-relaxed overflow-hidden"
         >
           {logs.length === 0 ? (
             <p className="text-muted-foreground opacity-60">Waiting for activity…</p>

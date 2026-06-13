@@ -90,9 +90,9 @@ export function PeopleStrip({
     <div data-testid="people-strip" className="space-y-2">
       {totalSelected >= 2 && (
         <div className="flex items-center gap-2">
-          <span className="text-xs opacity-60">Match</span>
+          <span className="text-[13px] opacity-60">Match</span>
           <div
-            className="inline-flex rounded-md overflow-hidden ring-1 ring-border text-xs"
+            className="inline-flex rounded-md overflow-hidden ring-1 ring-border text-[13px]"
             role="group"
             aria-label="Match mode"
           >
@@ -152,7 +152,7 @@ export function PeopleStrip({
                   >
                     <Avatar src={cover} label={p.name} dashed={false} />
                     <span className="text-sm">{p.name}</span>
-                    <span className="text-xs opacity-50">{p.video_count} vid</span>
+                    <span className="text-[13px] opacity-50">{p.video_count} vid</span>
                     {on && <OrderBadge n={orderOf(`p:${p.id}`) + 1} />}
                   </button>
                 </div>
@@ -182,7 +182,7 @@ export function PeopleStrip({
                   >
                     <Avatar src={cover} label="Group" dashed />
                     <span className="text-sm opacity-80">Group</span>
-                    <span className="text-xs opacity-50">{g.size}</span>
+                    <span className="text-[13px] opacity-50">{g.size}</span>
                     {on && <OrderBadge n={orderOf(`c:${g.cluster_id}`) + 1} />}
                   </button>
                 </div>
@@ -219,7 +219,7 @@ function OrderBadge({ n }: { n: number }) {
     <span
       data-testid="order-badge"
       className="absolute -top-1 -right-1 min-w-[1rem] h-4 px-1 grid place-items-center rounded-full
-                 bg-brand text-black text-[10px] font-semibold leading-none"
+                 bg-brand text-black text-[13px] font-semibold leading-none"
     >
       {n}
     </span>

@@ -34,7 +34,7 @@ export function Shell() {
               {reviewTotal > 0 && (
                 <Badge
                   data-testid="review-badge"
-                  className="min-w-[1.25rem] bg-primary px-1.5 text-xs font-semibold text-primary-foreground"
+                  className="min-w-[1.25rem] bg-primary px-1.5 text-[13px] font-semibold text-primary-foreground"
                 >
                   <span aria-hidden="true">{reviewTotal}</span>
                   <span className="sr-only">{reviewTotal} groups to review</span>

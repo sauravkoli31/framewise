@@ -59,11 +59,11 @@ export function VideoDetail() {
                   <div className="w-16 h-16 rounded-full overflow-hidden bg-card ring-1 ring-border group-hover:ring-primary transition-shadow">
                     {crop
                       ? <img src={crop} alt={p.name} className="w-full h-full object-cover" />
-                      : <div className="w-full h-full grid place-items-center text-white/30 text-xs">
+                      : <div className="w-full h-full grid place-items-center text-white/30 text-[13px]">
                           {p.name.slice(0, 1)}
                         </div>}
                   </div>
-                  <span className="mt-1 text-xs truncate max-w-full group-hover:text-primary">{p.name}</span>
+                  <span className="mt-1 text-[13px] truncate max-w-full group-hover:text-primary">{p.name}</span>
                 </Link>
               );
             })}

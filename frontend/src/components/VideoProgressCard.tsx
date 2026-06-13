@@ -58,7 +58,7 @@ export function VideoProgressCard({ video: v }: { video: ProgressVideo }) {
           {thumb ? (
             <img src={thumb} alt={v.filename} loading="lazy" className="h-full w-full object-cover" />
           ) : (
-            <div className="grid h-full w-full place-items-center text-[11px] text-muted-foreground">
+            <div className="grid h-full w-full place-items-center text-[13px] text-muted-foreground">
               no preview
             </div>
           )}
@@ -73,7 +73,7 @@ export function VideoProgressCard({ video: v }: { video: ProgressVideo }) {
               {meta.map((m) => <span key={m}>{m}</span>)}
             </div>
           )}
-          <div className="mt-1 text-xs">
+          <div className="mt-1 text-[13px]">
             {invalid ? (
               <span className="text-destructive">invalid</span>
             ) : allDone ? (
@@ -100,7 +100,7 @@ export function VideoProgressCard({ video: v }: { video: ProgressVideo }) {
               <div className={`h-1.5 w-full rounded-full transition-colors ${barClass(st.state)}`} />
               <div className="flex items-baseline justify-between gap-1">
                 <span
-                  className={`truncate text-eyebrow text-[11px] tracking-wide ${
+                  className={`truncate text-eyebrow text-[13px] tracking-wide ${
                     st.state === "failed"
                       ? "text-destructive"
                       : filled
@@ -111,7 +111,7 @@ export function VideoProgressCard({ video: v }: { video: ProgressVideo }) {
                   {STEP_LABELS[st.name]}
                 </span>
                 {dur && (
-                  <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{dur}</span>
+                  <span className="shrink-0 text-[13px] text-muted-foreground tabular-nums">{dur}</span>
                 )}
               </div>
             </div>

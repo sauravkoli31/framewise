@@ -51,7 +51,7 @@ function ReviewGroupTile({ item, onOpen, disabled }: ReviewGroupTileProps) {
         <div className="aspect-[3/4] w-full bg-muted" />
       )}
       <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent p-2 pt-6">
-        <Badge variant="secondary" className="text-[11px]">
+        <Badge variant="secondary" className="text-[13px]">
           {item.size} face{item.size === 1 ? "" : "s"} · {item.videos} video{item.videos === 1 ? "" : "s"}
         </Badge>
       </div>

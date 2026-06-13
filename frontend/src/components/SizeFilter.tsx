@@ -55,7 +55,7 @@ export function SizeFilter({
     <FilterMenu label="Size" testid="size-filter" badge={active}>
       <div className="space-y-2 w-48">
         <div className="flex items-center justify-end">
-          <div className="inline-flex rounded-md overflow-hidden ring-1 ring-border text-xs">
+          <div className="inline-flex rounded-md overflow-hidden ring-1 ring-border text-[13px]">
             {(["MB", "GB"] as Unit[]).map((u) => (
               <button
                 key={u}
@@ -107,7 +107,7 @@ export function SizeFilter({
               setMaxStr("");
               onChange({ size_min: undefined, size_max: undefined });
             }}
-            className="text-xs opacity-60 hover:opacity-100"
+            className="text-[13px] opacity-60 hover:opacity-100"
           >
             Clear
           </button>

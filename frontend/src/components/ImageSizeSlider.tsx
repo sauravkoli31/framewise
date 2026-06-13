@@ -14,7 +14,7 @@ export function ImageSizeSlider({
   label?: string;
 }) {
   return (
-    <div className="flex items-center gap-2 text-xs text-muted-foreground select-none">
+    <div className="flex items-center gap-2 text-[13px] text-muted-foreground select-none">
       <span className="hidden sm:inline">{label}</span>
       {/* tiny→big glyphs flank the slider so the affordance reads without text */}
       <span aria-hidden className="text-[10px]">▪</span>

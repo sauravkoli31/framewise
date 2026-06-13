@@ -39,7 +39,7 @@ export function TypeFilter({
           <button
             type="button"
             onClick={() => onChange([])}
-            className="text-xs opacity-60 hover:opacity-100 pt-1"
+            className="text-[13px] opacity-60 hover:opacity-100 pt-1"
           >
             Clear
           </button>
