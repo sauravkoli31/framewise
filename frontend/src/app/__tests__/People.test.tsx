@@ -32,6 +32,19 @@ test("renames a person", async () => {
   await waitFor(() => expect(renamed).toEqual({ name: "Mum" }));
 });
 
+test("rename control is an icon button pinned top-right, revealed on hover", async () => {
+  renderPeople();
+  const btn = (await screen.findAllByRole("button", { name: /rename/i }))[0];
+  expect(btn.querySelector("svg")).toBeInTheDocument();   // an icon, not a text label
+  expect(btn).not.toHaveTextContent("rename");
+  expect(btn.className).toMatch(/absolute/);              // pinned to the corner
+  expect(btn.className).toMatch(/top-2/);
+  expect(btn.className).toMatch(/right-2/);
+  expect(btn.className).toMatch(/opacity-0/);             // hidden until the card is hovered
+  expect(btn.className).toMatch(/group-hover:opacity-100/);
+  expect(btn.className).toMatch(/focus-visible:opacity-100/);  // still reachable by keyboard
+});
+
 test("empty state when no people", async () => {
   server.use(http.get("/api/people", () =>
     HttpResponse.json({ ok: true, data: { items: [] } })));
