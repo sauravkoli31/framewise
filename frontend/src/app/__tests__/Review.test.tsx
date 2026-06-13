@@ -387,6 +387,24 @@ test("accepting a suggestion names the cluster with that person_id", async () =>
   await waitFor(() => expect(body).toMatchObject({ person_id: 9, version: 4 }));
 });
 
+test("grid tile shows a top-1 suggestion hint chip", async () => {
+  server.use(http.get("/api/clusters/review", () =>
+    HttpResponse.json({ ok: true, data: {
+      items: [{
+        cluster_id: 1, version: 1, size: 5, status: "unreviewed",
+        sample_crops: ["aa"], hero_sha: SHA, videos: 1,
+        suggestions: [
+          { person_id: 9, name: "Mom", score: 0.41, confidence: "likely" },
+          { person_id: 8, name: "Aunt", score: 0.33, confidence: "possible" },
+        ],
+      }],
+      next_cursor: null, total: 1,
+    } })));
+  renderReview();
+  const grid = await screen.findByTestId("review-grid");
+  expect(within(grid).getByTestId("suggestion-hint")).toHaveTextContent("Likely Mom");
+});
+
 test("clicking Undo calls the API and clears the toast", async () => {
   let undone = false;
   server.use(http.post("/api/actions/undo", () => { undone = true;

@@ -2,6 +2,12 @@ import { artifactUrl } from "../lib/format";
 import { Badge } from "@/components/ui/badge";
 import type { ClusterReviewItem } from "../lib/api/models";
 
+const HINT_LABEL: Record<"strong" | "likely" | "possible", string> = {
+  strong: "Likely",
+  likely: "Likely",
+  possible: "Maybe",
+};
+
 export interface ReviewGroupGridProps {
   items: ClusterReviewItem[];
   onOpen: (clusterId: number) => void;
@@ -49,6 +55,15 @@ function ReviewGroupTile({ item, onOpen, disabled }: ReviewGroupTileProps) {
         <img src={src} alt="" className="aspect-[3/4] w-full object-cover" />
       ) : (
         <div className="aspect-[3/4] w-full bg-muted" />
+      )}
+      {item.suggestions && item.suggestions.length > 0 && (
+        <Badge
+          variant="secondary"
+          data-testid="suggestion-hint"
+          className="pointer-events-none absolute left-1 top-1 text-[13px]"
+        >
+          {HINT_LABEL[item.suggestions[0].confidence]} {item.suggestions[0].name}
+        </Badge>
       )}
       <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent p-2 pt-6">
         <Badge variant="secondary" className="text-[13px]">
