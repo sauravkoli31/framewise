@@ -44,7 +44,7 @@ export function Player({ videoId, resumeAt }: { videoId: number; resumeAt: numbe
 
   return (
     <video ref={ref} data-testid="player-video" src={streamUrl(videoId)} controls
-      className="w-full max-h-[70vh] bg-black rounded"
+      className="w-full max-h-[70vh] bg-black rounded-[10px]"
       onLoadedMetadata={onLoadedMetadata} onTimeUpdate={onTimeUpdate}
       onPause={onPause} onEnded={onEnded} />
   );
