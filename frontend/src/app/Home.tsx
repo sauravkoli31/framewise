@@ -105,7 +105,7 @@ function HomeFeed({ hero, bar }: { hero: React.ReactNode; bar: React.ReactNode }
           <h2 className="font-display text-2xl font-bold tracking-tight mb-3">{row.title}</h2>
           <div className="flex gap-3 overflow-x-auto pb-2">
             {row.videos.map((c) => (
-              <div key={c.id} className="w-56 shrink-0">
+              <div key={c.id} className="w-72 shrink-0">
                 <VideoCard card={c} />
               </div>
             ))}

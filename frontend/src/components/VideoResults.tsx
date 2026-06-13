@@ -81,8 +81,8 @@ export function VideoResults({
         <VirtualGrid
           items={items}
           columns={4}
-          minColWidth={180}
-          rowHeight={170}
+          minColWidth={240}
+          rowHeight={215}
           renderItem={(c) => <VideoCard card={c} />}
         />
       </div>

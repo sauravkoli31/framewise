@@ -23,7 +23,7 @@ export function VideoCard({ card }: { card: Card }) {
       onMouseEnter={handlers.onMouseEnter}
       onMouseLeave={onMouseLeave}
     >
-      <div className="relative aspect-[3/4] overflow-hidden rounded-[10px] border border-border bg-tile transition group-hover:-translate-y-1 group-hover:border-hair2">
+      <div className="relative aspect-video overflow-hidden rounded-[10px] border border-border bg-tile transition group-hover:-translate-y-1 group-hover:border-hair2">
         {thumb
           ? <img src={thumb} alt={card.filename} loading="lazy" className="h-full w-full object-cover" />
           : <div className="grid h-full w-full place-items-center text-[13px] text-muted-foreground">no preview</div>}
