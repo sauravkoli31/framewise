@@ -91,3 +91,39 @@ def test_filter_unknown_person_is_empty(monkeypatch, tmp_path):
         assert data["items"] == [] and data["total"] == 0
     finally:
         get_engine.cache_clear()
+
+
+def test_filter_orders_candidates_by_score_desc(monkeypatch, tmp_path):
+    from framewise.db.models import (Base, Source, Video, DetectionFrame, Face,
+                                     FaceCluster, Person)
+    from framewise.db.session import make_session_factory
+    from framewise.contracts.embeddings import pack_embedding
+    client, eng = _client(monkeypatch, tmp_path)
+    try:
+        mom_v = _unit(x0=1.0)
+        with make_session_factory(eng)() as s:
+            src = Source(label="s", root_path="/x"); s.add(src); s.flush()
+            v = Video(source_id=src.id, abs_path="/a", content_hash="h", filename="a"); s.add(v); s.flush()
+            fr = DetectionFrame(video_id=v.id, ts_seconds=1, image_sha="z"*64); s.add(fr); s.flush()
+            mom = Person(name="Mom"); s.add(mom); s.flush()
+            for i in range(3):
+                s.add(Face(video_id=v.id, frame_id=fr.id, det_index=i, bbox="[]", det_score=0.9,
+                           crop_sha=f"{i:064d}", embedding=pack_embedding(mom_v), quality_flags=0,
+                           aligned=True, person_id=mom.id, locked=True))
+            s.flush()
+            # Two likely matches: weaker (cosine 0.40) seeded FIRST, stronger (1.0) second.
+            ids = []
+            for cos, det in ((0.40, 10), (1.0, 20)):
+                c = FaceCluster(size=1, status="unreviewed", version=1,
+                                centroid=pack_embedding(_unit(x0=cos))); s.add(c); s.flush()
+                s.add(Face(video_id=v.id, frame_id=fr.id, det_index=det, bbox="[]", det_score=0.9,
+                           crop_sha=f"{det:064d}", embedding=pack_embedding(_unit(x0=cos)),
+                           quality_flags=0, aligned=True, cluster_id=c.id)); s.flush()
+                ids.append(c.id)
+            s.commit()
+        weak_cid, strong_cid = ids
+        data = client.get(f"/api/clusters/review?suggested_person={mom.id}").json()["data"]
+        cids = [it["cluster_id"] for it in data["items"]]
+        assert cids == [strong_cid, weak_cid]   # higher score first, not insertion order
+    finally:
+        get_engine.cache_clear()

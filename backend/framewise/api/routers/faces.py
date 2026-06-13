@@ -67,6 +67,17 @@ def _sample_crops(s, cluster, limit: int = 4) -> list[str]:
     return shas[:limit]
 
 
+def _top_match_score(sugg: dict, person_id: int, cid: int) -> float | None:
+    """Score of cluster `cid`'s #1 suggestion when it is `person_id` at
+    strong/likely confidence, else None. (Used to filter the review queue to
+    one likely person.)"""
+    top = (sugg.get(cid) or [None])[0]
+    if top and top["person_id"] == person_id \
+            and top["confidence"] in ("strong", "likely"):
+        return top["score"]
+    return None
+
+
 @router.get("/clusters/review",
             responses={200: {"description": "Paginated list of unreviewed clusters"},
                        **_422})
@@ -98,15 +109,8 @@ def review_list(cursor: str | None = None, suggested_person: int | None = None):
                 .order_by(FaceCluster.id)).all()
             sugg = cluster_suggestions(s, [c.id for c in all_clusters])
 
-            def _match_score(cid: int):
-                top = (sugg.get(cid) or [None])[0]
-                if top and top["person_id"] == suggested_person \
-                        and top["confidence"] in ("strong", "likely"):
-                    return top["score"]
-                return None
-
             scored = [(c, sc) for c in all_clusters
-                      if (sc := _match_score(c.id)) is not None]
+                      if (sc := _top_match_score(sugg, suggested_person, c.id)) is not None]
             scored.sort(key=lambda t: (-t[1], t[0].id))   # score desc, id asc
             total = len(scored)
             page = [c for c, _ in scored[off:off + PAGE]]
