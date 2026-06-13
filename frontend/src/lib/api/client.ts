@@ -98,9 +98,12 @@ export function saveWatch(id: number, position_s: number, completed = false) {
   return apiPost<{ saved: boolean }>(`/videos/${id}/watch`, { position_s, completed });
 }
 
-export function fetchReviewQueue(cursor?: string | null) {
-  const q = cursor ? `?cursor=${encodeURIComponent(cursor)}` : "";
-  return apiGet<ReviewQueueResponse>(`/clusters/review${q}`);
+export function fetchReviewQueue(cursor?: string | null, suggestedPerson?: number) {
+  const p = new URLSearchParams();
+  if (cursor) p.set("cursor", cursor);
+  if (suggestedPerson != null) p.set("suggested_person", String(suggestedPerson));
+  const q = p.toString();
+  return apiGet<ReviewQueueResponse>(`/clusters/review${q ? `?${q}` : ""}`);
 }
 
 export function fetchClusterFaces(cid: number, cursor?: string | null) {
