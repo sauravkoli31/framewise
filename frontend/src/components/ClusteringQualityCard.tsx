@@ -3,7 +3,6 @@ import { ChevronDown, RotateCw, Users } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { useClusteringQuality } from "../hooks/queries/clustering";
@@ -28,9 +27,9 @@ function fmt(n: number | null | undefined): string {
 /** A small labelled metric tile (value + optional sub-line). */
 function Metric({ label, value, hint }: { label: string; value: string; hint?: string }) {
   return (
-    <div className="rounded-lg border bg-muted/30 px-3 py-2">
-      <p className="text-xs text-muted-foreground">{label}</p>
-      <p className="text-lg font-semibold tabular-nums">{value}</p>
+    <div className="rounded-lg border border-border bg-muted/30 px-3 py-2">
+      <p className="text-eyebrow mb-0.5">{label}</p>
+      <p className="font-display text-lg font-semibold tabular-nums">{value}</p>
       {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
     </div>
   );
@@ -87,38 +86,37 @@ export function ClusteringQualityCard() {
   const [open, setOpen] = useState(true);
 
   return (
-    <Card data-testid="clustering-quality">
-      <CardHeader>
-        <div className="flex items-center justify-between gap-2">
-          <button
-            type="button"
-            onClick={() => setOpen((v) => !v)}
-            aria-expanded={open}
-            className="flex items-center gap-2 text-left"
-          >
-            <Users className="size-4" aria-hidden="true" />
-            <CardTitle>Grouping quality</CardTitle>
-            <ChevronDown
-              className={cn("size-4 text-muted-foreground transition-transform", open && "rotate-180")}
-              aria-hidden="true"
-            />
-          </button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="xs"
-            onClick={() => refetch()}
-            disabled={isFetching}
-            aria-label="Refresh grouping quality"
-          >
-            <RotateCw className={cn("size-3.5", isFetching && "animate-spin")} aria-hidden="true" />
-            Refresh
-          </Button>
-        </div>
-      </CardHeader>
+    <div data-testid="clustering-quality" className="bg-card border border-border rounded-[10px]">
+      {/* Header */}
+      <div className="flex items-center justify-between gap-2 px-4 py-3">
+        <button
+          type="button"
+          onClick={() => setOpen((v) => !v)}
+          aria-expanded={open}
+          className="flex items-center gap-2 text-left"
+        >
+          <Users className="size-4" aria-hidden="true" />
+          <span className="font-display font-semibold">Grouping quality</span>
+          <ChevronDown
+            className={cn("size-4 text-muted-foreground transition-transform", open && "rotate-180")}
+            aria-hidden="true"
+          />
+        </button>
+        <Button
+          type="button"
+          variant="ghost"
+          size="xs"
+          onClick={() => refetch()}
+          disabled={isFetching}
+          aria-label="Refresh grouping quality"
+        >
+          <RotateCw className={cn("size-3.5", isFetching && "animate-spin")} aria-hidden="true" />
+          Refresh
+        </Button>
+      </div>
 
       {open && (
-        <CardContent>
+        <div className="px-4 pb-4">
           {isLoading && (
             <div className="space-y-4">
               <Skeleton className="h-5 w-2/3" />
@@ -134,8 +132,8 @@ export function ClusteringQualityCard() {
             <p className="text-sm text-muted-foreground">Grouping quality unavailable.</p>
           )}
           {data && <QualityBody q={data} />}
-        </CardContent>
+        </div>
       )}
-    </Card>
+    </div>
   );
 }

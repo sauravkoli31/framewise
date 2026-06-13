@@ -72,9 +72,14 @@ export function People() {
   const [tile, setTile] = useTileSize("people-tile", 150);
   if (isLoading) return <div className="opacity-60">Loading…</div>;
   const people = data?.items ?? [];
+  const count = people.length;
   if (people.length === 0) {
     return (
       <>
+        <header className="mb-6">
+          <p className="text-eyebrow mb-1">People</p>
+          <h1 className="font-display text-3xl font-bold tracking-tight">No people yet</h1>
+        </header>
         <ReviewBanner />
         <div className="mb-4">
           <ClusteringQualityCard />
@@ -86,6 +91,10 @@ export function People() {
   }
   return (
     <>
+      <header className="mb-6">
+        <p className="text-eyebrow mb-1">{count} {count === 1 ? "person" : "people"}</p>
+        <h1 className="font-display text-3xl font-bold tracking-tight">People</h1>
+      </header>
       <ReviewBanner />
       <div className="mb-4">
         <ClusteringQualityCard />
