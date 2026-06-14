@@ -1,30 +1,29 @@
-import type { ReactNode } from "react";
-import { render, screen, act, waitFor } from "@testing-library/react";
+import { render, screen, act, fireEvent, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createMemoryRouter, RouterProvider, useSearchParams } from "react-router-dom";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { http, HttpResponse } from "msw";
 import { server } from "../../mocks/server";
+import type { ProgressSnapshot, ProgressVideo } from "../../lib/api/models";
 import Processing from "../../app/Processing";
 
-// EventSource mock — mirrors the Activity tests' approach so we can assert
-// whether the gated stream opened and push frames into it.
 class MockES {
   static last: MockES | null = null;
   static opened = 0;
   onmessage: ((e: { data: string }) => void) | null = null;
-  onerror: (() => void) | null = null;
   url: string; closed = false;
   constructor(url: string) { this.url = url; MockES.last = this; MockES.opened += 1; }
   close() { this.closed = true; }
   emit(d: unknown) { this.onmessage?.({ data: JSON.stringify(d) }); }
 }
 beforeEach(() => {
+  localStorage.clear();
   MockES.last = null; MockES.opened = 0;
   (globalThis as unknown as { EventSource: unknown }).EventSource = MockES;
 });
 afterEach(() => { delete (globalThis as unknown as { EventSource?: unknown }).EventSource; });
 
-const PROGRESS = {
+const PROGRESS: ProgressSnapshot = {
   updated_at: "2026-06-12T12:00:00Z",
   rates: { detect_per_frame_s: 0.4, sample_per_frame_s: 0.3, probe_s: 1, thumbnail_s: 1, recluster_s: 2, calibrated: true },
   totals: { sources: 1, videos: 2, done: 0, in_progress: 1, pending: 0, invalid: 1, percent_done: 30, eta_seconds: 90 },
@@ -34,77 +33,99 @@ const PROGRESS = {
     invalid_files: [{ filename: "bad.mkv", reason: "no video stream" }],
     videos: [
       { id: 1, filename: "mid.mp4", valid: true, current_step: "DETECT_FACES", eta_seconds: 90,
-        thumbnail_sha: "thumbsha1",
-        container: "mp4", size: 1_100_000_000, duration: 740, width: 1920, height: 1080,
+        thumbnail_sha: "thumbsha1", container: "mp4", size: 1_100_000_000, duration: 740, width: 1920, height: 1080,
         steps: [{ name: "PROBE", state: "done", duration_s: 1 }, { name: "DETECT_FACES", state: "running", duration_s: null }] },
       { id: 2, filename: "noimg.mp4", valid: true, current_step: "PROBE", eta_seconds: 5,
-        thumbnail_sha: null,
-        container: null, size: null, duration: null, width: null, height: null,
+        thumbnail_sha: null, container: null, size: null, duration: null, width: null, height: null,
         steps: [{ name: "PROBE", state: "running", duration_s: null }] },
     ] }],
 };
 
-function renderWithClient(ui: ReactNode) {
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(<QueryClientProvider client={qc}>{ui}</QueryClientProvider>);
+function UrlProbe() {
+  const [params] = useSearchParams();
+  return <div data-testid="url-probe">{params.toString()}</div>;
 }
 
-test("idle: no stream opened, renders source progress from the one-shot snapshot", async () => {
-  // Default /api/jobs/summary handler reports all-zero totals = idle.
+function renderProcessing(initial = "/processing") {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const r = createMemoryRouter(
+    [{ path: "/processing", element: (<><Processing /><UrlProbe /></>) }],
+    { initialEntries: [initial] },
+  );
+  return render(<QueryClientProvider client={qc}><RouterProvider router={r} /></QueryClientProvider>);
+}
+const url = () => screen.getByTestId("url-probe").textContent ?? "";
+
+test("idle: renders header, source divider and list rows from the snapshot", async () => {
   server.use(http.get("*/api/progress", () => HttpResponse.json({ ok: true, data: PROGRESS })));
-  renderWithClient(<Processing />);
+  renderProcessing();
 
   expect(await screen.findByText("Movies")).toBeInTheDocument();
-
-  // Filenames render on their cards.
-  expect(await screen.findByText("mid.mp4")).toBeInTheDocument();
+  expect(screen.getByText("mid.mp4")).toBeInTheDocument();
   expect(screen.getByText("noimg.mp4")).toBeInTheDocument();
 
-  // Thumbnail image present when sha given; falls back to placeholder when null.
   const thumb = screen.getByAltText("mid.mp4") as HTMLImageElement;
   expect(thumb.src).toContain("/api/artifacts/thumbnails/thumbsha1");
-  expect(screen.getByText("no preview")).toBeInTheDocument();
 
-  // File metadata (format + resolution) renders beside the title.
-  expect(screen.getAllByText("MP4").length).toBeGreaterThan(0);
-  expect(screen.getByText("1080p")).toBeInTheDocument();
+  expect(screen.getByText(/1080p/)).toBeInTheDocument();
+  expect(screen.getByText("Detecting faces")).toBeInTheDocument();
+  expect(screen.getByText("Probing")).toBeInTheDocument();
 
-  // Friendly step labels + a humanized duration render in the stepper.
-  expect(screen.getAllByText("Probe").length).toBeGreaterThan(0);
-  expect(screen.getByText("Detect")).toBeInTheDocument();
-  expect(screen.getByText("1s")).toBeInTheDocument();
-
-  // Current step is surfaced in the per-video status line with its ETA.
-  expect(screen.getByText(/Detect · ~/)).toBeInTheDocument();
-
-  // Invalid files list still surfaces.
   expect(screen.getByText(/bad\.mkv/)).toBeInTheDocument();
-  // ETA "…left" surfaces in the source header and the running video status.
-  expect(screen.getAllByText(/left/).length).toBeGreaterThan(0);
+  expect(screen.getByTestId("view-list")).toHaveAttribute("aria-pressed", "true");
 
-  // Gate held closed: no SSE stream while idle.
+  expect(screen.queryByRole("navigation", { name: "pagination" })).toBeNull();
   expect(MockES.opened).toBe(0);
 });
 
+test("toggling to Grid swaps to posters and persists", async () => {
+  server.use(http.get("*/api/progress", () => HttpResponse.json({ ok: true, data: PROGRESS })));
+  renderProcessing();
+
+  await screen.findByText("Movies");
+  expect(screen.getAllByTestId("progress-row").length).toBe(2);
+
+  fireEvent.click(screen.getByTestId("view-grid"));
+
+  expect(screen.getAllByTestId("progress-poster").length).toBe(2);
+  expect(screen.queryByTestId("progress-row")).toBeNull();
+  expect(screen.getByText("no preview")).toBeInTheDocument();
+  expect(screen.getByTestId("view-grid")).toHaveAttribute("aria-pressed", "true");
+  expect(localStorage.getItem("framewise.processing.view")).toBe("grid");
+});
+
+test("paginates when there are more than PAGE_SIZE videos", async () => {
+  const many: ProgressVideo[] = Array.from({ length: 30 }, (_, i) => ({
+    id: i + 1, filename: `v${i + 1}.mp4`, valid: true, current_step: null, eta_seconds: 0,
+    thumbnail_sha: null, container: "mp4", size: null, duration: null, width: null, height: null,
+    steps: [{ name: "PROBE", state: "pending", duration_s: null }],
+  }));
+  const snap: ProgressSnapshot = {
+    ...PROGRESS,
+    totals: { ...PROGRESS.totals, videos: 30 },
+    sources: [{ ...PROGRESS.sources[0], counts: { discovered: 30, valid: 30, invalid: 0, pending: 30, done: 0 }, invalid_files: [], videos: many }],
+  };
+  server.use(http.get("*/api/progress", () => HttpResponse.json({ ok: true, data: snap })));
+  renderProcessing();
+
+  await screen.findByText("Movies");
+  expect(screen.getAllByTestId("progress-row")).toHaveLength(24);
+  expect(screen.getByText(/Showing 1–24 of 30 videos/)).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("button", { name: "2" }));
+  await waitFor(() => expect(url()).toContain("page=2"));
+  expect(screen.getAllByTestId("progress-row")).toHaveLength(6);
+});
+
 test("active: opens the progress stream and renders pushed frames", async () => {
-  // Active gate: jobs running > 0.
   server.use(http.get("*/api/jobs/summary", () => HttpResponse.json({
     ok: true, data: { totals: { queued: 0, running: 1, done: 0, failed: 0 }, jobs: [] },
   })));
-  // One-shot returns an empty shell so the streamed frame is clearly what renders.
-  server.use(http.get("*/api/progress", () => HttpResponse.json({
-    ok: true, data: { ...PROGRESS, sources: [] },
-  })));
+  server.use(http.get("*/api/progress", () => HttpResponse.json({ ok: true, data: { ...PROGRESS, sources: [] } })));
 
-  renderWithClient(<Processing />);
-
-  // Wait for the gate (jobs/summary) to resolve and the effect to open the
-  // stream at the progress SSE endpoint.
+  renderProcessing();
   await waitFor(() => expect(MockES.last?.url).toBe("/api/progress/stream"));
-
-  // Push a frame; the streamed snapshot drives the render.
   act(() => MockES.last?.emit(PROGRESS));
-
   expect(await screen.findByText("Movies")).toBeInTheDocument();
   expect(await screen.findByText("mid.mp4")).toBeInTheDocument();
 });
