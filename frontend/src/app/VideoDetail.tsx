@@ -1,7 +1,8 @@
 import { Link, useParams } from "react-router-dom";
 import { Player } from "../components/Player";
 import { VideoCard } from "../components/VideoCard";
-import { artifactUrl, formatContainer, formatDuration } from "../lib/format";
+import { VideoPeopleStrip } from "../components/VideoPeopleStrip";
+import { formatContainer, formatDuration } from "../lib/format";
 import { useVideoDetail, useVideosByIds } from "../hooks/queries/videos";
 
 function RelatedStrip({ title, ids }: { title: string; ids: number[] }) {
@@ -47,30 +48,8 @@ export function VideoDetail() {
         </p>
       </div>
 
-      {/* People in this video */}
-      {v.people.length > 0 && (
-        <section>
-          <h2 className="text-eyebrow mb-3">People</h2>
-          <div className="flex flex-wrap gap-4">
-            {v.people.map((p) => {
-              const crop = artifactUrl("crops", p.cover_crop_sha);
-              return (
-                <Link key={p.id} to={`/library?people=${p.id}`}
-                  className="flex flex-col items-center w-20 shrink-0 group">
-                  <div className="w-16 h-16 rounded-full overflow-hidden bg-card ring-1 ring-border group-hover:ring-primary transition-shadow">
-                    {crop
-                      ? <img src={crop} alt={p.name} className="w-full h-full object-cover" />
-                      : <div className="w-full h-full grid place-items-center text-white/30 text-[13px]">
-                          {p.name.slice(0, 1)}
-                        </div>}
-                  </div>
-                  <span className="mt-1 text-[13px] truncate max-w-full group-hover:text-primary">{p.name}</span>
-                </Link>
-              );
-            })}
-          </div>
-        </section>
-      )}
+      {/* People in this video — strip with per-tile untag + a review/tag modal. */}
+      <VideoPeopleStrip videoId={v.id} />
 
       <RelatedStrip title="From the same folder" ids={v.same_folder} />
       <RelatedStrip title="Shares people" ids={v.similar} />

@@ -2,7 +2,7 @@ import type {
   ActivitySnapshot,
   ClusteringQuality,
   ClusterFace, ContinueItem, FeedRow, HardwareStatus, LibraryStats, MatchMode, Person, ProgressSnapshot, ReviewQueueResponse, SortMode,
-  VideoCard, VideoDetail,
+  VideoCard, VideoDetail, VideoGroup,
 } from "./models";
 
 async function parseJson(res: Response) {
@@ -170,6 +170,22 @@ export function bulkAssignClusters(clusterIds: number[], versions: number[], per
   return apiPost<{ undo_token: string }>("/clusters/bulk-assign", {
     cluster_ids: clusterIds, versions, person_id: personId,
   });
+}
+
+/** All face groups (confirmed people + unnamed groups) present in a video. */
+export function fetchVideoPeople(videoId: number) {
+  return apiGet<{ items: VideoGroup[] }>(`/videos/${videoId}/people`);
+}
+/** One group's faces within a single video (review/tag modal). */
+export function fetchVideoGroupFaces(videoId: number, sel: { person_id?: number; cluster_id?: number }) {
+  const p = new URLSearchParams();
+  if (sel.person_id != null) p.set("person_id", String(sel.person_id));
+  if (sel.cluster_id != null) p.set("cluster_id", String(sel.cluster_id));
+  return apiGet<{ faces: ClusterFace[] }>(`/videos/${videoId}/group-faces?${p.toString()}`);
+}
+/** Untag a person/group from one video (ignore its faces there). Undo-logged. */
+export function untagFromVideo(videoId: number, sel: { person_id?: number; cluster_id?: number }) {
+  return apiPost<{ undo_token: string; untagged: number }>(`/videos/${videoId}/untag`, sel);
 }
 export function ejectFaces(cid: number, version: number, face_ids: number[]) {
   return apiPost<{ undo_token: string; ejected: number }>(`/clusters/${cid}/eject`, { version, face_ids });

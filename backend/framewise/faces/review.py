@@ -194,6 +194,34 @@ def mark_not_a_person(session: Session, cluster_id: int, version: int) -> dict:
     return {"undo_token": token}
 
 
+def untag_video_faces(session: Session, video_id: int, *,
+                      person_id: int | None = None,
+                      cluster_id: int | None = None) -> dict:
+    """Untag a person/group from a SINGLE video: mark all of its non-ignored
+    faces in that video as ignored and detach them (person_id/cluster_id -> None),
+    so it stops surfacing for that video (people list, search, suggestions).
+    Video-scoped only — other videos keep the person. Undo-logged with a faces
+    snapshot the generic `undo` restores; no cluster/version change."""
+    q = select(Face).where(Face.video_id == video_id, Face.ignored == False)  # noqa: E712
+    if person_id is not None:
+        q = q.where(Face.person_id == person_id)
+    elif cluster_id is not None:
+        q = q.where(Face.cluster_id == cluster_id)
+    else:
+        raise ReviewError("untag requires person_id or cluster_id")
+    faces = list(session.scalars(q))
+    if not faces:
+        raise ReviewError("no matching faces to untag")
+    snap = {"kind": "untag_video", "video_id": video_id, "faces": _snapshot_faces(faces)}
+    for f in faces:
+        f.ignored = True
+        f.person_id = None
+        f.cluster_id = None
+    token = _log(session, "untag_video", snap)
+    session.flush()
+    return {"undo_token": token, "untagged": len(faces)}
+
+
 def bulk_assign(session: Session, cluster_ids: list[int], versions: list[int],
                 person_id: int) -> dict:
     """Assign every face of the given clusters to an existing person + lock.

@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { http, HttpResponse } from "msw";
 import { createMemoryRouter, RouterProvider } from "react-router-dom";
@@ -12,16 +12,36 @@ function renderDetail(id = 5) {
   return render(<QueryClientProvider client={client}><RouterProvider router={r} /></QueryClientProvider>);
 }
 
-test("renders player, filename, people face thumbnails and related", async () => {
+test("renders player, filename, the people strip (named + unnamed), and related", async () => {
   renderDetail(5);
   expect(await screen.findByText("video-5.mp4")).toBeInTheDocument();
   expect(screen.getByTestId("player-video")).toHaveAttribute("src", "/api/videos/5/stream");
-  // person name still shown, with a face thumbnail linking to that person's videos
-  const momImg = screen.getByRole("img", { name: "Mom" });
+  // strip comes from /videos/:id/people: a confirmed person + an unnamed group
+  const momImg = await screen.findByRole("img", { name: "Mom" });
   expect(momImg).toHaveAttribute("src", "/api/artifacts/crops/aa");
   expect(screen.getByText("Mom")).toBeInTheDocument();
-  expect(screen.getByRole("link", { name: /Mom/ })).toHaveAttribute("href", "/library?people=1");
+  expect(screen.getByText(/unnamed/i)).toBeInTheDocument();
   expect(await screen.findByText("video-2.mp4")).toBeInTheDocument();
+});
+
+test("the untag button removes that person from this video", async () => {
+  let body: unknown = null;
+  server.use(http.post("/api/videos/:id/untag", async ({ request }) => {
+    body = await request.json();
+    return HttpResponse.json({ ok: true, data: { undo_token: "ut1", untagged: 3 } });
+  }));
+  renderDetail(5);
+  fireEvent.click(await screen.findByRole("button", { name: /untag mom/i }));
+  await waitFor(() => expect(body).toEqual({ person_id: 1 }));
+});
+
+test("clicking an unnamed group opens the review/tag modal with faces + a name box", async () => {
+  renderDetail(5);
+  fireEvent.click(await screen.findByRole("button", { name: /review group/i }));
+  const dialog = await screen.findByRole("dialog");
+  expect(dialog).toBeInTheDocument();
+  // unnamed group is taggable -> a name/merge combobox is present
+  expect(await screen.findByRole("combobox")).toBeInTheDocument();
 });
 
 test("shows not-found when the video 404s", async () => {

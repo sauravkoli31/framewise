@@ -86,6 +86,21 @@ export interface ClusterFace {
 }
 
 /**
+ * A face group present in one video (VideoDetail people strip). Either a
+ * confirmed person (`kind: "person"`, has `person_id`/`name`) or a not-yet-named
+ * group (`kind: "group"`, has `cluster_id`/`version` for tagging).
+ */
+export interface VideoGroup {
+  kind: "person" | "group";
+  person_id: number | null;
+  cluster_id: number | null;
+  name: string | null;
+  cover_crop_sha: string | null;
+  face_count: number;
+  version: number | null;
+}
+
+/**
  * Response shape for `GET /clusters/review`. `total` is the count of ALL
  * unreviewed clusters (the backlog), used by the People banner and the
  * Shell nav badge — distinct from the page length of `items`.

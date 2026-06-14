@@ -6,9 +6,10 @@ from sqlalchemy import func, select
 
 from framewise.api.deps import get_engine
 from framewise.contracts.envelope import error, ok, encode_cursor, decode_cursor
-from framewise.db.models import FaceCluster, Face, Video
+from framewise.db.models import FaceCluster, Face, Person, Video
 from framewise.db.session import make_session_factory
 from framewise.faces import review as rv
+from framewise.faces.identity import confirmed_person_ids_subq
 
 router = APIRouter()
 PAGE = 50
@@ -260,3 +261,89 @@ def cluster_faces(cid: int, cursor: str | None = None):
                  for f in rows[:PAGE]]
         nxt = encode_cursor(off + PAGE) if len(rows) > PAGE else None
     return ok({"faces": faces, "next_cursor": nxt})
+
+
+@router.get("/videos/{video_id}/people",
+            responses={200: {"description": "All face groups (named + unnamed) in the video"},
+                       **_422})
+def video_people(video_id: int):
+    """Every distinct face group with non-ignored faces in the video: confirmed
+    people (grouped by person) and not-yet-named groups (grouped by cluster).
+    Each carries a cover crop from THIS video, the face count, and (for unnamed
+    groups) the cluster version used to name it."""
+    with make_session_factory(get_engine())() as s:
+        try:
+            rows = s.execute(
+                select(Face.person_id, Face.cluster_id, Face.crop_sha)
+                .where(Face.video_id == video_id, Face.ignored == False)  # noqa: E712
+                .order_by(Face.det_score.desc(), Face.id)).all()         # best face first => cover
+        except (OverflowError, ValueError):
+            rows = []
+        person_ids = {r.person_id for r in rows if r.person_id is not None}
+        confirmed = set(s.scalars(
+            select(Person.id).where(Person.id.in_(person_ids),
+                                    Person.id.in_(confirmed_person_ids_subq())))) if person_ids else set()
+        names = dict(s.execute(select(Person.id, Person.name)
+                               .where(Person.id.in_(confirmed))).all()) if confirmed else {}
+
+        groups: dict[tuple[str, int], dict] = {}
+        for r in rows:
+            if r.person_id in confirmed:
+                key = ("person", r.person_id)
+            elif r.cluster_id is not None:
+                key = ("group", r.cluster_id)
+            else:
+                continue  # unclustered, unconfirmed stray face — no tile of its own
+            g = groups.get(key)
+            if g is None:
+                groups[key] = {
+                    "kind": key[0],
+                    "person_id": r.person_id if key[0] == "person" else None,
+                    "cluster_id": key[1] if key[0] == "group" else None,
+                    "name": names.get(r.person_id) if key[0] == "person" else None,
+                    "cover_crop_sha": r.crop_sha,   # first seen = best det_score
+                    "face_count": 1, "version": None,
+                }
+            else:
+                g["face_count"] += 1
+
+        cl_ids = [g["cluster_id"] for g in groups.values() if g["cluster_id"] is not None]
+        if cl_ids:
+            vers = dict(s.execute(select(FaceCluster.id, FaceCluster.version)
+                                  .where(FaceCluster.id.in_(cl_ids))).all())
+            for g in groups.values():
+                if g["cluster_id"] is not None:
+                    g["version"] = vers.get(g["cluster_id"])
+
+        items = sorted(groups.values(),
+                       key=lambda g: (-g["face_count"], g["person_id"] or 0, g["cluster_id"] or 0))
+    return ok({"items": items})
+
+
+@router.get("/videos/{video_id}/group-faces",
+            responses={200: {"description": "A group's faces within this video"},
+                       400: {"description": "person_id or cluster_id required"}, **_422})
+def video_group_faces(video_id: int, person_id: int | None = None, cluster_id: int | None = None):
+    """The faces of one group (by person or cluster) within a single video, best
+    detection first — backs the review/tag modal."""
+    if person_id is None and cluster_id is None:
+        return JSONResponse(error("bad_request", "person_id or cluster_id required"), status_code=400)
+    with make_session_factory(get_engine())() as s:
+        q = (select(Face).where(Face.video_id == video_id, Face.ignored == False)  # noqa: E712
+             .order_by(Face.det_score.desc(), Face.id))
+        q = q.where(Face.person_id == person_id) if person_id is not None \
+            else q.where(Face.cluster_id == cluster_id)
+        try:
+            faces = [{"id": f.id, "crop_sha": f.crop_sha, "det_score": f.det_score}
+                     for f in s.scalars(q)]
+        except (OverflowError, ValueError):
+            faces = []
+    return ok({"faces": faces})
+
+
+@router.post("/videos/{video_id}/untag",
+             responses={200: {"description": "Person/group untagged from this video"},
+                        **_400_404_409_422})
+def untag_video(video_id: int, person_id: int | None = Body(None),
+                cluster_id: int | None = Body(None)):
+    return _run(rv.untag_video_faces, video_id, person_id=person_id, cluster_id=cluster_id)

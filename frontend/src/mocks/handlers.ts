@@ -125,6 +125,18 @@ export const handlers = [
   http.post("/api/videos/:id/watch", () =>
     HttpResponse.json({ ok: true, data: { saved: true } })),
 
+  http.get("/api/videos/:id/people", () =>
+    HttpResponse.json({ ok: true, data: { items: [
+      { kind: "person", person_id: 1, cluster_id: null, name: "Mom", cover_crop_sha: "aa", face_count: 3, version: null },
+      { kind: "group", person_id: null, cluster_id: 9, name: null, cover_crop_sha: "bb", face_count: 2, version: 1 },
+    ] } })),
+  http.get("/api/videos/:id/group-faces", () =>
+    HttpResponse.json({ ok: true, data: { faces: [
+      { id: 1, crop_sha: "aa", det_score: 0.9 }, { id: 2, crop_sha: "bb", det_score: 0.8 },
+    ] } })),
+  http.post("/api/videos/:id/untag", () =>
+    HttpResponse.json({ ok: true, data: { undo_token: "ut1", untagged: 2 } })),
+
   http.get("/api/sources", () =>
     HttpResponse.json({ ok: true, data: { items: [
       { id: 1, label: "Home videos", root_path: "/media/home", type: "local", status: "ready" },

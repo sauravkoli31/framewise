@@ -1,13 +1,19 @@
 import { useCallback } from "react";
 import {
   keepPreviousData,
+  useMutation,
   useQuery,
+  useQueryClient,
 } from "@tanstack/react-query";
 import {
   fetchFeed,
   fetchVideo,
+  fetchVideoGroupFaces,
+  fetchVideoPeople,
   fetchVideos,
   saveWatch,
+  undoAction,
+  untagFromVideo,
 } from "../../lib/api/client";
 import type { VideoFilters } from "../../lib/api/models";
 
@@ -24,6 +30,11 @@ export const videoKeys = {
   /** A single numbered page of results. */
   page: (filters: VideoFilters, page: number) =>
     [...videoKeys.results(filters), "page", page] as const,
+  /** Face groups present in a video (VideoDetail people strip). */
+  people: (id: number) => ["video", id, "people"] as const,
+  /** A group's faces within a video (review/tag modal). */
+  groupFaces: (id: number, sel: { person_id?: number; cluster_id?: number }) =>
+    ["video", id, "group-faces", sel] as const,
 };
 
 /**
@@ -72,4 +83,57 @@ export function useSaveWatch() {
   return useCallback((id: number, position_s: number, completed = false) => {
     void saveWatch(id, position_s, completed);
   }, []);
+}
+
+/** All face groups (named + unnamed) present in a video. */
+export function useVideoPeople(id: number, opts?: { enabled?: boolean }) {
+  return useQuery({
+    queryKey: videoKeys.people(id),
+    queryFn: () => fetchVideoPeople(id),
+    enabled: opts?.enabled,
+  });
+}
+
+/** One group's faces within a video (review/tag modal). */
+export function useVideoGroupFaces(
+  id: number,
+  sel: { person_id?: number; cluster_id?: number },
+  opts?: { enabled?: boolean },
+) {
+  return useQuery({
+    queryKey: videoKeys.groupFaces(id, sel),
+    queryFn: () => fetchVideoGroupFaces(id, sel),
+    enabled: opts?.enabled,
+  });
+}
+
+export type UntagSel = { person_id?: number; cluster_id?: number };
+
+/** Untag a person/group from a video; refreshes the video's people + detail. */
+export function useUntagFromVideo(
+  id: number,
+  opts: { onSuccess: (r: { undo_token: string; untagged: number }, sel: UntagSel) => void; onError: (e: unknown) => void },
+) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (sel: UntagSel) => untagFromVideo(id, sel),
+    onSuccess: (r, sel) => {
+      void qc.invalidateQueries({ queryKey: videoKeys.people(id) });
+      void qc.invalidateQueries({ queryKey: videoKeys.video(id) });
+      opts.onSuccess(r, sel);
+    },
+    onError: opts.onError,
+  });
+}
+
+/** Undo any review/untag action by token, then refresh a video's people. */
+export function useVideoUndo(id: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (token: string) => undoAction(token),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: videoKeys.people(id) });
+      void qc.invalidateQueries({ queryKey: videoKeys.video(id) });
+    },
+  });
 }
