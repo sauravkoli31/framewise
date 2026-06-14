@@ -30,3 +30,23 @@ def test_metrics_kfold_separable():
     m = verification_metrics(cos, labels, folds=folds)
     assert m["accuracy"] == 1.0
     assert m["accuracy_std"] == 0.0
+
+
+def test_metrics_empty_and_single_class_are_vacuous():
+    m = verification_metrics(np.array([]), np.array([]))
+    assert np.isnan(m["auc"])
+    assert m["accuracy"] == 0.0
+    assert m["n_pairs"] == 0
+    # single-class input must not raise, returns vacuous dict
+    m2 = verification_metrics(np.array([0.9, 0.8]), np.array([1, 1]))
+    assert m2["n_pairs"] == 2
+    assert m2["accuracy"] == 0.0
+
+
+def test_metrics_imperfect_auc():
+    # overlapping scores -> AUC strictly between 0 and 1 (catches arg swaps)
+    cos = np.array([0.9, 0.1, 0.8, 0.2])
+    labels = np.array([1, 1, 0, 0])
+    m = verification_metrics(cos, labels)
+    assert m["auc"] == 0.5
+    assert m["accuracy"] < 1.0
