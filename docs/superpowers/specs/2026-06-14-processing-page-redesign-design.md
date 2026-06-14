@@ -27,6 +27,8 @@ card has three problems the user called out:
   - **List** (default) — dense, scannable rows.
   - **Grid** — thumbnail-forward poster cards.
 - Better grouping UX: sources become quiet section dividers, not nested cards.
+- **Paginate** the video list with a numbered pager instead of one long scroll,
+  reusing the existing `Pagination` component (the same one Library uses).
 
 ## Non-Goals
 
@@ -37,6 +39,9 @@ card has three problems the user called out:
   `eta_seconds`.
 - Hover-to-play video preview on posters is **out of scope** (possible
   follow-up; the Library's `useHoverPreview` could be reused later).
+- No infinite scroll. The pager is **client-side** — `useProgressStream`
+  already returns the full snapshot, so we slice locally rather than adding a
+  paginated API (unlike Library, which pages server-side).
 
 ## Current State (for reference)
 
@@ -61,30 +66,44 @@ card has three problems the user called out:
 ## Design Overview
 
 ```
-Processing.tsx  (owns view state + persistence; full-bleed container)
+Processing.tsx  (owns view state + persistence + page; full-bleed container)
 ├─ Page header
 │   ├─ eyebrow "Scan" + title "Processing"
-│   ├─ summary line  (counts + ETA, derived from totals)
+│   ├─ summary line  (GLOBAL counts + ETA, derived from totals)
 │   ├─ overall progress bar  (totals.percent_done)
 │   └─ ProcessingViewToggle   (List | Grid)  ─ right aligned
-└─ for each source:
-    └─ SourceSection  (quiet divider, NOT a card)
-        ├─ divider header: label · "n/m done" · ETA   (collapsible)
-        ├─ invalid-files warnings (if any)
-        └─ body:
-             view === "list" → VideoProgressRow[]      (List)
-             view === "grid" → VideoProgressPoster[]    (Grid)
+├─ flatten sources → ordered videos[] (each item keeps its source meta)
+├─ slice to current page (PAGE_SIZE), then group the slice by source
+├─ for each source-group ON THIS PAGE:
+│   └─ SourceSection  (quiet divider, NOT a card)
+│       ├─ divider header: label · "n/m done"  (FULL-source counts)
+│       ├─ invalid-files warnings (when that source renders on this page)
+│       └─ body:
+│            view === "list" → VideoProgressRow[]      (List)
+│            view === "grid" → VideoProgressPoster[]    (Grid)
+├─ "Showing X–Y of Z videos" caption
+└─ Pagination  (Previous · 1 2 … N · Next)  — hidden when ≤ 1 page
 ```
 
 ### Components
 
 **`Processing.tsx`** — page container.
 - Calls `useProgressStream()` and `useProcessingView()`.
-- Renders the shared header (title, summary counts/ETA, overall progress bar,
-  and `ProcessingViewToggle`).
-- Maps `data.sources` to `SourceSection`, passing the active `view`.
+- Owns the **page** number, read from the URL (`?page=`) via `useSearchParams`,
+  exactly like `Library.tsx` (page 1 stays out of the URL). Clamps to
+  `[1, pageCount]`; if the snapshot shrinks below the current page, falls back
+  to the last valid page.
+- Renders the shared header (title, **global** summary counts/ETA, overall
+  progress bar, and `ProcessingViewToggle`).
+- **Flattens** `data.sources` into one ordered `{video, source}[]` (source
+  order preserved, videos in snapshot order), slices it to the current page
+  (`PAGE_SIZE = 24`), then **groups the page slice by source** (consecutive
+  runs) and renders a `SourceSection` per group with that group's subset.
+- Renders the "Showing X–Y of Z videos" caption and `<Pagination>` below the
+  list; both hidden when there is a single page.
 - Preserves loading + "No sources yet" empty states.
 - Keeps the full-bleed container (`mx-[calc(50%_-_50vw)] px-8 py-6`).
+- Switching view does **not** reset the page (item count is identical).
 
 **`useProcessingView()`** — hook in `frontend/src/hooks/useProcessingView.ts`.
 - Returns `[view, setView]` where `view: "list" | "grid"`.
@@ -103,13 +122,18 @@ Processing.tsx  (owns view state + persistence; full-bleed container)
 
 **`SourceSection`** — `frontend/src/components/SourceSection.tsx`
 (replaces `SourceProgressCard`).
-- Props: `source: ProgressSource`, `view`.
-- Renders a **quiet divider header** (no card border): source `label` button
-  (click toggles collapse — behavior preserved from current code), a hairline
-  rule, and a right-aligned `done/discovered done · <eta>` count.
-- Drops the per-source progress bar (the page now has an overall bar) to reduce
-  busyness; keeps the `invalid_files` warning list under the header.
-- Body renders `VideoProgressRow` list or `VideoProgressPoster` grid by `view`.
+- Props: `source: ProgressSource`, `videos: ProgressVideo[]` (the subset of this
+  source's videos that fall on the current page), `view`.
+- Renders a **quiet divider header** (no card border): source `label`, a
+  hairline rule, and a right-aligned `done/discovered done` count taken from the
+  **full** `source.counts` (not the paged subset).
+- Drops the per-source progress bar (the page now has an overall bar) and the
+  collapse toggle (it conflicts with paging). Keeps the `invalid_files` warning
+  list under the header, shown whenever this source renders on the current page.
+- Body renders `VideoProgressRow` list or `VideoProgressPoster` grid over the
+  passed-in `videos` subset, by `view`.
+- Purely presentational — it does not know about pagination; `Processing` hands
+  it the already-sliced subset.
 
 **`VideoProgressRow`** (View A — List) —
 `frontend/src/components/VideoProgressRow.tsx`.
@@ -167,9 +191,29 @@ Evaluated over **visible** steps (CLUSTER excluded), in priority order:
 
 - Default **List**. Persisted in `localStorage["framewise.processing.view"]`.
 - Switching re-renders the same data in the other view; header, counts, overall
-  progress, source dividers, and collapse state are unaffected.
+  progress, source dividers, and current page are unaffected.
 - A subtle fade-in on the swapped body is acceptable but optional (respect
   reduced motion).
+
+### Pagination
+
+- `PAGE_SIZE = 24` videos per page (one constant for both views, so the page
+  count is stable when switching). Adjustable in one place.
+- `page` is owned by `Processing.tsx` from the URL `?page=` (page 1 omitted),
+  matching `Library.tsx`. `Pagination` stays purely presentational
+  (`page` / `pages` / `onPageChange`) and renders nothing at ≤ 1 page.
+- Flattening order = source order from the snapshot, videos in snapshot order.
+  A source with more than `PAGE_SIZE` items, or straddling a page boundary,
+  splits across pages; its divider re-appears at the top of the next page.
+- **Live updates:** as the stream mutates totals, the page slice updates in
+  place. `page` is clamped to `[1, pageCount(total, PAGE_SIZE)]`; if the total
+  shrinks past the current page, it drops to the last valid page. List order is
+  stable (snapshot order) so items don't jump pages unless their state group
+  reorders server-side.
+- Two small pure helpers added to `frontend/src/lib/pagination.ts` (next to the
+  existing `pageRange`) for reuse + unit testing:
+  - `pageCount(total: number, size: number): number` → `max(1, ceil(total/size))`.
+  - `pageSlice<T>(items: T[], page: number, size: number): T[]`.
 
 ## Styling / Design Tokens
 
@@ -206,9 +250,14 @@ New / updated Vitest + Testing Library tests:
   localStorage, ignores invalid stored values.
 - `components/__tests__/ProcessingViewToggle.test.tsx` — renders two buttons,
   `aria-pressed` tracks `value`, `onChange` fires with the other view.
+- `lib/pagination.test.ts` — add cases for `pageCount` (incl. empty → 1) and
+  `pageSlice` (slice math, out-of-range page).
 - `components/__tests__/Processing.test.tsx` (update existing 2 tests) —
   renders header + default List rows; clicking Grid swaps to posters
-  (assert by testid) and persists; sources render as dividers (no nested card).
+  (assert by testid) and persists; sources render as dividers (no nested card);
+  with > `PAGE_SIZE` videos only the page-1 subset renders and the pager shows;
+  navigating to page 2 updates the slice and the `?page=` URL; a source that
+  spans the page boundary shows its divider on both pages.
 - Build + typecheck (`tsc -b`) and `eslint` clean.
 
 ## Files
@@ -217,7 +266,11 @@ New / updated Vitest + Testing Library tests:
   `components/ProcessingViewToggle.tsx`, `components/SourceSection.tsx`,
   `components/VideoProgressRow.tsx`, `components/VideoProgressPoster.tsx`, and
   their tests.
-- **Modify:** `app/Processing.tsx`, `index.css` (warning token + flow animation).
+- **Reuse (no change):** `components/Pagination.tsx` — already presentational
+  and used by Library.
+- **Modify:** `app/Processing.tsx` (flatten + paginate + `?page=` URL state),
+  `lib/pagination.ts` (add `pageCount` + `pageSlice`), `index.css` (warning
+  token + flow animation).
 - **Remove:** `components/SourceProgressCard.tsx`,
   `components/VideoProgressCard.tsx` (replaced by `SourceSection` +
   `VideoProgressPoster`); delete/retarget any tests that referenced them.
