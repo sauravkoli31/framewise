@@ -115,6 +115,29 @@ test("paginates when there are more than PAGE_SIZE videos", async () => {
   fireEvent.click(screen.getByRole("button", { name: "2" }));
   await waitFor(() => expect(url()).toContain("page=2"));
   expect(screen.getAllByTestId("progress-row")).toHaveLength(6);
+  // The source divider re-appears on the next page (source spans the boundary).
+  expect(screen.getByText("Movies")).toBeInTheDocument();
+  expect(screen.getByText(/Showing 25–30 of 30 videos/)).toBeInTheDocument();
+});
+
+test("clamps an out-of-range ?page= to the last page", async () => {
+  const many: ProgressVideo[] = Array.from({ length: 30 }, (_, i) => ({
+    id: i + 1, filename: `v${i + 1}.mp4`, valid: true, current_step: null, eta_seconds: 0,
+    thumbnail_sha: null, container: "mp4", size: null, duration: null, width: null, height: null,
+    steps: [{ name: "PROBE", state: "pending", duration_s: null }],
+  }));
+  const snap: ProgressSnapshot = {
+    ...PROGRESS,
+    totals: { ...PROGRESS.totals, videos: 30 },
+    sources: [{ ...PROGRESS.sources[0], counts: { discovered: 30, valid: 30, invalid: 0, pending: 30, done: 0 }, invalid_files: [], videos: many }],
+  };
+  server.use(http.get("*/api/progress", () => HttpResponse.json({ ok: true, data: snap })));
+  renderProcessing("/processing?page=99");
+
+  await screen.findByText("Movies");
+  // page=99 clamps to the last valid page (2 of 2) → its 6 rows + caption.
+  expect(screen.getAllByTestId("progress-row")).toHaveLength(6);
+  expect(screen.getByText(/Showing 25–30 of 30 videos/)).toBeInTheDocument();
 });
 
 test("active: opens the progress stream and renders pushed frames", async () => {

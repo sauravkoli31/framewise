@@ -41,7 +41,7 @@ export function VideoProgressRow({ video: v }: { video: ProgressVideo }) {
         )}
       </div>
 
-      <div className="hidden w-[220px] shrink-0 flex-col gap-1.5 sm:flex">
+      <div className="flex w-[150px] shrink-0 flex-col gap-1.5 sm:w-[220px]">
         <div className={`flex items-center gap-1.5 text-[12px] font-semibold ${stateTextClass(st)}`}>
           <span className={`h-1.5 w-1.5 rounded-full bg-current ${st === "running" ? "animate-blink" : ""}`} />
           {statusLabel(v)}

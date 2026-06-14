@@ -40,7 +40,7 @@ export default function Processing() {
   for (const s of data.sources) for (const v of s.videos) flat.push({ video: v, source: s });
 
   const pages = pageCount(flat.length, PAGE_SIZE);
-  const page = Math.min(Math.max(1, Number(params.get("page")) || 1), pages);
+  const page = Math.min(Math.max(1, Math.floor(Number(params.get("page")) || 1)), pages);
   const slice = pageSlice(flat, page, PAGE_SIZE);
 
   // Group the page slice into consecutive same-source runs.
@@ -65,7 +65,9 @@ export default function Processing() {
           <span className="text-meta">
             {t.done}/{t.videos} done · {t.invalid} invalid
             {!data.rates.calibrated && active ? " · estimating…" : ""}
-            {active ? ` · ~${Math.max(0, Math.round(t.eta_seconds / 60))}m left` : " · idle"}
+            {active
+              ? ` · ~${t.eta_seconds < 60 ? `${Math.max(0, Math.round(t.eta_seconds))}s` : `${Math.round(t.eta_seconds / 60)}m`} left`
+              : " · idle"}
           </span>
           <ProcessingViewToggle value={view} onChange={setView} />
         </div>

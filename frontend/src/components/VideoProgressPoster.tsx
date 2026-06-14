@@ -12,7 +12,9 @@ export function VideoProgressPoster({ video: v }: { video: ProgressVideo }) {
   const dur = formatDuration(v.duration);
   const current = v.current_step as ProgressStep["name"] | null;
   const sub =
-    st === "running" && current ? `${STEP_VERB[current]} · ${formatEta(v.eta_seconds)}` : statusLabel(v);
+    st === "running" && current
+      ? `${STEP_VERB[current] ?? "Working"} · ${formatEta(v.eta_seconds)}`
+      : statusLabel(v);
 
   return (
     <div

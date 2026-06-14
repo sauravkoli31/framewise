@@ -2,15 +2,6 @@ import type { ProgressStep, ProgressVideo } from "./api/models";
 
 export type VideoState = "running" | "done" | "pending" | "failed" | "invalid";
 
-/** Short labels for the per-step UI (CLUSTER kept for type completeness). */
-export const STEP_LABELS: Record<ProgressStep["name"], string> = {
-  PROBE: "Probe",
-  THUMBNAIL: "Thumbnail",
-  SAMPLE_FRAMES: "Frames",
-  DETECT_FACES: "Detect",
-  CLUSTER: "Cluster",
-};
-
 /** Present-tense verb shown in the status line while a step runs. */
 export const STEP_VERB: Record<ProgressStep["name"], string> = {
   PROBE: "Probing",
@@ -48,7 +39,7 @@ export function statusLabel(v: ProgressVideo): string {
     case "pending": return "Queued";
     default: {
       const current = v.current_step as ProgressStep["name"] | null;
-      return current ? STEP_VERB[current] : "Working";
+      return (current && STEP_VERB[current]) || "Working";
     }
   }
 }
