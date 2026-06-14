@@ -7,13 +7,13 @@ import { ThemeProvider } from "../../theme/ThemeProvider";
 import { server } from "../../mocks/server";
 import { Review } from "../Review";
 
-function renderReview() {
+function renderReview(initial = "/") {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   // Toaster must be mounted so sonner's portal is present in the DOM;
   // without it, toast text and Undo buttons are invisible to queries.
   // ThemeProvider is required because Toaster now calls useTheme().
   return render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={[initial]}>
       <ThemeProvider>
         <QueryClientProvider client={client}>
           <Toaster />
@@ -150,6 +150,117 @@ test("shows the opened cluster's faces and the name combobox", async () => {
   expect(screen.getByRole("combobox")).toBeInTheDocument();
 });
 
+test("expanded view shows a 'Seen in' card for each video the faces appear in", async () => {
+  renderReview();
+  await expandReview();
+  const seenIn = await screen.findByTestId("seen-in");
+  expect(within(seenIn).getByText(/seen in 2 videos/i)).toBeInTheDocument();
+  expect(within(seenIn).getByText("beach.mp4")).toBeInTheDocument();
+  expect(within(seenIn).getByText("park.mp4")).toBeInTheDocument();
+});
+
+test("the landing grid does not render the 'Seen in' video cards", async () => {
+  renderReview();
+  await screen.findByTestId("review-grid");
+  expect(screen.queryByTestId("seen-in")).toBeNull();
+});
+
+test("general review: 'Best match' sorts groups by closest matching person", async () => {
+  server.use(
+    http.get("/api/clusters/review", () =>
+      HttpResponse.json({ ok: true, data: { items: [
+        { cluster_id: 1, version: 1, size: 10, status: "unreviewed", sample_crops: ["aa"], hero_sha: SHA, videos: 1, suggestions: [] },
+        { cluster_id: 3, version: 1, size: 8, status: "unreviewed", sample_crops: ["cc"], hero_sha: SHA, videos: 1, suggestions: [{ person_id: 2, name: "Dad", score: 0.7, confidence: "likely" }] },
+        { cluster_id: 2, version: 1, size: 5, status: "unreviewed", sample_crops: ["bb"], hero_sha: SHA, videos: 1, suggestions: [{ person_id: 1, name: "Mom", score: 0.95, confidence: "strong" }] },
+      ], next_cursor: null, total: 3 } })),
+  );
+  renderReview();
+  await screen.findByTestId("review-grid");
+  const order = () => screen.getAllByTestId("review-tile").map((t) => t.getAttribute("aria-label") ?? "");
+  // Default ("Largest") keeps the server order — biggest group first.
+  expect(order()[0]).toMatch(/of 10 faces/);
+  fireEvent.click(screen.getByRole("button", { name: /best match/i }));
+  // Strongest match (0.95) first; the un-suggested group sinks to the bottom.
+  await waitFor(() => expect(order()[0]).toMatch(/of 5 faces/));
+  expect(order()[2]).toMatch(/of 10 faces/);
+});
+
+function queueWithStrongMatch() {
+  return http.get("/api/clusters/review", () =>
+    HttpResponse.json({ ok: true, data: { items: [
+      { cluster_id: 1, version: 1, size: 10, status: "unreviewed", sample_crops: ["aa"], hero_sha: SHA, videos: 1, suggestions: [] },
+      { cluster_id: 2, version: 3, size: 5, status: "unreviewed", sample_crops: ["bb"], hero_sha: SHA, videos: 1, suggestions: [{ person_id: 7, name: "Mom", score: 0.95, confidence: "strong" }] },
+    ], next_cursor: null, total: 2 } }));
+}
+
+test("'Most likely similar' toggle reveals a band of high-confidence groups and pulls them out of the grid", async () => {
+  server.use(queueWithStrongMatch());
+  renderReview();
+  const grid = await screen.findByTestId("review-grid");
+  expect(screen.queryByTestId("most-likely-similar")).toBeNull();
+  expect(within(grid).getAllByTestId("review-tile")).toHaveLength(2);
+
+  fireEvent.click(screen.getByRole("button", { name: /most likely similar/i }));
+  const band = await screen.findByTestId("most-likely-similar");
+  expect(within(band).getByRole("button", { name: /confirm mom/i })).toBeInTheDocument();
+  // the strong-match group moves into the band, leaving only the un-matched one in the grid
+  await waitFor(() => expect(within(grid).getAllByTestId("review-tile")).toHaveLength(1));
+});
+
+test("'Most likely similar': Confirm names the group as its suggested person", async () => {
+  let bulkBody: unknown = null;
+  server.use(
+    queueWithStrongMatch(),
+    http.post("/api/clusters/bulk-assign", async ({ request }) => {
+      bulkBody = await request.json();
+      return HttpResponse.json({ ok: true, data: { undo_token: "u1" } });
+    }),
+  );
+  renderReview();
+  await screen.findByTestId("review-grid");
+  fireEvent.click(screen.getByRole("button", { name: /most likely similar/i }));
+  const band = await screen.findByTestId("most-likely-similar");
+  fireEvent.click(within(band).getByRole("button", { name: /confirm mom/i }));
+  await waitFor(() =>
+    expect(bulkBody).toEqual({ cluster_ids: [2], versions: [3], person_id: 7 }),
+  );
+});
+
+test("the plain landing (no person filter) has no group-select checkboxes", async () => {
+  renderReview();
+  await screen.findByTestId("review-grid");
+  expect(screen.queryAllByTestId("review-tile-select")).toHaveLength(0);
+});
+
+test("person-filtered landing: select multiple groups and bulk-name them as the person", async () => {
+  let body: unknown = null;
+  server.use(
+    http.post("/api/clusters/bulk-assign", async ({ request }) => {
+      body = await request.json();
+      return HttpResponse.json({ ok: true, data: { undo_token: "bulk-1" } });
+    }),
+  );
+  renderReview("/review?person=1"); // person 1 = Mom (default people mock)
+  const grid = await screen.findByTestId("review-grid");
+  // Each tile is selectable; pick both default groups (cluster ids 1 and 2).
+  const checks = within(grid).getAllByTestId("review-tile-select");
+  expect(checks).toHaveLength(2);
+  fireEvent.click(checks[0]);
+  fireEvent.click(checks[1]);
+  // The action bar offers a one-click bulk name as the filtered person.
+  fireEvent.click(await screen.findByRole("button", { name: /name 2 as mom/i }));
+  await waitFor(() =>
+    expect(body).toEqual({ cluster_ids: [1, 2], versions: [1, 1], person_id: 1 }),
+  );
+});
+
+test("person-filtered landing: 'Select all' selects every group", async () => {
+  renderReview("/review?person=1");
+  await screen.findByTestId("review-grid");
+  fireEvent.click(await screen.findByRole("button", { name: /select all/i }));
+  expect(await screen.findByRole("button", { name: /name 2 as mom/i })).toBeInTheDocument();
+});
+
 test("all faces start selected; clicking toggles one off", async () => {
   renderReview();
   const grid = await expandReview();
@@ -207,6 +318,54 @@ test("loads ALL faces by paging through the cursor (no 50-cap)", async () => {
   const grid = await expandReview();
   await waitFor(() => expect(within(grid).getAllByRole("button")).toHaveLength(3));
   await waitFor(() => expect(screen.getByTestId("selection-count")).toHaveTextContent("3 of 3 selected"));
+});
+
+test("the face grid paginates when a cluster has more than one page of faces", async () => {
+  server.use(
+    http.get("/api/clusters/:cid/faces", () =>
+      HttpResponse.json({ ok: true, data: {
+        faces: Array.from({ length: 50 }, (_, i) => ({ id: i + 1, crop_sha: "x", det_score: 1 })),
+        next_cursor: null,
+      } })),
+  );
+  renderReview();
+  const grid = await expandReview();
+  // Page 1 shows the first 48 of 50 faces; selection still spans all 50.
+  await waitFor(() => expect(within(grid).getAllByRole("button")).toHaveLength(48));
+  await waitFor(() => expect(screen.getByTestId("selection-count")).toHaveTextContent("50 of 50 selected"));
+  const pager = screen.getByRole("navigation", { name: /faces pagination/i });
+  fireEvent.click(within(pager).getByRole("button", { name: "2" }));
+  await waitFor(() => expect(within(grid).getAllByRole("button")).toHaveLength(2));
+});
+
+test("the 'Seen in' videos paginate when a cluster appears in many videos", async () => {
+  server.use(
+    http.get("/api/clusters/:cid/videos", () =>
+      HttpResponse.json({ ok: true, data: {
+        videos: Array.from({ length: 15 }, (_, i) => ({
+          id: i + 1, filename: `clip-${i + 1}.mp4`, thumb_sha: null, status: "ready", playable: true, duration: 1,
+        })),
+      } })),
+  );
+  renderReview();
+  await expandReview();
+  const seenIn = await screen.findByTestId("seen-in");
+  expect(within(seenIn).getByText(/seen in 15 videos/i)).toBeInTheDocument();
+  expect(within(seenIn).getByText("clip-1.mp4")).toBeInTheDocument();
+  expect(within(seenIn).queryByText("clip-13.mp4")).toBeNull();
+  const pager = within(seenIn).getByRole("navigation", { name: /videos pagination/i });
+  fireEvent.click(within(pager).getByRole("button", { name: "2" }));
+  await waitFor(() => expect(within(seenIn).getByText("clip-13.mp4")).toBeInTheDocument());
+  expect(within(seenIn).queryByText("clip-1.mp4")).toBeNull();
+});
+
+test("name / skip / not-a-person live in the sticky actions panel", async () => {
+  renderReview();
+  await expandReview();
+  const panel = screen.getByTestId("review-actions");
+  expect(within(panel).getByRole("combobox")).toBeInTheDocument();
+  expect(within(panel).getByRole("button", { name: /skip/i })).toBeInTheDocument();
+  expect(within(panel).getByRole("button", { name: /not a person/i })).toBeInTheDocument();
 });
 
 test("Merge: matching an existing person posts person_id + face_ids and toasts undo", async () => {

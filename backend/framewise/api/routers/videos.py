@@ -75,8 +75,11 @@ def list_videos(people: str | None = None, match: str = "AND",
                 q: str | None = None, clusters: str | None = None,
                 filetype: str | None = None,
                 size_min: int | None = None, size_max: int | None = None,
-                sort: str = "newest", include_people: bool = False):
-    off = _safe_decode_cursor(cursor)
+                sort: str = "newest", include_people: bool = False,
+                page: int | None = None):
+    # `page` (1-indexed) drives the numbered Library pager; `cursor` (an encoded
+    # offset) is the legacy infinite-scroll path. `page` wins when provided.
+    off = (page - 1) * PAGE if (page is not None and page >= 1) else _safe_decode_cursor(cursor)
     is_and = match.upper() == "AND"
     sort = sort if sort in _SORTS else "newest"
     with make_session_factory(get_engine())() as s:
@@ -159,6 +162,12 @@ def list_videos(people: str | None = None, match: str = "AND",
         if smax is not None:
             stmt = stmt.where(Video.size <= smax)
 
+        # --- total (count the filtered set before sort/join/paging) -----------
+        # Counted here so the numbered pager knows how many pages exist. The
+        # recent_watch outerjoin below could fan out rows, so count first.
+        total = s.scalar(select(func.count()).select_from(stmt.subquery())) or 0
+        pages = max(1, (total + PAGE - 1) // PAGE)
+
         # --- sort (always end with Video.id for stable offset pagination) ------
         if sort == "recent_watch":
             stmt = stmt.outerjoin(WatchHistory, WatchHistory.video_id == Video.id)
@@ -175,7 +184,8 @@ def list_videos(people: str | None = None, match: str = "AND",
             for it in items:
                 it["people"] = pmap.get(it["id"], [])
         nxt = encode_cursor(off + PAGE) if len(rows) > PAGE else None
-    return ok({"items": items, "next_cursor": nxt})
+    return ok({"items": items, "next_cursor": nxt,
+               "total": total, "page": off // PAGE + 1, "pages": pages})
 
 
 def _order_by(sort: str):

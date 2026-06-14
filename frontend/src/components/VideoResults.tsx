@@ -1,36 +1,36 @@
-import { useVideos } from "../hooks/queries/videos";
+import { useVideosPage } from "../hooks/queries/videos";
 import type { VideoFilters } from "../lib/api/models";
 import { EmptyState } from "./EmptyState";
+import { Pagination } from "./Pagination";
 import { VideoCard } from "./VideoCard";
 import { VirtualGrid } from "./VirtualGrid";
 
 /**
  * Shared results grid for Library and Home-when-searching. Driven by a
- * `VideoFilters` object → `fetchVideos`, with infinite "Load more" paging.
+ * `VideoFilters` object → `fetchVideos`, with a numbered pager. The current
+ * page is owned by the caller (it lives in the URL) via `page`/`onPageChange`.
  * Distinguishes the three terminal states: error ("couldn't load"),
  * empty ("no matches"), and populated.
  */
 export function VideoResults({
   filters,
-  height = "70vh",
+  page,
+  onPageChange,
 }: {
   filters: VideoFilters;
-  height?: string;
+  page: number;
+  onPageChange: (page: number) => void;
 }) {
   // Always request people so VideoCard can render face-dots. Merging here means
   // both Library and Home-search get face-dots without callers having to repeat it.
   const filtersWithPeople: VideoFilters = { ...filters, include_people: true };
-  const {
-    data,
-    isLoading,
-    isError,
-    refetch,
-    fetchNextPage,
-    hasNextPage,
-    isFetchingNextPage,
-  } = useVideos(filtersWithPeople);
+  const { data, isLoading, isError, refetch, isPlaceholderData } = useVideosPage(
+    filtersWithPeople,
+    page,
+  );
 
-  const items = data?.pages.flatMap((p) => p.items) ?? [];
+  const items = data?.items ?? [];
+  const pages = data?.pages ?? 1;
 
   if (isLoading) {
     return (
@@ -77,25 +77,17 @@ export function VideoResults({
 
   return (
     <div data-testid="video-results" className="space-y-4">
-      <div style={{ height }}>
+      <div className={isPlaceholderData ? "opacity-60 transition-opacity" : undefined}>
         <VirtualGrid
           items={items}
           columns={4}
           minColWidth={240}
           rowHeight={215}
+          window
           renderItem={(c) => <VideoCard card={c} />}
         />
       </div>
-      {hasNextPage && (
-        <button
-          type="button"
-          onClick={() => fetchNextPage()}
-          disabled={isFetchingNextPage}
-          className="px-3 py-2 bg-card border border-border rounded-md hover:ring-1 hover:ring-ring disabled:opacity-40"
-        >
-          {isFetchingNextPage ? "Loading…" : "Load more"}
-        </button>
-      )}
+      <Pagination page={page} pages={pages} onPageChange={onPageChange} />
     </div>
   );
 }

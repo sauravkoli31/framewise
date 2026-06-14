@@ -80,33 +80,57 @@ test("server error shows the couldn't-load state (distinct from no-matches)", as
   expect(await screen.findByText(/couldn’t load videos/i)).toBeInTheDocument();
 });
 
-test("Load more appends the next page", async () => {
-  let call = 0;
+// A multi-page handler: each request echoes the requested page back as an item,
+// so tests can assert which page the grid is showing.
+function paged(total = 120, pages = 2) {
+  return http.get("/api/videos", ({ request }) => {
+    const page = Number(new URL(request.url).searchParams.get("page") ?? "1");
+    return HttpResponse.json({
+      ok: true,
+      data: {
+        items: [{ id: page, filename: `page-${page}.mp4`, thumb_sha: null, status: "ready", playable: true, duration: 1 }],
+        next_cursor: null,
+        total,
+        page,
+        pages,
+      },
+    });
+  });
+}
+
+test("clicking a page in the pager requests that page and writes ?page to the URL", async () => {
+  let lastQuery = "";
   server.use(
-    http.get("/api/videos", () => {
-      call += 1;
-      return call === 1
-        ? HttpResponse.json({
-            ok: true,
-            data: {
-              items: [{ id: 1, filename: "v1.mp4", thumb_sha: null, status: "ready", playable: true, duration: 1 }],
-              next_cursor: "c2",
-            },
-          })
-        : HttpResponse.json({
-            ok: true,
-            data: {
-              items: [{ id: 2, filename: "v2.mp4", thumb_sha: null, status: "ready", playable: true, duration: 1 }],
-              next_cursor: null,
-            },
-          });
+    http.get("/api/videos", ({ request }) => {
+      lastQuery = new URL(request.url).search;
+      const page = Number(new URL(request.url).searchParams.get("page") ?? "1");
+      return HttpResponse.json({
+        ok: true,
+        data: {
+          items: [{ id: page, filename: `page-${page}.mp4`, thumb_sha: null, status: "ready", playable: true, duration: 1 }],
+          next_cursor: null, total: 120, page, pages: 2,
+        },
+      });
     }),
   );
   renderLib();
-  expect(await screen.findByText("v1.mp4")).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: /load more/i }));
-  expect(await screen.findByText("v2.mp4")).toBeInTheDocument();
-  expect(screen.getByText("v1.mp4")).toBeInTheDocument();
+  expect(await screen.findByText("page-1.mp4")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "2" }));
+  await waitFor(() => expect(lastQuery).toContain("page=2"));
+  await waitFor(() => expect(url()).toContain("page=2"));
+  expect(await screen.findByText("page-2.mp4")).toBeInTheDocument();
+});
+
+test("changing a filter resets pagination back to the first page", async () => {
+  server.use(paged());
+  renderLib("/library?page=2");
+  expect(await screen.findByText("page-2.mp4")).toBeInTheDocument();
+  expect(url()).toContain("page=2");
+  // any filter change drops ?page so results restart at page 1
+  fireEvent.click(await screen.findByRole("button", { name: /^Sort:/ }));
+  fireEvent.click(await screen.findByRole("radio", { name: "Oldest" }));
+  await waitFor(() => expect(url()).toContain("sort=oldest"));
+  await waitFor(() => expect(url()).not.toContain("page="));
 });
 
 test("search updates results and writes q to the URL (debounced)", async () => {

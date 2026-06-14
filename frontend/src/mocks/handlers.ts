@@ -71,7 +71,10 @@ export const handlers = [
     else if (sort === "longest") items = [...items].sort((a, b) => (b.duration ?? 0) - (a.duration ?? 0));
     else if (sort === "newest") items = [...items].sort((a, b) => b.id - a.id);
 
-    return HttpResponse.json({ ok: true, data: { items, next_cursor: null } });
+    return HttpResponse.json({
+      ok: true,
+      data: { items, next_cursor: null, total: items.length, page: 1, pages: 1 },
+    });
   }),
 
   http.get("/api/people", () =>
@@ -96,6 +99,13 @@ export const handlers = [
     HttpResponse.json({ ok: true, data: { faces: [
       { id: 1, crop_sha: "aa", det_score: 0.9 }, { id: 2, crop_sha: "bb", det_score: 0.8 },
     ], next_cursor: null } })),
+  http.get("/api/clusters/:cid/videos", () =>
+    HttpResponse.json({ ok: true, data: { videos: [
+      { id: 1, filename: "beach.mp4", thumb_sha: "aa", status: "ready", playable: true,
+        duration: 120, size: 1_000_000 },
+      { id: 2, filename: "park.mp4", thumb_sha: null, status: "ready", playable: true,
+        duration: 60, size: 500_000 },
+    ] } })),
   http.post("/api/people/:id/rename", async ({ request, params }) => {
     const body = (await request.json()) as { name: string };
     return HttpResponse.json({ ok: true, data: { id: Number(params.id), name: body.name } });

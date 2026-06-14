@@ -1,7 +1,6 @@
 import { useCallback } from "react";
 import {
   keepPreviousData,
-  useInfiniteQuery,
   useQuery,
 } from "@tanstack/react-query";
 import {
@@ -17,24 +16,25 @@ export const videoKeys = {
   feed: ["discovery", "feed"] as const,
   video: (id: number) => ["video", id] as const,
   videosByIds: (ids: number[]) => ["videos", "ids", ids] as const,
-  /** Infinite results key — cursor excluded (paging is internal to the query). */
+  /** Results key — cursor excluded (paging is carried by `page`, see below). */
   results: (filters: VideoFilters) => {
     const keyable: VideoFilters = { ...filters, cursor: undefined };
     return ["videos", "results", keyable] as const;
   },
+  /** A single numbered page of results. */
+  page: (filters: VideoFilters, page: number) =>
+    [...videoKeys.results(filters), "page", page] as const,
 };
 
 /**
- * Infinite-scroll video results driven by the full filter set.
- * Adds `placeholderData: keepPreviousData` so filter changes don't
- * flash an empty/loading state while the new page loads.
+ * One numbered page of video results driven by the full filter set.
+ * `placeholderData: keepPreviousData` keeps the current page on screen while
+ * the next page (or a filter change) loads, so the grid never flashes empty.
  */
-export function useVideos(filters: VideoFilters) {
-  return useInfiniteQuery({
-    queryKey: videoKeys.results(filters),
-    queryFn: ({ pageParam }) => fetchVideos({ ...filters, cursor: pageParam }),
-    initialPageParam: null as string | null,
-    getNextPageParam: (last) => last.next_cursor,
+export function useVideosPage(filters: VideoFilters, page: number) {
+  return useQuery({
+    queryKey: videoKeys.page(filters, page),
+    queryFn: () => fetchVideos({ ...filters, page }),
     placeholderData: keepPreviousData,
   });
 }

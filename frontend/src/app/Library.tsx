@@ -13,6 +13,23 @@ import { filtersFromParams, DEFAULT_SORT } from "../lib/videoFilters";
 export function Library() {
   const [params, setParams] = useSearchParams();
   const filters = useMemo(() => filtersFromParams(params), [params]);
+  const page = Math.max(1, Number(params.get("page")) || 1);
+
+  // Jump to a numbered page. Page 1 is the default, so it stays out of the URL.
+  const setPage = useCallback(
+    (next: number) => {
+      setParams(
+        (prev) => {
+          const p = new URLSearchParams(prev);
+          if (next > 1) p.set("page", String(next));
+          else p.delete("page");
+          return p;
+        },
+        { replace: true },
+      );
+    },
+    [setParams],
+  );
 
   // Merge a partial change into the URL, pruning empties so the URL stays clean.
   const update = useCallback(
@@ -22,6 +39,8 @@ export function Library() {
           const next = new URLSearchParams(prev);
           const cur = filtersFromParams(prev);
           const merged: VideoFilters = { ...cur, ...patch };
+          // Any filter/search/sort change restarts results at page 1.
+          next.delete("page");
 
           const setCsv = (k: string, v: number[] | string[] | undefined) =>
             v?.length ? next.set(k, v.join(",")) : next.delete(k);
@@ -91,7 +110,7 @@ export function Library() {
         <PersonReviewBanner personId={filters.people[0]} />
       )}
 
-      <VideoResults filters={filters} />
+      <VideoResults filters={filters} page={page} onPageChange={setPage} />
     </div>
   );
 }

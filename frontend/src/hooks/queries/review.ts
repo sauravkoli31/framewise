@@ -6,8 +6,10 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import {
+  bulkAssignClusters,
   fetchClusterFaces,
   fetchClusterHero,
+  fetchClusterVideos,
   fetchReviewQueue,
   nameCluster,
   notAPerson,
@@ -15,7 +17,7 @@ import {
 } from "../../lib/api/client";
 import type { NameResult } from "../../lib/api/client";
 import type { NamePick } from "../../components/NameCombobox";
-import type { ClusterFace, ClusterReviewItem } from "../../lib/api/models";
+import type { ClusterFace, ClusterReviewItem, VideoCard } from "../../lib/api/models";
 import { peopleKeys } from "./people";
 
 /** Canonical review query keys — values moved verbatim from client.ts `qkReview`
@@ -28,6 +30,7 @@ export const reviewKeys = {
   // it's still prefix-matched by invalidations of `queue`.
   summary: ["clusters", "review", "summary"] as const,
   clusterFaces: (cid: number) => ["clusters", cid, "faces"] as const,
+  clusterVideos: (cid: number) => ["clusters", cid, "videos"] as const,
   clusterHero: (cid: number) => ["cluster-hero", cid] as const,
 };
 
@@ -92,6 +95,24 @@ export function useClusterFaces(
 }
 
 /**
+ * Distinct videos the cluster's faces appear in (most-seen-in first). Loaded
+ * only while `enabled` (expanded review) — the grid never pays for it. Cleared
+ * by the shared post-action invalidation bundle (see useInvalidateReview).
+ */
+export function useClusterVideos(
+  cid: number,
+  opts: { enabled: boolean },
+): { videos: VideoCard[]; isLoading: boolean } {
+  const q = useQuery({
+    queryKey: reviewKeys.clusterVideos(cid),
+    queryFn: () => fetchClusterVideos(cid),
+    enabled: opts.enabled && cid > 0,
+    staleTime: 60_000,
+  });
+  return { videos: q.data?.videos ?? [], isLoading: q.isLoading };
+}
+
+/**
  * Lazy hero for queue rows whose `hero_sha` is null: enabled only when the
  * current row has no hero (and there IS a current row — cid is 0 when none).
  * The result is the row's own sha if present, else the server-computed one.
@@ -150,6 +171,7 @@ export function useInvalidateReview(cid: number): () => void {
     void qc.invalidateQueries({ queryKey: reviewKeys.queue });
     void qc.invalidateQueries({ queryKey: peopleKeys.list });
     void qc.invalidateQueries({ queryKey: reviewKeys.clusterFaces(cid) });
+    void qc.invalidateQueries({ queryKey: reviewKeys.clusterVideos(cid) });
   }, [qc, cid]);
 }
 
@@ -177,6 +199,30 @@ export function useNameCluster(
       nameCluster(cid, version, face_ids ? { ...pick, face_ids } : pick),
     onSuccess: (r, vars) => {
       invalidate();
+      opts.onSuccess(r, vars);
+    },
+    onError: opts.onError,
+  });
+}
+
+export type BulkAssignVars = { clusterIds: number[]; versions: number[]; personId: number };
+
+/**
+ * Bulk-assign several whole clusters to one existing person in a single
+ * undo-logged action (the Library person-filter "confirm these groups" flow).
+ * Invalidates the queue + people so the named groups drop out of review.
+ */
+export function useBulkAssign(opts: {
+  onSuccess: (r: { undo_token: string }, vars: BulkAssignVars) => void;
+  onError: (e: unknown) => void;
+}) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ clusterIds, versions, personId }: BulkAssignVars) =>
+      bulkAssignClusters(clusterIds, versions, personId),
+    onSuccess: (r, vars) => {
+      void qc.invalidateQueries({ queryKey: reviewKeys.queue });
+      void qc.invalidateQueries({ queryKey: peopleKeys.list });
       opts.onSuccess(r, vars);
     },
     onError: opts.onError,

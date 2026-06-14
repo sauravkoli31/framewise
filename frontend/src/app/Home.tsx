@@ -13,6 +13,7 @@ export function Home() {
   const filters = useMemo(() => filtersFromParams(params), [params]);
   const q = filters.q ?? "";
   const searching = q.trim().length > 0;
+  const page = Math.max(1, Number(params.get("page")) || 1);
 
   const setQuery = useCallback(
     (next: string) => {
@@ -21,6 +22,22 @@ export function Home() {
           const p = new URLSearchParams(prev);
           if (next) p.set("q", next);
           else p.delete("q");
+          p.delete("page"); // a new search restarts results at page 1
+          return p;
+        },
+        { replace: true },
+      );
+    },
+    [setParams],
+  );
+
+  const setPage = useCallback(
+    (next: number) => {
+      setParams(
+        (prev) => {
+          const p = new URLSearchParams(prev);
+          if (next > 1) p.set("page", String(next));
+          else p.delete("page");
           return p;
         },
         { replace: true },
@@ -50,7 +67,7 @@ export function Home() {
       <div data-testid="home" className="space-y-4">
         {hero}
         {bar}
-        <VideoResults filters={filters} />
+        <VideoResults filters={filters} page={page} onPageChange={setPage} />
       </div>
     );
   }

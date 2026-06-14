@@ -6,7 +6,7 @@ from sqlalchemy import func, select
 
 from framewise.api.deps import get_engine
 from framewise.contracts.envelope import error, ok, encode_cursor, decode_cursor
-from framewise.db.models import FaceCluster, Face
+from framewise.db.models import FaceCluster, Face, Video
 from framewise.db.session import make_session_factory
 from framewise.faces import review as rv
 
@@ -197,7 +197,7 @@ def eject(cid: int, version: int = Body(...), face_ids: list[int] = Body(...)):
 @router.post("/clusters/{cid}/not-a-person",
              responses={200: {"description": "Cluster marked as not-a-person"},
                         **_400_404_409_422})
-def not_a_person(cid: int, version: int = Body(...)):
+def not_a_person(cid: int, version: int = Body(..., embed=True)):
     try:
         return _run(rv.mark_not_a_person, cid, version)
     except (OverflowError, ValueError):
@@ -218,6 +218,29 @@ def bulk_assign(cluster_ids: list[int] = Body(...), versions: list[int] = Body(.
                         **_422})
 def undo(undo_token: str = Body(..., embed=True)):
     return _run(rv.undo, undo_token)
+
+
+@router.get("/clusters/{cid}/videos",
+            responses={200: {"description": "Distinct videos the cluster's faces appear in"},
+                       **_422})
+def cluster_videos(cid: int):
+    # Deferred import keeps this module ml-free on boot, matching the rest of the
+    # router; _card lives in videos.py (importable without ML deps).
+    from framewise.api.routers.videos import _card
+    with make_session_factory(get_engine())() as s:
+        try:
+            # Distinct videos this cluster's faces appear in, most-seen-in first.
+            cnt = func.count(Face.id).label("c")
+            rows = s.execute(
+                select(Face.video_id, cnt).where(Face.cluster_id == cid)
+                .group_by(Face.video_id).order_by(cnt.desc(), Face.video_id)).all()
+            order = [vid for vid, _ in rows]
+            by_id = {v.id: v for v in s.scalars(
+                select(Video).where(Video.id.in_(order)))} if order else {}
+        except (OverflowError, ValueError):
+            order, by_id = [], {}
+        videos = [_card(by_id[vid]) for vid in order if vid in by_id]
+    return ok({"videos": videos})
 
 
 @router.get("/clusters/{cid}/faces",

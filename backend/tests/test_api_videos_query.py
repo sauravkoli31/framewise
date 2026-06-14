@@ -294,6 +294,50 @@ def test_card_has_size_and_fs_created(monkeypatch, tmp_path):
         get_engine.cache_clear()
 
 
+# --- pagination (page param + totals) ---------------------------------------
+
+def test_pagination_page_param_slices_and_reports_totals(monkeypatch, tmp_path):
+    """`?page=N` returns the Nth PAGE-sized slice; the response carries `total`
+    (all matching rows), `pages` (ceil), and `page` (1-indexed echo)."""
+    from framewise.api.routers.videos import PAGE
+    client, eng = _client(monkeypatch, tmp_path)
+    try:
+        n = PAGE + 5
+        with make_session_factory(eng)() as s:
+            src = Source(label="s", root_path="/x"); s.add(src); s.flush()
+            for i in range(n):
+                s.add(Video(source_id=src.id, abs_path=f"/v{i}", content_hash=f"v{i}",
+                            filename=f"v{i}.mp4", status="ready"))
+            s.commit()
+        d1 = client.get("/api/videos").json()["data"]
+        assert d1["total"] == n
+        assert d1["pages"] == 2          # ceil(65 / 60)
+        assert d1["page"] == 1
+        assert len(d1["items"]) == PAGE
+        d2 = client.get("/api/videos?page=2").json()["data"]
+        assert d2["page"] == 2
+        assert len(d2["items"]) == n - PAGE   # remainder on the last page
+        ids1 = [x["id"] for x in d1["items"]]
+        ids2 = [x["id"] for x in d2["items"]]
+        assert set(ids1).isdisjoint(ids2)            # no overlap between pages
+        assert len(set(ids1) | set(ids2)) == n       # together they cover everything
+    finally:
+        get_engine.cache_clear()
+
+
+def test_total_and_pages_reflect_the_active_filters(monkeypatch, tmp_path):
+    """`total`/`pages` count the filtered result set, not the whole library."""
+    client, eng = _client(monkeypatch, tmp_path)
+    try:
+        d = _seed(eng)
+        data = client.get("/api/videos?clusters=10").json()["data"]
+        assert data["total"] == 2                     # v1, v2 (v3's cluster-10 face is ignored)
+        assert data["pages"] == 1
+        assert data["page"] == 1
+    finally:
+        get_engine.cache_clear()
+
+
 # --- combinations / regression ----------------------------------------------
 
 def test_q_plus_filetype_plus_size_combine_with_AND(monkeypatch, tmp_path):

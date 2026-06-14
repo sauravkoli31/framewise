@@ -49,7 +49,15 @@ export async function apiDelete<T>(path: string): Promise<T> {
   return body.data as T;
 }
 
-export interface VideoPage { items: VideoCard[]; next_cursor: string | null; }
+export interface VideoPage {
+  items: VideoCard[];
+  next_cursor: string | null;
+  /** Total matching videos across all pages (numbered pager). Older/mock
+   *  responses may omit these — callers default `pages` to 1. */
+  total?: number;
+  page?: number;
+  pages?: number;
+}
 
 export function fetchFeed() {
   return apiGet<{ rows: FeedRow[] }>("/discovery/feed");
@@ -75,6 +83,7 @@ export function fetchVideos(opts: {
   size_max?: number;
   sort?: SortMode;
   include_people?: boolean;
+  page?: number;
 }) {
   const p = new URLSearchParams();
   if (opts.people?.length) { p.set("people", opts.people.join(",")); p.set("match", opts.match ?? "AND"); }
@@ -89,6 +98,7 @@ export function fetchVideos(opts: {
   if (opts.size_max != null) p.set("size_max", String(opts.size_max));
   if (opts.sort) p.set("sort", opts.sort);
   if (opts.cursor) p.set("cursor", opts.cursor);
+  if (opts.page != null && opts.page >= 1) p.set("page", String(opts.page));
   if (opts.include_people) p.set("include_people", "true");
   const q = p.toString();
   return apiGet<VideoPage>(`/videos${q ? `?${q}` : ""}`);
@@ -113,6 +123,11 @@ export function fetchClusterFaces(cid: number, cursor?: string | null) {
 
 export function fetchClusterHero(cid: number) {
   return apiGet<{ face_id: number | null; hero_sha: string | null }>(`/clusters/${cid}/hero`);
+}
+
+/** Distinct videos this cluster's faces appear in, most-seen-in first. */
+export function fetchClusterVideos(cid: number) {
+  return apiGet<{ videos: VideoCard[] }>(`/clusters/${cid}/videos`);
 }
 
 export function renamePerson(id: number, name: string) {
@@ -148,6 +163,13 @@ export function nameCluster(cid: number, version: number,
 }
 export function notAPerson(cid: number, version: number) {
   return apiPost<{ undo_token: string }>(`/clusters/${cid}/not-a-person`, { version });
+}
+/** Assign every face of the given clusters to an existing person, in one
+ *  undo-logged action. `clusterIds[i]` is checked against `versions[i]`. */
+export function bulkAssignClusters(clusterIds: number[], versions: number[], personId: number) {
+  return apiPost<{ undo_token: string }>("/clusters/bulk-assign", {
+    cluster_ids: clusterIds, versions, person_id: personId,
+  });
 }
 export function ejectFaces(cid: number, version: number, face_ids: number[]) {
   return apiPost<{ undo_token: string; ejected: number }>(`/clusters/${cid}/eject`, { version, face_ids });
