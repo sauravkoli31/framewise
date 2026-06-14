@@ -3,3 +3,8 @@
 -e ./backend[ml,dev]
 # charts (make_charts.py) only:
 matplotlib
+# AdaFace only (optional). Install the platform-appropriate wheel yourself:
+#   CUDA box:      pip install torch --index-url https://download.pytorch.org/whl/cu121
+#   Apple Silicon: pip install torch            (default wheel includes MPS)
+#   CPU-only:      pip install torch --index-url https://download.pytorch.org/whl/cpu
+# InsightFace-only runs do NOT need torch.

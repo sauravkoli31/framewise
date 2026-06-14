@@ -42,3 +42,6 @@ frontend/test-results/
 frontend/playwright-report/
 
 benchmarks/results/
+# Benchmark datasets and model checkpoints (never commit real face data / weights)
+benchmarks/data/
+*.ckpt
