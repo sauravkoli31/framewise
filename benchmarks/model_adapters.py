@@ -31,7 +31,6 @@ def adaface_preprocess(aligned_bgr_112):
 class InsightFaceRecognizer:
     def __init__(self, pack, device):
         import onnxruntime as ort
-        from insightface.app import FaceAnalysis
 
         from framewise.faces.model import select_providers
 
@@ -43,15 +42,35 @@ class InsightFaceRecognizer:
         else:
             providers = ["CPUExecutionProvider"]
         ctx_id = -1 if providers[0] == "CPUExecutionProvider" else 0
-        app = FaceAnalysis(name=pack, allowed_modules=["recognition"],
-                           providers=providers)
-        app.prepare(ctx_id=ctx_id)
-        self._rec = app.models["recognition"]
+        # Load ONLY the recognition model. FaceAnalysis(allowed_modules=["recognition"])
+        # can't be used: its __init__ asserts a detection model is present and crashes.
+        # Detection/alignment is handled separately by detect.py.
+        self._rec = self._recognition_model(pack, providers)
+        self._rec.prepare(ctx_id=ctx_id)
         self.actual_backend = self._rec.session.get_providers()[0]
         try:                                   # output_shape last dim is the embed size
             self.dim = int(self._rec.output_shape[-1])
         except (TypeError, ValueError):        # dynamic/symbolic dim -> packs are all 512-d
             self.dim = 512
+
+    @staticmethod
+    def _recognition_model(pack, providers):
+        """The recognition ONNX of an InsightFace pack, loaded directly via model_zoo
+        (downloading the pack through FaceAnalysis first if it isn't cached)."""
+        import glob
+        import os
+
+        from insightface.model_zoo import get_model
+
+        model_dir = os.path.expanduser(f"~/.insightface/models/{pack}")
+        if not glob.glob(os.path.join(model_dir, "*.onnx")):
+            from insightface.app import FaceAnalysis    # triggers download (detection present)
+            FaceAnalysis(name=pack, providers=["CPUExecutionProvider"])
+        for f in sorted(glob.glob(os.path.join(model_dir, "*.onnx"))):
+            model = get_model(f, providers=providers)
+            if getattr(model, "taskname", "") == "recognition":
+                return model
+        raise SystemExit(f"no recognition model found for pack {pack!r} in {model_dir}")
 
     def embed(self, aligned_bgr_112):
         feat = self._rec.get_feat(aligned_bgr_112)        # (1, dim)

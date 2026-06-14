@@ -1,3 +1,5 @@
+import os
+
 import numpy as np
 import pytest
 
@@ -23,3 +25,15 @@ def test_build_recognizer_unknown_model():
 def test_build_recognizer_adaface_requires_ckpt():
     with pytest.raises(SystemExit):
         build_recognizer("adaface_ir50", "cpu", None)
+
+
+_BUFFALO_L = os.path.expanduser("~/.insightface/models/buffalo_l")
+
+
+@pytest.mark.skipif(not os.path.isdir(_BUFFALO_L), reason="buffalo_l model not cached")
+def test_insightface_recognizer_embeds_unit_vector():
+    r = build_recognizer("buffalo_l", "cpu", None)
+    v = r.embed(np.random.randint(0, 255, (112, 112, 3), dtype=np.uint8))
+    assert v.shape == (512,)
+    assert r.dim == 512
+    assert np.linalg.norm(v) == pytest.approx(1.0, abs=1e-3)
