@@ -33,7 +33,56 @@ def _panel(fig, gs, r, c, title):
     return ax
 
 
+def model_charts(models_json="results/models.json",
+                 out="results/model_charts.png"):
+    """Three panels from run_models.py output: embeds/s (model x device),
+    LFW accuracy, and a speed-vs-accuracy scatter."""
+    rep = json.loads(Path(models_json).read_text())
+    speed, lfw = rep.get("speed", {}), rep.get("accuracy", {}).get("lfw", {})
+    models = list(speed.keys()) or list(lfw.keys())
+    devices = sorted({d for m in speed.values() for d in m
+                      if d != "parity_cpu_vs_gpu"})
+
+    fig, ax = plt.subplots(1, 3, figsize=(16, 5))
+    # Panel 1: throughput bars grouped by device
+    x = np.arange(len(models))
+    w = 0.8 / max(len(devices), 1)
+    for i, dev in enumerate(devices):
+        vals = [speed.get(m, {}).get(dev, {}).get("embeds_per_s", 0) for m in models]
+        ax[0].bar(x + i * w, vals, w, label=dev)
+    ax[0].set_xticks(x + w * (len(devices) - 1) / 2)
+    ax[0].set_xticklabels(models, rotation=30, ha="right")
+    ax[0].set_ylabel("embeds / s"); ax[0].set_title("Throughput"); ax[0].legend()
+
+    # Panel 2: LFW accuracy bars
+    accs = [lfw.get(m, {}).get("accuracy", 0) for m in models]
+    ax[1].bar(models, accs, color="tab:green")
+    ax[1].set_ylim(0, 1); ax[1].set_ylabel("LFW accuracy")
+    ax[1].set_title("Accuracy"); ax[1].tick_params(axis="x", rotation=30)
+
+    # Panel 3: speed vs accuracy scatter (fastest device per model)
+    for m in models:
+        devs = speed.get(m, {})
+        best = max((d.get("embeds_per_s", 0) for k, d in devs.items()
+                    if k != "parity_cpu_vs_gpu"), default=0)
+        acc = lfw.get(m, {}).get("accuracy", 0)
+        ax[2].scatter(best, acc); ax[2].annotate(m, (best, acc))
+    ax[2].set_xlabel("embeds / s (best device)"); ax[2].set_ylabel("LFW accuracy")
+    ax[2].set_title("Speed vs accuracy")
+
+    fig.tight_layout()
+    fig.savefig(out, dpi=120)
+    print(f"wrote {out}")
+
+
 def main():
+    import sys
+    if "--models" in sys.argv:
+        i = sys.argv.index("--models")
+        path = sys.argv[i + 1] if i + 1 < len(sys.argv) else "results/models.json"
+        model_charts(path)
+        return
+
     ap = argparse.ArgumentParser()
     ap.add_argument("results", nargs="?", default="results/pipeline.json", type=Path)
     ap.add_argument("--out", default="results/pipeline_charts.png", type=Path)
