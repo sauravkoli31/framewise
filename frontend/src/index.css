@@ -4,6 +4,8 @@
 @theme {
   --font-display: "Schibsted Grotesk Variable", ui-sans-serif, system-ui, sans-serif;
   --font-sans: "Hanken Grotesk Variable", ui-sans-serif, system-ui, sans-serif;
+  /* Discrete on/off blink for the actively-running pipeline step. */
+  --animate-blink: fw-blink 1s infinite;
 }
 
 @theme inline {
@@ -23,6 +25,8 @@
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
@@ -56,6 +60,8 @@
   --accent-foreground: var(--fg);
   --destructive: #dc2626;
   --destructive-foreground: #ffffff;
+  --success: #22c55e;
+  --warning: #fbbf24;
   --border: var(--hair);
   --input: var(--hair);
   --ring: var(--acc);
@@ -111,7 +117,28 @@
 /* Staggered grid reveal — opt-in via .fw-rise; respects reduced motion. */
 @keyframes fw-rise { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
 .fw-rise { animation: fw-rise 0.5s ease both; }
+
+/* Hard on/off blink (vs. the softer animate-pulse) — marks the active step. */
+@keyframes fw-blink { 0%, 50% { opacity: 1; } 50%, 100% { opacity: 0.25; } }
+
+/* Flowing green stripe for the List view's active progress track. */
+@layer components {
+  .fw-run-fill {
+    background: repeating-linear-gradient(
+      90deg,
+      var(--success), var(--success) 9px,
+      color-mix(in srgb, var(--success) 45%, transparent) 9px,
+      color-mix(in srgb, var(--success) 45%, transparent) 18px
+    );
+    background-size: 32px 100%;
+    animation: fw-flow 1s linear infinite;
+  }
+}
+@keyframes fw-flow { to { background-position: 32px 0; } }
+
 @media (prefers-reduced-motion: reduce) {
   .fw-rise { animation: none; }
+  .animate-blink { animation: none; }
+  .fw-run-fill { animation: none; }
   * { transition: none !important; }
 }
