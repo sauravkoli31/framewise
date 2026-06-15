@@ -16,6 +16,8 @@ class Settings(BaseSettings):
     data_dir: Path = Path("./data")
     password_hash: str | None = None
     allowed_origins: str = "http://127.0.0.1:8000,http://localhost:8000"
+    ml_remote_uri: str = Field(default="", validation_alias="FRAMEWISE_ML_REMOTE_URI")
+    ml_remote_token: str = Field(default="", validation_alias="FRAMEWISE_ML_REMOTE_TOKEN")
 
     @cached_property
     def source_roots(self) -> list[Path]:
