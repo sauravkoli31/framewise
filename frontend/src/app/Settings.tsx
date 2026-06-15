@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useSources, useAddSource, useRescanSource, useRebuildSource, useDeleteSource } from "../hooks/queries/sources";
@@ -25,17 +26,20 @@ export function Settings() {
 
   const { data } = useSources();
   const add = useAddSource({
-    onSuccess: () => { setSubPath(""); setLabel(""); setErr(null); },
+    onSuccess: () => { setSubPath(""); setLabel(""); setErr(null); toast.success("Source added"); },
     onError: (e: unknown) => setErr((e as Error).message),
   });
   const rescan = useRescanSource({
-    onError: (e: unknown) => setErr((e as Error).message),
+    onSuccess: () => toast.success("Rescan started"),
+    onError: (e: unknown) => toast.error(`Rescan failed: ${(e as Error).message}`),
   });
   const rebuild = useRebuildSource({
-    onError: (e: unknown) => setErr((e as Error).message),
+    onSuccess: () => toast.success("Rebuild started"),
+    onError: (e: unknown) => toast.error(`Rebuild failed: ${(e as Error).message}`),
   });
   const del = useDeleteSource({
-    onError: (e: unknown) => setErr((e as Error).message),
+    onSuccess: () => toast.success("Source deleted"),
+    onError: (e: unknown) => toast.error(`Delete failed: ${(e as Error).message}`),
   });
 
   const sources = data?.items ?? [];

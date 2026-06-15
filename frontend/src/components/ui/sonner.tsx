@@ -16,6 +16,9 @@ const Toaster = ({ ...props }: ToasterProps) => {
     <Sonner
       theme={theme}
       className="toaster group"
+      // Status-based coloring: success renders green, error red (warning/info
+      // too); plain toast() stays neutral. Overridable via {...props}.
+      richColors
       icons={{
         success: <CircleCheckIcon className="size-4" />,
         info: <InfoIcon className="size-4" />,
