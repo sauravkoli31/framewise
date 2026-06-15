@@ -20,7 +20,7 @@ from framewise.contracts.embeddings import pack_embedding
 from framewise.contracts.enums import JobType, VideoStatus
 from framewise.contracts.paths import ArtifactKind, artifact_path
 from framewise.db.models import DetectionFrame, Face
-from framewise.faces.pipeline import process_frame
+from framewise.faces.pipeline import process_frames
 from framewise.jobs.logs import log_event
 from framewise.media.artifacts import save_image_bytes
 from framewise.media.handlers import _video_txn
@@ -28,6 +28,9 @@ from framewise.worker.registry import register
 from sqlalchemy import delete, select
 
 DATA_DIR: Path = get_settings().data_dir
+# Detection frames per embed batch. Named to match the remote-ML spec's planned
+# ml.batch_size; this is a plain constant until that config lands.
+DETECT_BATCH_FRAMES = 16
 
 
 @register(JobType.DETECT_FACES)
@@ -45,28 +48,34 @@ def detect_faces(payload: dict, ctx: dict) -> None:
                 select(DetectionFrame).where(DetectionFrame.video_id == v.id)
             )
         )
-        for fr in frames:
-            img_path = artifact_path(DATA_DIR, ArtifactKind.DETECTION, fr.image_sha)
-            img = cv2.imread(str(img_path))
-            if img is None:
-                continue
-            for idx, r in enumerate(process_frame(img)):
-                ok, buf = cv2.imencode(".jpg", r.aligned)
-                if not ok:
+        for start in range(0, len(frames), DETECT_BATCH_FRAMES):
+            chunk = frames[start:start + DETECT_BATCH_FRAMES]
+            images, used = [], []
+            for fr in chunk:
+                img_path = artifact_path(DATA_DIR, ArtifactKind.DETECTION, fr.image_sha)
+                img = cv2.imread(str(img_path))
+                if img is None:
                     continue
-                crop_sha = save_image_bytes(DATA_DIR, ArtifactKind.CROP, buf.tobytes())
-                s.add(Face(
-                    video_id=v.id,
-                    frame_id=fr.id,
-                    det_index=idx,
-                    bbox=json.dumps([float(x) for x in r.bbox]),
-                    det_score=float(r.det_score),
-                    crop_sha=crop_sha,
-                    embedding=pack_embedding(r.embedding),
-                    quality_flags=int(r.flags),
-                    aligned=True,
-                ))
-                face_count += 1
+                images.append(img)
+                used.append(fr)
+            for fr, faces in zip(used, process_frames(images)):
+                for idx, r in enumerate(faces):
+                    ok, buf = cv2.imencode(".jpg", r.aligned)
+                    if not ok:
+                        continue
+                    crop_sha = save_image_bytes(DATA_DIR, ArtifactKind.CROP, buf.tobytes())
+                    s.add(Face(
+                        video_id=v.id,
+                        frame_id=fr.id,
+                        det_index=idx,
+                        bbox=json.dumps([float(x) for x in r.bbox]),
+                        det_score=float(r.det_score),
+                        crop_sha=crop_sha,
+                        embedding=pack_embedding(r.embedding),
+                        quality_flags=int(r.flags),
+                        aligned=True,
+                    ))
+                    face_count += 1
         # Faces stored. Try a quick online assignment to known people, then hand
         # off to a batch recluster; the video is READY only after clustering.
         from framewise.faces.cluster import assign_online
