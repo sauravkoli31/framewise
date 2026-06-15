@@ -29,7 +29,7 @@ The goal is to run the real deployment on **PostgreSQL** to (a) eliminate these 
 
 ## Decisions
 
-- **Postgres 16**, driver **psycopg v3** (`postgresql+psycopg://`).
+- **Postgres 18**, driver **psycopg v3** (`postgresql+psycopg://`).
 - **Dual-DB:** `FRAMEWISE_DATABASE_URL` selects the backend; default stays SQLite.
 - **Worker concurrency** default `1` (backward-compatible); recommended `~4` for the live Mac (12 cores; `sample_frames` is local-CPU-bound so a few workers help).
 - Postgres runs as a **docker-compose service**; the local backend/worker connect to `localhost:5432`. The remote-ML SSH-tunnel stack is unaffected.
@@ -74,7 +74,7 @@ Both paths return the same `RETURNING` columns, so `complete`/`fail`/`release`/`
 
 ### 4. Postgres deployment
 
-- Add a `db` service to `docker-compose.yml`: `image: postgres:16`, env `POSTGRES_DB=framewise`/`POSTGRES_USER`/`POSTGRES_PASSWORD`, a named volume for `/var/lib/postgresql/data`, a `pg_isready` healthcheck, port `5432:5432`.
+- Add a `db` service to `docker-compose.yml`: `image: postgres:18`, env `POSTGRES_DB=framewise`/`POSTGRES_USER`/`POSTGRES_PASSWORD`, a named volume for `/var/lib/postgresql/data`, a `pg_isready` healthcheck, port `5432:5432`.
 - Add `psycopg[binary]` (v3) to backend dependencies (`pyproject.toml`).
 - Live-instance recipe: `docker compose up -d db`, then run backend/worker with `FRAMEWISE_DATABASE_URL=postgresql+psycopg://framewise:…@localhost:5432/framewise` and `FRAMEWISE_WORKER_CONCURRENCY=4`. Alembic `upgrade head` runs against PG on startup (existing startup migration path), creating the schema fresh.
 - Document the recipe in `docs/` (deployment/hardware doc or a new `docs/postgres.md`).
