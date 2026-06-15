@@ -95,3 +95,49 @@ All of these are GPU-capable (CUDA and/or Apple) because they run on ONNX Runtim
 **Switching the *model* is not like switching hardware** — different models produce **incompatible embedding spaces**, so a swap requires **re-embedding all faces + re-clustering** (and ideally stamping an embedding-model/version so a mismatch is detected). Pick the model for accuracy/robustness; hardware is decided one layer down at the ONNX Runtime provider and is independent of the model choice. To keep a single acceleration story across models, export non-ONNX models (AdaFace/TransFace) to ONNX rather than adding a second runtime.
 
 See also the cross-video clustering work (which fixed same-person-across-videos at the *policy* layer, not the model): [`docs/superpowers/specs/2026-06-07-cross-video-clustering-design.md`](superpowers/specs/2026-06-07-cross-video-clustering-design.md).
+
+## Split deployment (remote GPU)
+
+Framewise can offload the GPU-bound face inference (`DETECT_FACES`) to a separate
+machine while the API, worker, SQLite DB, artifacts, and frontend stay on a
+low-spec host. Only the inference call is remote; everything else is unchanged.
+
+### On the GPU box
+
+Build and run just the ML service from the `gpu` image (CUDA + `onnxruntime-gpu`,
+buffalo_l weights baked in, stateless — no DB or media):
+
+    export FRAMEWISE_ML_REMOTE_TOKEN=<a-shared-secret>
+    docker compose -f docker/docker-compose.ml.yml up --build -d
+
+It listens on `:8001` with bearer-guarded `/v1/*` and an open `/healthz`. It needs
+the NVIDIA Container Toolkit (the compose file reserves `driver: nvidia`).
+
+### On the orchestrator (api + worker)
+
+Run the normal stack (`docker/docker-compose.yml`). Point it at the GPU box —
+either via env (bootstrap default) or the Settings → **ML Processing** panel:
+
+    FRAMEWISE_ML_REMOTE_URI=http://<gpu-box>:8001
+    FRAMEWISE_ML_REMOTE_TOKEN=<the-same-shared-secret>
+
+In the UI: **Settings → ML Processing → Remote**, enter the URI + token, **Test
+connection** (shows the remote GPU), then **Save**. The toggle takes effect within
+one worker loop — no restart.
+
+### Behavior when the remote is down
+
+The worker watches the remote's `/healthz`. If it's unreachable, GPU work pauses:
+`DETECT_FACES` jobs are not claimed (videos wait at `Detecting`), while everything
+else (scan/probe/thumbnail/sample-frames/clustering, all local CPU) keeps flowing.
+An in-flight job that hits the outage is released with no retry-budget cost and
+resumes when the box returns. The Hardware panel shows `remote · unreachable`.
+
+### Notes
+
+- Run the **same Framewise version** on both hosts — the quality-gate logic travels
+  with the code, so remote and local must agree.
+- Use `https://` in the URI (and a TLS-terminating proxy on the GPU box) for
+  over-internet deploys; bearer-over-plain-HTTP is fine on a trusted LAN.
+- Embedding parity: frames travel as JPEG, so remote embeddings are functionally
+  identical to local (cosine > 0.99) — well within the clustering thresholds.
