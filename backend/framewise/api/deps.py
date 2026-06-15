@@ -13,4 +13,4 @@ def get_engine() -> Engine:
     """
     s = get_settings()
     s.data_dir.mkdir(parents=True, exist_ok=True)
-    return make_engine(f"sqlite:///{s.data_dir}/framewise.db")
+    return make_engine(s.database_url)

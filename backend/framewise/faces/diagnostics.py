@@ -151,7 +151,7 @@ def quality_verdict(report: dict) -> dict:
 
 def main() -> int:
     s = get_settings()
-    eng = make_engine(f"sqlite:///{s.data_dir}/framewise.db", read_only=True)
+    eng = make_engine(s.database_url, read_only=True)
     Session = make_session_factory(eng)
     with Session() as session:
         print(json.dumps(analyze(session), indent=2))
