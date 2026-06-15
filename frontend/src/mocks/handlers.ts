@@ -199,6 +199,20 @@ export const handlers = [
   http.get("/api/library/continue", () =>
     HttpResponse.json({ ok: true, data: { item: null } })),
 
+  http.get("/api/ml-config", () =>
+    HttpResponse.json({ ok: true, data: {
+      mode: "local", remote_uri: "", token_set: false,
+      timeout_seconds: 60, batch_size: 16 } })),
+  http.put("/api/ml-config", async ({ request }) => {
+    const b = (await request.json()) as { mode: string; remote_uri: string };
+    return HttpResponse.json({ ok: true, data: {
+      mode: b.mode, remote_uri: b.remote_uri, token_set: true,
+      timeout_seconds: 60, batch_size: 16 } });
+  }),
+  http.post("/api/ml-config/test", () =>
+    HttpResponse.json({ ok: true, data: {
+      ok: true, hardware: { active: "CUDAExecutionProvider" }, error: null } })),
+
   http.get("/api/progress", () =>
     HttpResponse.json({ ok: true, data: {
       updated_at: "2026-06-12T12:00:00Z",

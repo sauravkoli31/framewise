@@ -1,7 +1,7 @@
 import type {
   ActivitySnapshot,
   ClusteringQuality,
-  ClusterFace, ContinueItem, FeedRow, HardwareStatus, LibraryStats, MatchMode, Person, ProgressSnapshot, ReviewQueueResponse, SortMode,
+  ClusterFace, ContinueItem, FeedRow, HardwareStatus, LibraryStats, MatchMode, MlConfig, MlConfigTestResult, Person, ProgressSnapshot, ReviewQueueResponse, SortMode,
   VideoCard, VideoDetail, VideoGroup,
 } from "./models";
 
@@ -34,6 +34,17 @@ export async function apiGet<T>(path: string): Promise<T> {
 export async function apiPost<T>(path: string, payload?: unknown): Promise<T> {
   const res = await fetch(`/api${path}`, {
     method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(payload ?? {}),
+  });
+  const body = await parseJson(res);
+  if (!body.ok) throw new ApiError(body.error?.code ?? "error", body.error?.message ?? "request failed", res.status);
+  return body.data as T;
+}
+
+export async function apiPut<T>(path: string, payload?: unknown): Promise<T> {
+  const res = await fetch(`/api${path}`, {
+    method: "PUT",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(payload ?? {}),
   });
@@ -216,4 +227,21 @@ export function fetchContinue() {
 
 export function fetchClusteringQuality() {
   return apiGet<ClusteringQuality>("/clustering/quality");
+}
+
+export function fetchMlConfig() {
+  return apiGet<MlConfig>("/ml-config");
+}
+
+export function updateMlConfig(body: {
+  mode: string; remote_uri: string; remote_token?: string | null;
+  timeout_seconds: number; batch_size: number;
+}) {
+  return apiPut<MlConfig>("/ml-config", body);
+}
+
+export function testMlConfig(body: {
+  remote_uri: string; remote_token?: string | null; timeout_seconds?: number;
+}) {
+  return apiPost<MlConfigTestResult>("/ml-config/test", body);
 }

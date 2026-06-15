@@ -220,8 +220,24 @@ export interface HardwareMetrics {
 }
 
 export interface HardwareStatus {
-  accelerator: HardwareAccelerator;
+  accelerator: HardwareAccelerator | null;
   metrics: HardwareMetrics;
+  mode?: "local" | "remote";
+  health?: string;
+}
+
+export interface MlConfig {
+  mode: "local" | "remote";
+  remote_uri: string;
+  token_set: boolean;
+  timeout_seconds: number;
+  batch_size: number;
+}
+
+export interface MlConfigTestResult {
+  ok: boolean;
+  hardware: unknown | null;
+  error: string | null;
 }
 
 /**
