@@ -36,3 +36,41 @@ def test_parse_showinfo_pts_extracts_ordered_timestamps():
 
 def test_parse_showinfo_pts_none_when_no_frames():
     assert K.parse_showinfo_pts("no showinfo lines here") == []
+
+
+def test_select_passthrough_when_between_floor_and_cap():
+    # 10 keyframes over 100s; floor = min(round(100/4), 30) = 25 -> 10 < 25,
+    # so this would be linear. Use a denser set to exercise pass-through:
+    kf = [float(i) for i in range(0, 100, 2)]  # 50 keyframes over 100s
+    sel = K.select_detection_frames(kf, duration=100.0, cap=600,
+                                    floor_step=4.0, floor_max=30)
+    assert sel.mode == "keyframe"
+    assert sel.keep_indices == tuple(range(50))  # all kept (50 <= cap)
+
+
+def test_select_thins_to_cap_evenly():
+    kf = [float(i) for i in range(1182)]  # dense keyframes
+    sel = K.select_detection_frames(kf, duration=5778.0, cap=600,
+                                    floor_step=4.0, floor_max=30)
+    assert sel.mode == "keyframe"
+    assert len(sel.keep_indices) <= 600
+    # even stride, spread across the whole set (first and a late index kept)
+    assert sel.keep_indices[0] == 0
+    assert sel.keep_indices[-1] >= 1000
+    assert sel.keep_indices == tuple(sorted(set(sel.keep_indices)))  # strictly increasing
+
+
+def test_select_falls_back_to_linear_when_keyframes_below_floor():
+    kf = [0.0, 30.0, 60.0]  # 3 sparse keyframes over a 120s video
+    sel = K.select_detection_frames(kf, duration=120.0, cap=600,
+                                    floor_step=4.0, floor_max=30)
+    assert sel.mode == "linear"
+    assert sel.keep_indices == ()
+    assert sel.floor == 30  # min(round(120/4)=30, 30)
+
+
+def test_select_short_video_floor_is_small():
+    sel = K.select_detection_frames([], duration=4.0, cap=600,
+                                    floor_step=4.0, floor_max=30)
+    assert sel.mode == "linear"
+    assert sel.floor == 1  # min(round(4/4)=1, 30)
