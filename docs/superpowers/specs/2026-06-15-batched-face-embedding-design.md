@@ -111,7 +111,9 @@ stored. Unchanged: per-frame `det_index` ordering and the
 
 This work implements part of the remote-ML spec's **Phase A** (the `process_frames`
 batch method) and supersedes its "true batch inference is out of scope" deferral.
-Edits to `docs/superpowers/specs/2026-06-14-remote-ml-processing-design.md`:
+The following edits to `docs/superpowers/specs/2026-06-14-remote-ml-processing-design.md`
+have **already been applied** (2026-06-15; see that file's *(amended 2026-06-15)*
+markers) — listed here for traceability, not as pending plan tasks:
 
 - **Lines 89–92 ("Note: batching amortizes HTTP not GPU … out of scope")** — replace:
   embedding is now **tensor-batched** inside `process_frames`, so the remote service
@@ -163,7 +165,8 @@ It only makes the local pipeline batch-capable and updates that spec to match.
 - `backend/framewise/faces/handlers.py` — chunked batched `detect_faces`.
 - `backend/pyproject.toml` — declare `onnx` in the `ml` extra.
 - `backend/tests/test_faces_pipeline.py` (+ new batch tests).
-- `docs/superpowers/specs/2026-06-14-remote-ml-processing-design.md` — the edits above.
+- `docs/superpowers/specs/2026-06-14-remote-ml-processing-design.md` — the edits above
+  (already applied 2026-06-15; not a plan task).
 
 ## Success criteria
 

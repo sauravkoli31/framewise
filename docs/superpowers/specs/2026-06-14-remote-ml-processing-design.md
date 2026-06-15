@@ -2,6 +2,9 @@
 
 **Date:** 2026-06-14
 **Status:** Approved for planning
+**Amended:** 2026-06-15 — the embedding step is now **tensor-batched** (see
+`2026-06-15-batched-face-embedding-design.md`). The "GPU batch-inference out of scope"
+deferral below is superseded for embedding; sections updated inline are marked *(amended 2026-06-15)*.
 **Topic:** Run GPU face inference on a separate machine while the backend + frontend run on a low-spec host.
 
 ## Goal
@@ -57,9 +60,12 @@ Introduce an `InferenceBackend` abstraction consumed by the face pipeline:
 InferenceBackend.process_frames(images: list[ndarray]) -> list[list[FaceResult]]
 ```
 
-- **`LocalBackend`** — today's behavior. `[process_frame(img) for img in images]`
-  using the local `FaceModel` singleton (`faces/model.py`). Lazily constructed,
-  so a remote-only deploy never imports insightface/onnxruntime.
+- **`LocalBackend`** — wraps the local pipeline's batched
+  `process_frames(images)` *(amended 2026-06-15: no longer a per-image
+  `[process_frame(img) for img]` loop — it detect/aligns the chunk and embeds all
+  crops in one tensor-batch)* using the local `FaceModel` singleton
+  (`faces/model.py`). Lazily constructed, so a remote-only deploy never imports
+  insightface/onnxruntime.
 - **`RemoteBackend`** — an HTTP client that batches `images` and POSTs them to
   the remote ML service, mapping the response back to `FaceResult`.
 
@@ -86,10 +92,14 @@ This bounds memory identically for local and remote. For `LocalBackend` it is
 equivalent to today's per-frame loop, just grouped. For `RemoteBackend` each
 chunk is **one HTTP request** (~50 frames → a few calls instead of 50).
 
-> Note: batching here amortizes **network/HTTP round-trips**, not GPU
-> tensor-batching — InsightFace's `FaceAnalysis.get()` processes one image at a
-> time, so the remote still runs frames serially. True batch inference is a
-> possible future optimization, out of scope here.
+> Note *(amended 2026-06-15)*: batching now helps **twice**. (1) Network: each
+> chunk is one HTTP request. (2) GPU: inside `process_frames`, detection/alignment
+> run per-frame but **all aligned crops in the chunk are embedded in a single
+> tensor-batched `embed_batch` call** (the recognition ONNX is loaded with a
+> dynamic batch dim — see the GPU build note). Detection (RetinaFace) is still
+> per-frame; only the ArcFace embed is tensor-batched. (Original note: embedding
+> was serial and true batch inference was deferred — superseded by
+> `2026-06-15-batched-face-embedding-design.md`.)
 
 ### The remote ML service (`framewise.mlservice`)
 
@@ -238,6 +248,12 @@ in `mocks/handlers.ts`, RTL tests. The existing `hooks/queries/hardware.ts` /
   the `framewise` package, and **bakes the `buffalo_l` weights** at build time
   (the runtime is offline: `HF_HUB_OFFLINE=1`). The CPU `app` target remains the
   default for api/worker.
+  - *(amended 2026-06-15)* **Required for batched embed on CUDA:** the recognition
+    ONNX is loaded with its output batch dim patched to dynamic (handled in
+    `FaceModel`). Stock buffalo_l declares a fixed `{1,512}` output; CPU/CoreML
+    tolerate a batched `{N,512}` output with a warning, but the **CUDA EP
+    hard-crashes** on it (verified on an RTX 4080). No extra Docker step — it's in
+    the model-load code — but the GPU image is the path that depends on it.
 - **`docker/docker-compose.ml.yml`** — runs only the `ml-service` on the GPU box
   from the GPU image, with GPU access (`gpus: all` / device reservations), the
   `FRAMEWISE_ML_REMOTE_TOKEN` env, an exposed port (e.g. 8001), and **no**
@@ -277,7 +293,11 @@ Each phase is independently testable and mergeable (matches the per-plan merge
 cadence):
 
 - **A. Inference seam** — `InferenceBackend` + `LocalBackend` as a pure refactor
-  of the current local path; `process_frames` batch method; no behavior change.
+  of the current local path; no behavior change. *(amended 2026-06-15: the
+  `process_frames` batch method + tensor-batched `embed_batch` are delivered by
+  `2026-06-15-batched-face-embedding-design.md`; Phase A reduces to wrapping that
+  existing batched `process_frames` in the `InferenceBackend`/`LocalBackend`
+  abstraction.)*
 - **B. ML service + client** — `framewise.mlservice` app + `RemoteBackend` +
   the parity test.
 - **C. Config** — `app_config` table + migration + `resolve_ml_config` +
@@ -290,7 +310,9 @@ cadence):
 
 ## Out of scope / future
 
-- True GPU batch-inference (tensor-batched detection/embedding).
+- True GPU batch-inference for **detection** (RetinaFace stays per-frame).
+  *(amended 2026-06-15: tensor-batched **embedding** is now in scope and delivered by
+  `2026-06-15-batched-face-embedding-design.md`.)*
 - Multiple GPU workers / fleet fan-out (would revisit SQLite → Postgres).
 - A broker (Kafka/MQTT) — explicitly rejected above.
 - Auto-fallback to the local model on remote failure — rejected in favor of
