@@ -114,4 +114,6 @@ def sample_detection_frames(path: Path, duration: float, data_dir: Path,
         result = _extract_frames(path, timestamps, data_dir,
                                  ArtifactKind.DETECTION, width)
 
+    # Both paths already build ascending output; sort defensively so the
+    # ascending-timestamp contract holds even if a source ever reorders.
     return sorted(result, key=lambda r: r[0])
