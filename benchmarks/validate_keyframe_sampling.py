@@ -3,9 +3,13 @@ baseline DB (the run that produced the original face set).
 
 For a sample of videos, compare the NEW `sample_detection_frames` +
 LocalBackend detection against the baseline's stored faces:
-  - faces per video (are we detecting roughly the same faces?)
-  - within-video cluster count (a backend-independent proxy for "distinct
-    people visible in this video", using the production greedy threshold)
+  - IDENTITY RECALL (the gate): of the distinct people the baseline found in a
+    video, what fraction does the new (sparser) face set still capture at least
+    once (cosine >= the production assign threshold to the baseline centroid)?
+    This directly answers "did the sparser sampling drop a real person?" and is
+    immune to clustering fragmentation.
+  - faces per video (sanity on detection volume)
+  - within-video cluster count (fragmentation-noisy; context only)
   - sample + detect wall-time (the speed win)
 
 Detection runs locally (LocalBackend) on purpose: frame SELECTION is what's
@@ -39,13 +43,57 @@ from framewise.media.frames import sample_detection_frames
 def within_video_cluster_count(mat: np.ndarray) -> int:
     """Distinct people proxy: greedy threshold grouping over one video's face
     embeddings, counting non-noise clusters. Same algo/threshold as production
-    batch grouping so baseline vs new are apples-to-apples."""
+    batch grouping so baseline vs new are apples-to-apples.
+
+    NOTE: this count is fragmentation-sensitive (one person split by angle/
+    lighting inflates it, and the inflation scales with face count), so it is
+    NOT a reliable people-loss signal across runs with very different face
+    counts. Kept for context only — `identity_recall` is the real gate."""
     if len(mat) == 0:
         return 0
     labels = greedy_threshold_labels(
         mat, threshold=cfg.CLUSTER_COS,
         min_cluster_size=cfg.HDBSCAN_MIN_CLUSTER_SIZE)
     return len({lbl for lbl in labels if lbl >= 0})
+
+
+def baseline_people_centroids(mat: np.ndarray, *, threshold: float,
+                              min_support: int) -> np.ndarray:
+    """L2-normalized centroids of the distinct people in one video's baseline
+    embeddings: greedy-cluster, keep clusters with >= min_support faces, return
+    one centroid per kept cluster (K, 512). Fragmentation is harmless here —
+    fragments of the same real person yield near-identical centroids that a
+    single new face recalls together (see `identity_recall`)."""
+    dim = mat.shape[1] if mat.ndim == 2 and mat.shape[0] else 512
+    if len(mat) == 0:
+        return np.empty((0, dim), dtype=np.float32)
+    labels = greedy_threshold_labels(mat, threshold=threshold,
+                                     min_cluster_size=min_support)
+    cents = []
+    for lbl in sorted({lbl for lbl in labels if lbl >= 0}):
+        members = mat[[i for i, x in enumerate(labels) if x == lbl]]
+        c = members.mean(axis=0)
+        norm = float(np.linalg.norm(c))
+        if norm > 0:
+            cents.append((c / norm).astype(np.float32))
+    return np.stack(cents) if cents else np.empty((0, dim), dtype=np.float32)
+
+
+def identity_recall(baseline_centroids: np.ndarray, new_mat: np.ndarray, *,
+                    threshold: float) -> float:
+    """Fraction of baseline people whose centroid is matched (cosine >=
+    threshold) by at least one face in the new set. This is the people-loss
+    gate: it asks 'did the sparser frame set still capture everyone the
+    baseline found?', and is immune to fragmentation (duplicate centroids of
+    one person are all recalled by the same new face). 1.0 when the baseline
+    found no people; 0.0 when the new set is empty but the baseline had people."""
+    if len(baseline_centroids) == 0:
+        return 1.0
+    if len(new_mat) == 0:
+        return 0.0
+    sims = baseline_centroids @ new_mat.T          # (K, N_new) cosine (rows unit-norm)
+    hits = int((sims.max(axis=1) >= threshold).sum())
+    return hits / len(baseline_centroids)
 
 
 def _baseline_rows(db: Path, sample: int, seed: int):
@@ -110,33 +158,47 @@ def main() -> None:
     backend = LocalBackend()
     rows = _baseline_rows(args.baseline_db, args.videos, args.seed)
     out = []
-    print(f"{'video':40s} {'base_f':>7s} {'new_f':>6s} {'base_c':>7s} "
-          f"{'new_c':>6s} {'samp_s':>7s} {'det_s':>6s}")
+    print(f"{'video':40s} {'base_f':>7s} {'new_f':>6s} {'base_p':>6s} "
+          f"{'recall':>7s} {'base_c':>6s} {'new_c':>5s} {'samp_s':>7s} {'det_s':>6s}")
     for vid, abs_path, duration, base_faces in rows:
         if not Path(abs_path).exists():
             print(f"{Path(abs_path).name[:40]:40s}  MISSING FILE")
             continue
-        base_c = within_video_cluster_count(_baseline_embeddings(args.baseline_db, vid))
+        base_emb = _baseline_embeddings(args.baseline_db, vid)
+        base_c = within_video_cluster_count(base_emb)
+        centroids = baseline_people_centroids(
+            base_emb, threshold=cfg.CLUSTER_COS, min_support=cfg.HDBSCAN_MIN_CLUSTER_SIZE)
         mat, samp_s, det_s = _new_run(abs_path, duration, args.data_dir, backend)
         new_c = within_video_cluster_count(mat)
+        recall = identity_recall(centroids, mat, threshold=cfg.ASSIGN_COS)
         rec = {"video_id": vid, "name": Path(abs_path).name,
                "baseline_faces": int(base_faces), "new_faces": int(len(mat)),
+               "baseline_people": int(len(centroids)),
+               "recalled": int(round(recall * len(centroids))),
+               "identity_recall": round(recall, 3),
                "baseline_clusters": base_c, "new_clusters": new_c,
                "sample_s": round(samp_s, 2), "detect_s": round(det_s, 2)}
         out.append(rec)
         print(f"{rec['name'][:40]:40s} {base_faces:7d} {len(mat):6d} "
-              f"{base_c:7d} {new_c:6d} {samp_s:7.2f} {det_s:6.2f}")
+              f"{len(centroids):6d} {recall:6.0%} {base_c:6d} {new_c:5d} "
+              f"{samp_s:7.2f} {det_s:6.2f}")
 
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(out, indent=2))
     if out:
         def agg(k):
             return sum(r[k] for r in out)
+        people = agg("baseline_people")
+        recalled = agg("recalled")
+        overall = (recalled / people) if people else 1.0
         print(f"\nTOTAL  baseline_faces={agg('baseline_faces')} "
-              f"new_faces={agg('new_faces')}  "
-              f"baseline_clusters={agg('baseline_clusters')} "
-              f"new_clusters={agg('new_clusters')}  "
-              f"sample_s={agg('sample_s'):.1f} detect_s={agg('detect_s'):.1f}")
+              f"new_faces={agg('new_faces')}\n"
+              f"       baseline_people={people} recalled={recalled} "
+              f"IDENTITY_RECALL={overall:.1%}\n"
+              f"       baseline_clusters={agg('baseline_clusters')} "
+              f"new_clusters={agg('new_clusters')} "
+              f"(fragmentation-noisy, context only)\n"
+              f"       sample_s={agg('sample_s'):.1f} detect_s={agg('detect_s'):.1f}")
     print(f"\nWrote {args.out}")
 
 
