@@ -21,7 +21,7 @@ target_metadata = Base.metadata
 
 
 def _is_sqlite(url: str | None) -> bool:
-    return bool(url) and url.startswith("sqlite")
+    return bool(url) and url.lower().startswith("sqlite")
 
 
 def run_migrations_offline():
