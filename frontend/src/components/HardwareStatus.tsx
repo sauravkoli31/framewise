@@ -141,7 +141,17 @@ export function HardwareStatus() {
 
       {data && (
         <>
+          {/* ML mode / health line */}
+          {data.mode && (
+            <p className="text-meta">
+              ML processing: {data.mode === "remote"
+                ? `remote · ${data.health === "healthy" ? "healthy" : "unreachable"}`
+                : "local"}
+            </p>
+          )}
+
           {/* In use */}
+          {data.accelerator && (
           <div>
             <p className="text-eyebrow mb-2">In use</p>
             <div className="flex flex-wrap items-center gap-2">
@@ -159,36 +169,40 @@ export function HardwareStatus() {
               </Badge>
             </div>
           </div>
+          )}
 
           {/* Available providers */}
-          <div>
-            <p className="text-eyebrow mb-2">Available providers</p>
-            <ul className="space-y-1">
-              {data.accelerator.available.map((p) => {
-                const isActive = p.provider === data.accelerator.active;
-                return (
-                  <li
-                    key={p.provider}
-                    className="flex items-center justify-between rounded-md border border-border bg-muted/30 px-3 py-1.5 text-sm"
-                  >
-                    <span className="truncate">{p.label}</span>
-                    <span className="flex shrink-0 items-center gap-1.5">
-                      {p.accelerator && (
-                        <Badge variant="outline" className="text-[13px]">
-                          accelerator
-                        </Badge>
-                      )}
-                      {isActive && (
-                        <Badge variant="default" className="text-[13px]">
-                          active
-                        </Badge>
-                      )}
-                    </span>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
+          {data.accelerator && (
+            <div>
+              <p className="text-eyebrow mb-2">Available providers</p>
+              <ul className="space-y-1">
+                {data.accelerator.available.map((p) => {
+                  const acc = data.accelerator;
+                  const isActive = acc ? p.provider === acc.active : false;
+                  return (
+                    <li
+                      key={p.provider}
+                      className="flex items-center justify-between rounded-md border border-border bg-muted/30 px-3 py-1.5 text-sm"
+                    >
+                      <span className="truncate">{p.label}</span>
+                      <span className="flex shrink-0 items-center gap-1.5">
+                        {p.accelerator && (
+                          <Badge variant="outline" className="text-[13px]">
+                            accelerator
+                          </Badge>
+                        )}
+                        {isActive && (
+                          <Badge variant="default" className="text-[13px]">
+                            active
+                          </Badge>
+                        )}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          )}
 
           {/* Live metrics */}
           <div>

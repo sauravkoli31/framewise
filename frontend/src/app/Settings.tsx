@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useSources, useAddSource, useRescanSource, useRebuildSource, useDeleteSource } from "../hooks/queries/sources";
 import { HardwareStatus } from "../components/HardwareStatus";
+import { MlProcessingPanel } from "../components/MlProcessingPanel";
 import { ThemeToggle } from "../components/ThemeToggle";
 
 // ── Shared panel wrapper ────────────────────────────────────────────────────
@@ -113,6 +114,9 @@ export function Settings() {
           <Button type="submit" disabled={add.isPending || !subPath || !label}>Add source</Button>
         </form>
       </Panel>
+
+      {/* ── ML Processing ──────────────────────────────────────────────── */}
+      <MlProcessingPanel />
 
       {/* ── Hardware ───────────────────────────────────────────────────── */}
       <Panel label="System" title="Hardware">
