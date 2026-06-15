@@ -36,7 +36,7 @@ def get_ml_config():
         return ok(_public(resolve_ml_config(s)))
 
 
-@router.put("/ml-config")
+@router.put("/ml-config", responses={400: {"description": "Malformed request body"}})
 def put_ml_config(
     mode: str = Body(...),
     remote_uri: str = Body(""),
@@ -66,7 +66,7 @@ def put_ml_config(
         return ok(_public(resolve_ml_config(s)))
 
 
-@router.post("/ml-config/test")
+@router.post("/ml-config/test", responses={400: {"description": "Malformed request body"}})
 def test_ml_config(
     remote_uri: str = Body(...),
     remote_token: str | None = Body(None),
