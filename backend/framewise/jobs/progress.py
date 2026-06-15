@@ -199,8 +199,11 @@ def build_progress_snapshot(session: Session) -> dict:
     now = datetime.now(timezone.utc)
 
     sources = session.execute(select(Source.id, Source.label)).all()
+    # Recently added first — within each source the Processing page lists the
+    # newest videos at the top (id desc breaks ties from a same-batch discovery).
     videos = session.execute(
-        select(Video).where(Video.deleted == False)).scalars().all()  # noqa: E712
+        select(Video).where(Video.deleted == False)  # noqa: E712
+        .order_by(Video.added_at.desc(), Video.id.desc())).scalars().all()
     jobs = session.execute(
         select(Job).where(Job.type.in_([jt for _, jt in _STEP_CHAIN]))).scalars().all()
     jobs_by_video: dict[int, dict] = {}

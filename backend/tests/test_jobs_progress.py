@@ -110,3 +110,15 @@ def test_cluster_step_duration_from_recluster_job(tmp_path):
                  build_progress_snapshot(s)["sources"][0]["videos"][0]["steps"]}
         assert steps["CLUSTER"]["state"] == "done"
         assert steps["CLUSTER"]["duration_s"] == 4.0
+
+
+def test_snapshot_orders_videos_recently_added_first(tmp_path):
+    with _sf(tmp_path)() as s:
+        src = Source(label="s", root_path="/m"); s.add(src); s.flush()
+        # Created oldest -> newest; the snapshot should list newest first.
+        for i, name in enumerate(["old.mp4", "mid.mp4", "new.mp4"]):
+            v = _video(s, src.id, VideoStatus.READY, name=name)
+            v.added_at = T0 + timedelta(minutes=i)
+        s.commit()
+        order = [v["filename"] for v in build_progress_snapshot(s)["sources"][0]["videos"]]
+        assert order == ["new.mp4", "mid.mp4", "old.mp4"]
