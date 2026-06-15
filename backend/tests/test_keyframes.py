@@ -20,3 +20,19 @@ def test_split_mjpeg_stream_ignores_trailing_partial_frame():
 
 def test_split_mjpeg_stream_empty():
     assert K.split_mjpeg_stream(b"") == []
+
+
+def test_parse_showinfo_pts_extracts_ordered_timestamps():
+    # Representative ffmpeg `showinfo` stderr (two output frames).
+    stderr = (
+        "[Parsed_showinfo_1 @ 0x600] config in time_base: 1/12800\n"
+        "[Parsed_showinfo_1 @ 0x600] n:   0 pts:      0 pts_time:0       "
+        "duration: 1 pos: 48 fmt:yuvj420p\n"
+        "[Parsed_showinfo_1 @ 0x600] n:   1 pts:  25600 pts_time:2.0     "
+        "duration: 1 pos: 9001 fmt:yuvj420p\n"
+    )
+    assert K.parse_showinfo_pts(stderr) == [0.0, 2.0]
+
+
+def test_parse_showinfo_pts_none_when_no_frames():
+    assert K.parse_showinfo_pts("no showinfo lines here") == []
