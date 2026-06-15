@@ -182,3 +182,13 @@ class ActionLog(Base):
     snapshot: Mapped[str] = mapped_column(Text)          # JSON: prior face/person/constraint state
     undone: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
+class AppConfig(Base):
+    """Small key-value store for runtime config that both the API and worker
+    processes read (e.g. ml.mode, ml.remote_uri). Survives restart; one source
+    of truth across processes."""
+    __tablename__ = "app_config"
+    key: Mapped[str] = mapped_column(String, primary_key=True)
+    value: Mapped[str] = mapped_column(Text)
+    updated_at: Mapped[datetime] = mapped_column(default=utcnow, onupdate=utcnow)
