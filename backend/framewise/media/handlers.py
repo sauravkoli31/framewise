@@ -51,13 +51,17 @@ def _video_txn(ctx, video_id: int):
         s.commit()
     except Exception as exc:
         s.rollback()
-        try:
-            vf = _video(s, video_id)
-            vf.status = VideoStatus.FAILED.value
-            vf.error = str(exc)
-            s.commit()
-        except Exception:
-            s.rollback()
+        from framewise.faces.inference import RemoteUnavailable
+        # A remote outage is the network's fault, not the video's — leave its
+        # status untouched (resumable) instead of marking it FAILED.
+        if not isinstance(exc, RemoteUnavailable):
+            try:
+                vf = _video(s, video_id)
+                vf.status = VideoStatus.FAILED.value
+                vf.error = str(exc)
+                s.commit()
+            except Exception:
+                s.rollback()
         raise
     finally:
         s.close()
