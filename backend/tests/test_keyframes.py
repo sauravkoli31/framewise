@@ -74,3 +74,40 @@ def test_select_short_video_floor_is_small():
                                     floor_step=4.0, floor_max=30)
     assert sel.mode == "linear"
     assert sel.floor == 1  # min(round(4/4)=1, 30)
+
+
+import pytest
+
+
+@pytest.fixture(autouse=True)
+def _clear_hwaccel_cache():
+    K._available_hwaccels.cache_clear()
+    yield
+    K._available_hwaccels.cache_clear()
+
+
+def test_detect_hwaccel_auto_picks_preferred_available(monkeypatch):
+    monkeypatch.delenv("FRAMEWISE_FFMPEG_HWACCEL", raising=False)
+    monkeypatch.setattr(K, "_available_hwaccels", lambda: ("vaapi", "videotoolbox"))
+    # videotoolbox ranks above vaapi in _HWACCEL_PREFERENCE
+    assert K.detect_hwaccel() == "videotoolbox"
+
+
+def test_detect_hwaccel_none_when_env_none(monkeypatch):
+    monkeypatch.setenv("FRAMEWISE_FFMPEG_HWACCEL", "none")
+    monkeypatch.setattr(K, "_available_hwaccels", lambda: ("videotoolbox",))
+    assert K.detect_hwaccel() is None
+
+
+def test_detect_hwaccel_explicit_requires_availability(monkeypatch):
+    monkeypatch.setenv("FRAMEWISE_FFMPEG_HWACCEL", "cuda")
+    monkeypatch.setattr(K, "_available_hwaccels", lambda: ("videotoolbox",))
+    assert K.detect_hwaccel() is None  # cuda not available here
+    monkeypatch.setattr(K, "_available_hwaccels", lambda: ("cuda",))
+    assert K.detect_hwaccel() == "cuda"
+
+
+def test_detect_hwaccel_auto_returns_none_when_nothing_available(monkeypatch):
+    monkeypatch.delenv("FRAMEWISE_FFMPEG_HWACCEL", raising=False)
+    monkeypatch.setattr(K, "_available_hwaccels", lambda: ())
+    assert K.detect_hwaccel() is None
