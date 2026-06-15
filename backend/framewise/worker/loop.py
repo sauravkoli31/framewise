@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 
 from sqlalchemy.engine import Connection
 from framewise.contracts.enums import JobType
+from framewise.faces.inference import RemoteUnavailable
 from framewise.jobs import queue as q
 from framewise.jobs.logs import log_event
 from framewise.worker.registry import HANDLERS
@@ -15,8 +16,10 @@ DEFAULT_LEASE_SECONDS = int(os.environ.get("FRAMEWISE_JOB_LEASE_SECONDS", "1200"
 
 
 def run_once(conn: Connection, worker_id: str,
-             lease_seconds: int = DEFAULT_LEASE_SECONDS) -> bool:
-    job = q.claim_next(conn, worker_id=worker_id, lease_seconds=lease_seconds)
+             lease_seconds: int = DEFAULT_LEASE_SECONDS,
+             exclude_types: set | None = None, health=None) -> bool:
+    job = q.claim_next(conn, worker_id=worker_id, lease_seconds=lease_seconds,
+                       exclude_types=exclude_types)
     if job is None:
         return False
     vid = job["payload"].get("video_id") if isinstance(job["payload"], dict) else None
@@ -30,18 +33,50 @@ def run_once(conn: Connection, worker_id: str,
         q.complete(conn, job["id"])
         dt = (datetime.now(timezone.utc) - t0).total_seconds()
         log_event(conn, job["type"], f"done in {dt:.1f}s", job_id=job["id"], video_id=vid)
+    except RemoteUnavailable as exc:
+        # Infra outage: hand the job back unpenalized and mark the remote down so
+        # the next ticks skip DETECT_FACES until it recovers.
+        q.release(conn, job["id"])
+        if health is not None:
+            health.healthy, health.last_error = False, str(exc)
+        log_event(conn, job["type"], f"remote unavailable, released: {exc}",
+                  level="warning", job_id=job["id"], video_id=vid)
     except Exception as exc:  # noqa: BLE001
         q.fail(conn, job["id"], str(exc))
         log_event(conn, job["type"], str(exc), level="error", job_id=job["id"], video_id=vid)
     return True
 
 
+def worker_tick(engine, worker_id: str, health,
+                lease_seconds: int = DEFAULT_LEASE_SECONDS) -> bool:
+    """One worker iteration: resolve ML config, refresh remote health on its TTL,
+    exclude DETECT_FACES while a remote is down, then claim+run one job."""
+    import time
+
+    from sqlalchemy.orm import Session
+
+    from framewise.faces.backends import resolve_ml_config
+    from framewise.worker.health import exclude_for, refresh_if_due
+
+    with engine.connect() as conn:
+        cfg = resolve_ml_config(Session(bind=conn))
+    if cfg.mode == "remote":
+        refresh_if_due(cfg, health, now=time.monotonic())
+    exclude = exclude_for(cfg, health)
+    with engine.connect() as conn:
+        return run_once(conn, worker_id=worker_id, lease_seconds=lease_seconds,
+                        exclude_types=exclude, health=health)
+
+
 def run_forever(engine, worker_id: str, idle_sleep: float = 0.5,
                 reclaim_interval: float = 60.0) -> None:
+    from framewise.worker.health import RemoteHealth
+
     # On startup, reclaim genuine orphans AND any job still 'running' under this
     # worker's own id (a previous instance that was killed mid-job).
     with engine.connect() as conn:
         q.reclaim_orphans(conn, worker_id=worker_id)
+    health = RemoteHealth()
     last_reclaim = time.monotonic()
     while True:
         # Periodically free expired-lease orphans (e.g. a crashed worker that
@@ -50,6 +85,5 @@ def run_forever(engine, worker_id: str, idle_sleep: float = 0.5,
             with engine.connect() as conn:
                 q.reclaim_orphans(conn)
             last_reclaim = time.monotonic()
-        with engine.connect() as conn:
-            if not run_once(conn, worker_id=worker_id):
-                time.sleep(idle_sleep)
+        if not worker_tick(engine, worker_id, health):
+            time.sleep(idle_sleep)
