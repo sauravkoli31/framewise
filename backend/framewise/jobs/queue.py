@@ -32,13 +32,14 @@ def claim_next(conn: Connection, worker_id: str, lease_seconds: int,
         placeholders = ",".join(f":ex{i}" for i in range(len(names)))
         exclude_sql = f" AND type NOT IN ({placeholders})"
         params.update({f"ex{i}": n for i, n in enumerate(names)})
+    locking = " FOR UPDATE SKIP LOCKED" if conn.dialect.name == "postgresql" else ""
     row = conn.execute(text(f"""
         UPDATE jobs
         SET status='running', worker_id=:wid, lease_until=:lease,
             lease_epoch=lease_epoch+1, attempts=attempts+1, started_at=:now
         WHERE id = (SELECT id FROM jobs
                     WHERE status='queued' AND attempts < max_attempts{exclude_sql}
-                    ORDER BY priority, id LIMIT 1)
+                    ORDER BY priority, id LIMIT 1{locking})
         RETURNING id, type, payload, attempts, lease_epoch
     """), params).fetchone()
     conn.commit()
