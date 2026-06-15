@@ -7,14 +7,20 @@ consistent with the fixtures/ license policy.
 pairs.txt format (official): first line "<n_folds>\\t<n_per>"; then per fold
 n_per MATCHED lines "name<TAB>i<TAB>j" followed by n_per MISMATCHED lines
 "name1<TAB>i<TAB>name2<TAB>j". Image files live at
-lfw-deepfunneled/<name>/<name>_<idx:04d>.jpg.
+lfw_funneled/<name>/<name>_<idx:04d>.jpg.
+
+Source: the original UMass host (vis-www.cs.umass.edu) is dead (NXDOMAIN), so we
+use the figshare mirror that scikit-learn uses. The funneled archive extracts to
+a top-level lfw_funneled/ dir; funneled vs deep-funneled alignment is irrelevant
+here because we run our own detector + alignment on the images.
 """
 import tarfile
 import urllib.request
 from pathlib import Path
 
-IMAGES_URL = "http://vis-www.cs.umass.edu/lfw/lfw-deepfunneled.tgz"
-PAIRS_URL = "http://vis-www.cs.umass.edu/lfw/pairs.txt"
+IMAGES_URL = "https://ndownloader.figshare.com/files/5976015"   # lfw-funneled.tgz
+PAIRS_URL = "https://ndownloader.figshare.com/files/5976006"    # pairs.txt (6000 pairs, 10 folds)
+IMAGES_DIR = "lfw_funneled"
 
 
 def parse_pairs(text):
@@ -35,7 +41,7 @@ def parse_pairs(text):
 
 
 def image_path(base, name, idx):
-    return Path(base) / "lfw-deepfunneled" / name / f"{name}_{int(idx):04d}.jpg"
+    return Path(base) / IMAGES_DIR / name / f"{name}_{int(idx):04d}.jpg"
 
 
 def ensure_lfw(base):
@@ -44,12 +50,12 @@ def ensure_lfw(base):
     base.mkdir(parents=True, exist_ok=True)
     pairs = base / "pairs.txt"
     if not pairs.exists():
-        print(f"downloading {PAIRS_URL} ...")
+        print(f"downloading pairs.txt from {PAIRS_URL} ...")
         urllib.request.urlretrieve(PAIRS_URL, pairs)
-    if not (base / "lfw-deepfunneled").exists():
-        tgz = base / "lfw-deepfunneled.tgz"
+    if not (base / IMAGES_DIR).exists():
+        tgz = base / "lfw-funneled.tgz"
         if not tgz.exists():
-            print(f"downloading {IMAGES_URL} (~170MB) ...")
+            print(f"downloading LFW images (~110MB) from {IMAGES_URL} ...")
             urllib.request.urlretrieve(IMAGES_URL, tgz)
         print("extracting images ...")
         with tarfile.open(tgz) as tf:

@@ -24,4 +24,4 @@ def test_parse_pairs_two_folds_counts():
 
 def test_image_path_zero_pads():
     p = image_path("/data/lfw", "Abel_Pacheco", 4)
-    assert p == Path("/data/lfw/lfw-deepfunneled/Abel_Pacheco/Abel_Pacheco_0004.jpg")
+    assert p == Path("/data/lfw/lfw_funneled/Abel_Pacheco/Abel_Pacheco_0004.jpg")
