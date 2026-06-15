@@ -59,8 +59,8 @@ class RemoteBackend:
             return []
         files = []
         for i, img in enumerate(images):
-            ok, buf = cv2.imencode(".jpg", img)
-            files.append(("frames", (f"{i}.jpg", buf.tobytes(), "image/jpeg")))
+            ok, buf = cv2.imencode(".png", img)
+            files.append(("frames", (f"{i}.png", buf.tobytes(), "image/png")))
         headers = {"Authorization": f"Bearer {self.token}"}
         owned = self._client is None
         client = self._client or httpx.Client(base_url=self.base_url, timeout=self.timeout)
