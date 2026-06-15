@@ -20,7 +20,7 @@ from framewise.contracts.embeddings import pack_embedding
 from framewise.contracts.enums import JobType, VideoStatus
 from framewise.contracts.paths import ArtifactKind, artifact_path
 from framewise.db.models import DetectionFrame, Face
-from framewise.faces.pipeline import process_frames
+from framewise.faces.inference import LocalBackend
 from framewise.jobs.logs import log_event
 from framewise.media.artifacts import save_image_bytes
 from framewise.media.handlers import _video_txn
@@ -48,6 +48,7 @@ def detect_faces(payload: dict, ctx: dict) -> None:
                 select(DetectionFrame).where(DetectionFrame.video_id == v.id)
             )
         )
+        backend = LocalBackend()
         for start in range(0, len(frames), DETECT_BATCH_FRAMES):
             chunk = frames[start:start + DETECT_BATCH_FRAMES]
             images, used = [], []
@@ -58,7 +59,7 @@ def detect_faces(payload: dict, ctx: dict) -> None:
                     continue
                 images.append(img)
                 used.append(fr)
-            for fr, faces in zip(used, process_frames(images)):
+            for fr, faces in zip(used, backend.process_frames(images)):
                 for idx, r in enumerate(faces):
                     ok, buf = cv2.imencode(".jpg", r.aligned)
                     if not ok:
