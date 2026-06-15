@@ -14,6 +14,7 @@ dependencies = [
   "python-multipart>=0.0.9",
   "psutil>=5.9",
   "pillow>=10.0",
+  "psycopg[binary]>=3.2",
 ]
 
 [project.optional-dependencies]
