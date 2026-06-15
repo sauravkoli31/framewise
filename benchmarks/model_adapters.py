@@ -102,10 +102,14 @@ class AdaFaceRecognizer:
             dev = "cpu"
         self.device = self.actual_backend = dev
         model = net.build_model(arch)
-        state = torch.load(ckpt, map_location="cpu")
-        sd = state.get("state_dict", state)
-        sd = {k[len("model."):]: v for k, v in sd.items() if k.startswith("model.")}
-        model.load_state_dict(sd)
+        # weights_only=False: AdaFace ckpts are PyTorch-Lightning checkpoints (they
+        # pickle a ModelCheckpoint callback), which torch>=2.6's weights_only=True
+        # default rejects. Loading them therefore also needs pytorch-lightning
+        # importable. (Safe here: the checkpoint is user-supplied.)
+        state = torch.load(ckpt, map_location="cpu", weights_only=False)
+        sd = state.get("state_dict", state) if isinstance(state, dict) else state
+        stripped = {k[len("model."):]: v for k, v in sd.items() if k.startswith("model.")}
+        model.load_state_dict(stripped or sd)   # Lightning ckpt -> stripped; raw state_dict -> sd
         self._model = model.eval().to(dev)
         self.dim = 512
 
