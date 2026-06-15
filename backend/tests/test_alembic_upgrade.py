@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 from alembic.config import Config
 from alembic import command
-from sqlalchemy import create_engine, inspect
+from sqlalchemy import create_engine, inspect, text
 
 BACKEND = Path(__file__).resolve().parents[1]
 
@@ -30,7 +30,10 @@ def test_upgrade_head_postgres(monkeypatch):
     monkeypatch.setenv("FRAMEWISE_DATABASE_URL", url)
     from framewise.db.models import Base
     eng = create_engine(url)
-    Base.metadata.drop_all(eng)   # clean schema first
+    Base.metadata.drop_all(eng)   # drop ORM tables
+    with eng.connect() as conn:
+        conn.execute(text("DROP TABLE IF EXISTS alembic_version"))
+        conn.commit()
     eng.dispose()
     command.upgrade(_alembic_cfg(), "head")
     insp = inspect(create_engine(url))
