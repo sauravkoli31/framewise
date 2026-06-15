@@ -61,8 +61,11 @@ across many aligned crops, while detection/alignment stay per-frame.
   `onnx.load(rec_file)` → set `graph.output[*].type.tensor_type.shape.dim[0]` to a
   `dim_param` (clearing `dim_value`) → `onnxruntime.InferenceSession(model.SerializeToString(), providers=...)`
   wrapped as the recognition model. The `.onnx` path comes from the existing
-  `FaceAnalysis` app's `models["recognition"].model_file`; detection keeps using the
-  `FaceAnalysis` app unchanged. `onnx` is promoted from a transitive dep to a declared
+  `FaceAnalysis` app (located via a recursive glob of `~/.insightface/models/buffalo_l`).
+  Detection uses the `FaceAnalysis` app loaded **detection-only**
+  (`allowed_modules=["detection"]`) — otherwise `app.get()` would run ArcFace per
+  face at batch=1 *inside* detection and defeat the batched embed. `onnx` is promoted
+  from a transitive dep to a declared
   one in `backend/pyproject.toml`'s `ml` extra.
 
 - **`pipeline.detect_and_align(img) -> list[DetectedFace]`** — detect → align →
