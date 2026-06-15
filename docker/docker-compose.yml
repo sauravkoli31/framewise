@@ -95,7 +95,23 @@ services:
     cap_drop:
       - ALL
     healthcheck:
-      test: ["CMD", "python", "-c", "import os,sys; sys.exit(0 if os.path.exists(os.environ.get('FRAMEWISE_DATA_DIR','/data')+'/framewise.db') else 1)"]
+      # DB-agnostic: verify the worker can reach its configured database
+      # (SQLite file or Postgres) rather than assuming a framewise.db file exists.
+      test:
+        - CMD
+        - python
+        - -c
+        - |
+          import sys
+          from sqlalchemy import text
+          from framewise.config import get_settings
+          from framewise.db.session import make_engine
+          try:
+            with make_engine(get_settings().database_url).connect() as c:
+              c.execute(text("SELECT 1"))
+            sys.exit(0)
+          except Exception:
+            sys.exit(1)
       interval: 30s
       timeout: 5s
       retries: 3
