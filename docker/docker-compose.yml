@@ -1,4 +1,22 @@
 services:
+  db:
+    image: postgres:18
+    environment:
+      POSTGRES_DB: framewise
+      POSTGRES_USER: framewise
+      POSTGRES_PASSWORD: framewise
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      # Postgres 18+ stores data in a major-version subdir; mount the PARENT
+      # (/var/lib/postgresql), NOT /var/lib/postgresql/data, or it refuses to start.
+      - framewise-pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U framewise -d framewise"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
   api:
     image: framewise:latest
     build:
@@ -17,9 +35,13 @@ services:
     environment:
       FRAMEWISE_SOURCE_ROOTS: /media
       FRAMEWISE_DATA_DIR: /data
+      FRAMEWISE_DATABASE_URL: postgresql+psycopg://framewise:framewise@db:5432/framewise
     volumes:
       - "${MEDIA_DIR:-./sample-media}:/media:ro"
       - framewise-data:/data
+    depends_on:
+      db:
+        condition: service_healthy
     read_only: true
     tmpfs:
       - /tmp
@@ -58,9 +80,13 @@ services:
     environment:
       FRAMEWISE_SOURCE_ROOTS: /media
       FRAMEWISE_DATA_DIR: /data
+      FRAMEWISE_DATABASE_URL: postgresql+psycopg://framewise:framewise@db:5432/framewise
     volumes:
       - "${MEDIA_DIR:-./sample-media}:/media:ro"
       - framewise-data:/data
+    depends_on:
+      db:
+        condition: service_healthy
     read_only: true
     tmpfs:
       - /tmp
@@ -79,3 +105,4 @@ services:
 
 volumes:
   framewise-data: {}
+  framewise-pgdata: {}
