@@ -6,6 +6,13 @@ from pathlib import Path
 
 from framewise.contracts.paths import ArtifactKind
 from framewise.media.artifacts import save_image_bytes
+from framewise.media.keyframes import (
+    DETECTION_FLOOR_MAX,
+    DETECTION_FLOOR_STEP,
+    detect_hwaccel,
+    extract_keyframe_jpegs,
+    select_detection_frames,
+)
 
 # Frame extraction is ffmpeg-subprocess-bound, so a thread pool gives real
 # parallelism: each `ffmpeg` runs in its own process and the GIL is released
@@ -73,14 +80,38 @@ def sample_preview_frames(path: Path, duration: float, n: int,
 def sample_detection_frames(path: Path, duration: float, data_dir: Path,
                             fps_cap: float = 0.5, max_frames: int = 600,
                             width: int = 1280) -> list[tuple[float, str]]:
-    """Frames for face detection: even time sampling at `fps_cap` (1 frame /
-    (1/fps_cap) seconds), capped at max_frames, at ~720p+ width. Extracted in
-    parallel — this is the slowest step for long videos. (Plan 2 may add
-    scene-aware selection; even sampling is the robust, deterministic baseline.)"""
+    """Frames for face detection, keyframe-anchored. A single ffmpeg pass
+    decodes only the video's keyframes (cheap — no inter-frame decode), then we
+    keep them spread across the whole duration, thinned to `max_frames`.
+    Keyframes are typically as sparse as or sparser than the old 0.5 fps
+    sampling, so this usually means fewer (and cleaner) frames for detection.
+
+    Short clips / very sparse GOPs fall back to even linear sampling at
+    `fps_cap` (bounded by a coverage floor and `max_frames`) so brief videos
+    still get dense coverage. Output contract is unchanged: ascending
+    (timestamp, content-address sha) pairs, JPEGs persisted as DETECTION."""
     if duration <= 0:
         return []
-    step = 1.0 / fps_cap if fps_cap > 0 else duration
-    count = min(max_frames, max(1, int(duration // step)))
-    timestamps = [round(min(i * step + step / 2, max(duration - 0.001, 0)), 3)
-                  for i in range(count)]
-    return _extract_frames(path, timestamps, data_dir, ArtifactKind.DETECTION, width)
+
+    keyframes = extract_keyframe_jpegs(path, width, hwaccel=detect_hwaccel())
+    sel = select_detection_frames(
+        [ts for ts, _ in keyframes], duration,
+        cap=max_frames, floor_step=DETECTION_FLOOR_STEP, floor_max=DETECTION_FLOOR_MAX)
+
+    if sel.mode == "keyframe":
+        kept = [keyframes[i] for i in sel.keep_indices]
+        result = [(ts, save_image_bytes(data_dir, ArtifactKind.DETECTION, jpg))
+                  for ts, jpg in kept]
+    else:
+        # Even linear sampling across the WHOLE duration (fixes the old
+        # first-1200s truncation), at least `floor` frames, capped.
+        step = 1.0 / fps_cap if fps_cap > 0 else duration
+        count = max(sel.floor, max(1, int(duration // step)))
+        count = min(count, max_frames)
+        cstep = duration / count
+        timestamps = [round(min(i * cstep + cstep / 2, max(duration - 0.001, 0.0)), 3)
+                      for i in range(count)]
+        result = _extract_frames(path, timestamps, data_dir,
+                                 ArtifactKind.DETECTION, width)
+
+    return sorted(result, key=lambda r: r[0])

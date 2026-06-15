@@ -30,3 +30,53 @@ def test_preview_frames_short_clip_near_eof(video_clip, data_dir):
     frames = sample_preview_frames(clip, duration=2.0, n=15, data_dir=data_dir)
     assert len(frames) == 15
     assert all(is_valid_sha(sha) for _, sha in frames)
+
+
+import shutil
+import subprocess
+import pytest
+
+
+def _keyframe_clip(path, seconds, fps=10, gop=10):
+    ff = shutil.which("ffmpeg")
+    if ff is None:
+        pytest.skip("ffmpeg not on PATH")
+    subprocess.run(
+        [ff, "-y", "-f", "lavfi", "-i",
+         f"testsrc=duration={seconds}:size=320x240:rate={fps}",
+         "-c:v", "libx264", "-pix_fmt", "yuv420p",
+         "-g", str(gop), "-keyint_min", str(gop), "-sc_threshold", "0",
+         str(path)],
+        check=True, capture_output=True)
+    return path
+
+
+def test_detection_frames_keyframe_path_caps_and_spreads(tmp_path, data_dir):
+    # 6s clip, keyframe every 1s -> ~6 keyframes. cap=4 thins by stride.
+    clip = _keyframe_clip(tmp_path / "kf.mp4", seconds=6)
+    frames = sample_detection_frames(clip, duration=6.0, data_dir=data_dir,
+                                     max_frames=4)
+    assert 1 <= len(frames) <= 4
+    ts = [t for t, _ in frames]
+    assert ts == sorted(ts)
+    assert all(is_valid_sha(sha) for _, sha in frames)
+
+
+def test_detection_frames_linear_fallback_for_sparse_keyframes(tmp_path, data_dir):
+    # One keyframe over an 8s clip (giant GOP) -> below floor -> linear path.
+    clip = _keyframe_clip(tmp_path / "sparse.mp4", seconds=8, gop=1000)
+    frames = sample_detection_frames(clip, duration=8.0, data_dir=data_dir,
+                                     fps_cap=0.5, max_frames=600)
+    # floor = min(round(8/4)=2, 30) = 2; linear sampling gives at least floor.
+    assert len(frames) >= 2
+    ts = [t for t, _ in frames]
+    assert ts == sorted(ts)
+    # whole-duration coverage: a sampled ts lands in the back half (> 4s),
+    # which the OLD first-1200s logic guaranteed only by accident.
+    assert max(ts) > 4.0
+    assert all(is_valid_sha(sha) for _, sha in frames)
+
+
+def test_detection_frames_zero_duration_returns_empty(tmp_path, data_dir):
+    clip = _keyframe_clip(tmp_path / "z.mp4", seconds=2)
+    assert sample_detection_frames(clip, duration=0.0, data_dir=data_dir) == []
