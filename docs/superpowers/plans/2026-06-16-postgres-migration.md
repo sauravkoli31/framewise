@@ -659,7 +659,9 @@ In `docker/docker-compose.yml`, add a `db` service (before `api`), point `api` a
     ports:
       - "127.0.0.1:5432:5432"
     volumes:
-      - framewise-pgdata:/var/lib/postgresql/data
+      # Postgres 18+ stores data in a major-version subdir; mount the PARENT
+      # (/var/lib/postgresql), NOT /var/lib/postgresql/data, or it refuses to start.
+      - framewise-pgdata:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U framewise -d framewise"]
       interval: 5s
@@ -715,7 +717,7 @@ SQLite stays the zero-setup default. To run the real deployment on Postgres
     # or a standalone container:
     # docker run -d --name framewise-pg -e POSTGRES_DB=framewise \
     #   -e POSTGRES_USER=framewise -e POSTGRES_PASSWORD=framewise \
-    #   -p 5432:5432 -v framewise-pgdata:/var/lib/postgresql/data postgres:18
+    #   -p 5432:5432 -v framewise-pgdata:/var/lib/postgresql postgres:18
 
 ## 2. Point the app at it + migrate
 

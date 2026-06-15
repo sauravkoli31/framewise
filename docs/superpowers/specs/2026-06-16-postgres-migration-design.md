@@ -74,7 +74,7 @@ Both paths return the same `RETURNING` columns, so `complete`/`fail`/`release`/`
 
 ### 4. Postgres deployment
 
-- Add a `db` service to `docker-compose.yml`: `image: postgres:18`, env `POSTGRES_DB=framewise`/`POSTGRES_USER`/`POSTGRES_PASSWORD`, a named volume for `/var/lib/postgresql/data`, a `pg_isready` healthcheck, port `5432:5432`.
+- Add a `db` service to `docker-compose.yml`: `image: postgres:18`, env `POSTGRES_DB=framewise`/`POSTGRES_USER`/`POSTGRES_PASSWORD`, a named volume mounted at **`/var/lib/postgresql`** (Postgres 18+ stores data in a major-version subdirectory there — mounting the old `/var/lib/postgresql/data` path makes the container refuse to start), a `pg_isready` healthcheck, port `5432:5432`.
 - Add `psycopg[binary]` (v3) to backend dependencies (`pyproject.toml`).
 - Live-instance recipe: `docker compose up -d db`, then run backend/worker with `FRAMEWISE_DATABASE_URL=postgresql+psycopg://framewise:…@localhost:5432/framewise` and `FRAMEWISE_WORKER_CONCURRENCY=4`. Alembic `upgrade head` runs against PG on startup (existing startup migration path), creating the schema fresh.
 - Document the recipe in `docs/` (deployment/hardware doc or a new `docs/postgres.md`).
