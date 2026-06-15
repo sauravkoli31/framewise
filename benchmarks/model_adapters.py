@@ -56,17 +56,23 @@ class InsightFaceRecognizer:
     @staticmethod
     def _recognition_model(pack, providers):
         """The recognition ONNX of an InsightFace pack, loaded directly via model_zoo
-        (downloading the pack through FaceAnalysis first if it isn't cached)."""
+        (downloading the pack if it isn't cached). Globs recursively because some
+        packs (e.g. antelopev2) extract into a nested <pack>/<pack>/ subdir while
+        others (buffalo_l) are flat. Download goes through storage.ensure_available
+        rather than FaceAnalysis, whose __init__ asserts a 'detection' module is
+        present and crashes on packs where it isn't registered (antelopev2)."""
         import glob
         import os
 
         from insightface.model_zoo import get_model
 
         model_dir = os.path.expanduser(f"~/.insightface/models/{pack}")
-        if not glob.glob(os.path.join(model_dir, "*.onnx")):
-            from insightface.app import FaceAnalysis    # triggers download (detection present)
-            FaceAnalysis(name=pack, providers=["CPUExecutionProvider"])
-        for f in sorted(glob.glob(os.path.join(model_dir, "*.onnx"))):
+        pattern = os.path.join(model_dir, "**", "*.onnx")
+        if not glob.glob(pattern, recursive=True):
+            from insightface.utils import storage
+            storage.ensure_available("models", pack,
+                                     root=os.path.expanduser("~/.insightface"))
+        for f in sorted(glob.glob(pattern, recursive=True)):
             model = get_model(f, providers=providers)
             if getattr(model, "taskname", "") == "recognition":
                 return model
