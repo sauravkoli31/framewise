@@ -62,3 +62,43 @@ RUN mkdir -p /data && chmod 1777 /data
 USER appuser
 EXPOSE 8000
 CMD ["uvicorn", "framewise.api.app:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000"]
+
+# ---------------------------------------------------------------------------
+# Stage: gpu — stateless remote ML service on a CUDA box (framewise.mlservice)
+# Built/run only on an NVIDIA host; the CPU `app` target above is unaffected.
+# ---------------------------------------------------------------------------
+FROM nvidia/cuda:12.6.3-cudnn-runtime-ubuntu24.04 AS gpu
+
+# Ubuntu 24.04 ships Python 3.12 (framewise requires >=3.12).
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends \
+        python3 python3-pip ffmpeg curl ca-certificates && \
+    rm -rf /var/lib/apt/lists/*
+
+RUN groupadd --gid 10001 mluser && \
+    useradd --uid 10001 --gid 10001 --create-home --shell /usr/sbin/nologin mluser
+
+WORKDIR /app
+COPY backend/ backend/
+# Install framewise + ml deps, then swap CPU onnxruntime for the GPU build.
+# (No torch: the production service serves buffalo_l via ONNX, not AdaFace.)
+RUN python3 -m pip install --no-cache-dir --break-system-packages "./backend[ml]" && \
+    python3 -m pip uninstall -y --break-system-packages onnxruntime && \
+    python3 -m pip install --no-cache-dir --break-system-packages onnxruntime-gpu
+
+ENV HF_HUB_OFFLINE=1 \
+    TRANSFORMERS_OFFLINE=1 \
+    TMPDIR=/tmp \
+    MPLCONFIGDIR=/tmp \
+    HOME=/home/mluser
+
+# Bake buffalo_l weights into the image (download only — no GPU needed at build).
+RUN python3 -c "from insightface.utils import storage; storage.ensure_available('models', 'buffalo_l', root='/home/mluser/.insightface')" && \
+    chown -R mluser:mluser /home/mluser/.insightface
+
+WORKDIR /app/backend
+USER mluser
+EXPOSE 8001
+# Stateless: NO alembic entrypoint (unlike the app image) — just serve.
+CMD ["python3", "-m", "uvicorn", "framewise.mlservice:create_app", \
+     "--factory", "--host", "0.0.0.0", "--port", "8001"]

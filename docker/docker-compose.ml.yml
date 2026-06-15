@@ -1,0 +1,40 @@
+# Remote ML service — run ONLY on the GPU box. The api/worker run elsewhere
+# (docker/docker-compose.yml) and point FRAMEWISE_ML_REMOTE_URI at this host.
+services:
+  ml-service:
+    image: framewise-ml:latest
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+      target: gpu
+    ports:
+      - "8001:8001"
+    environment:
+      # Shared bearer secret — REQUIRED (compose errors if unset). Must match the
+      # orchestrator's FRAMEWISE_ML_REMOTE_TOKEN.
+      FRAMEWISE_ML_REMOTE_TOKEN: "${FRAMEWISE_ML_REMOTE_TOKEN:?set FRAMEWISE_ML_REMOTE_TOKEN}"
+    # Stateless: no media/data volumes — model weights are baked into the image.
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: ["gpu"]
+    security_opt:
+      - "no-new-privileges:true"
+    healthcheck:
+      test:
+        - CMD
+        - python3
+        - -c
+        - |
+          import urllib.request, sys
+          try:
+            urllib.request.urlopen("http://127.0.0.1:8001/healthz", timeout=5); sys.exit(0)
+          except Exception:
+            sys.exit(1)
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
