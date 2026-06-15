@@ -1,5 +1,6 @@
 #!/usr/bin/env sh
 set -e
-# Run migrations to head before starting any process (api or worker). Idempotent.
-alembic -x "url=sqlite:///${FRAMEWISE_DATA_DIR:-/data}/framewise.db" upgrade head
+# Migrate the configured database (FRAMEWISE_DATABASE_URL, else the data-dir
+# SQLite default) to head before starting any process. Idempotent.
+alembic upgrade head
 exec "$@"

@@ -30,7 +30,7 @@ def upgrade() -> None:
     sa.PrimaryKeyConstraint('id')
     )
     with op.batch_alter_table('faces', schema=None) as batch_op:
-        batch_op.add_column(sa.Column('ignored', sa.Boolean(), nullable=False, server_default=sa.text("0")))
+        batch_op.add_column(sa.Column('ignored', sa.Boolean(), nullable=False, server_default=sa.false()))
         batch_op.create_index('ix_faces_ignored', ['ignored'], unique=False)
 
     # ### end Alembic commands ###
