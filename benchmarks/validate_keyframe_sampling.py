@@ -130,7 +130,8 @@ def main() -> None:
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(out, indent=2))
     if out:
-        agg = lambda k: sum(r[k] for r in out)
+        def agg(k):
+            return sum(r[k] for r in out)
         print(f"\nTOTAL  baseline_faces={agg('baseline_faces')} "
               f"new_faces={agg('new_faces')}  "
               f"baseline_clusters={agg('baseline_clusters')} "
