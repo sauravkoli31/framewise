@@ -44,8 +44,11 @@ def main() -> None:
         p.start()
     for p in procs:
         p.join()
-    # Surface a crashed worker (e.g. DB unreachable) instead of exiting 0 silently.
-    if any(p.exitcode for p in procs):
+    # Surface a CRASHED worker (e.g. DB unreachable) but treat children we
+    # terminated via our own SIGINT/SIGTERM (exitcode -2/-15) as a clean shutdown,
+    # so a supervisor doesn't see graceful stop as a crash-restart trigger.
+    _clean = {0, -signal.SIGINT, -signal.SIGTERM}
+    if any(p.exitcode not in _clean for p in procs):
         sys.exit(1)
 
 
