@@ -167,3 +167,18 @@ def test_extract_keyframe_jpegs_software_fallback_on_hwaccel_failure(tmp_path, m
     assert len(out) >= 1                       # software retry produced frames
     assert any("-hwaccel" in c for c in calls)  # tried hwaccel first
     assert any("-hwaccel" not in c for c in calls)  # then software
+
+
+def test_extract_keyframe_jpegs_pairs_to_shorter_on_count_mismatch(tmp_path, monkeypatch):
+    # Defensive: if ffmpeg's stdout JPEG count and stderr pts count ever
+    # diverge, pairing truncates to the shorter list without erroring.
+    monkeypatch.setattr(K, "split_mjpeg_stream",
+                        lambda buf: [b"\xff\xd8a\xff\xd9", b"\xff\xd8b\xff\xd9"])
+    monkeypatch.setattr(K, "parse_showinfo_pts", lambda s: [0.0, 1.0, 2.0])
+
+    class _R:
+        stdout = b""
+        stderr = b""
+    monkeypatch.setattr(K.subprocess, "run", lambda *a, **kw: _R())
+    out = K.extract_keyframe_jpegs(tmp_path / "x.mp4", width=320, hwaccel=None)
+    assert out == [(0.0, b"\xff\xd8a\xff\xd9"), (1.0, b"\xff\xd8b\xff\xd9")]

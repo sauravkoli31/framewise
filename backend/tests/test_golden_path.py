@@ -45,11 +45,12 @@ def test_golden_path_scan_cluster_name_filter(tmp_path, face_clip, monkeypatch):
     Session = make_session_factory(eng)
 
     # two clips of person A, one of person B -> A accumulates enough faces to cluster
-    # 8s clips: the detection sampler takes 1 frame / 2s (fps_cap=0.5), so each
-    # clip yields ~4 faces — enough for a real per-person cluster under the
-    # threshold grouping's min_cluster_size=3 (the old 3s clips gave 1 face each
-    # and only "clustered" because HDBSCAN over-merged distinct people — the bug
-    # this clustering change fixes).
+    # 8s clips of a near-static looped face have too few keyframes to meet the
+    # coverage floor, so detection sampling falls back to even linear sampling at
+    # fps_cap=0.5 (1 frame / 2s) -> ~4 faces/clip — enough for a real per-person
+    # cluster under the threshold grouping's min_cluster_size=3 (the old 3s clips
+    # gave 1 face each and only "clustered" because HDBSCAN over-merged distinct
+    # people — the bug this clustering change fixes).
     for face, name in [("personA_1.jpg", "a1.mp4"), ("personA_2.jpg", "a2.mp4"),
                        ("personB_1.jpg", "b1.mp4")]:
         clip = face_clip(face, name, seconds=8)
