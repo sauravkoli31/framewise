@@ -111,3 +111,53 @@ def test_detect_hwaccel_auto_returns_none_when_nothing_available(monkeypatch):
     monkeypatch.delenv("FRAMEWISE_FFMPEG_HWACCEL", raising=False)
     monkeypatch.setattr(K, "_available_hwaccels", lambda: ())
     assert K.detect_hwaccel() is None
+
+
+import subprocess
+import shutil
+
+
+def _make_keyframe_clip(path, seconds=6, fps=10, gop=10):
+    """A short H.264 clip with a forced keyframe every `gop` frames, so
+    keyframe extraction is deterministic (keyframes at t = 0, gop/fps, ...)."""
+    ff = shutil.which("ffmpeg")
+    if ff is None:
+        pytest.skip("ffmpeg not on PATH")
+    subprocess.run(
+        [ff, "-y", "-f", "lavfi", "-i",
+         f"testsrc=duration={seconds}:size=320x240:rate={fps}",
+         "-c:v", "libx264", "-pix_fmt", "yuv420p",
+         "-g", str(gop), "-keyint_min", str(gop), "-sc_threshold", "0",
+         str(path)],
+        check=True, capture_output=True)
+    return path
+
+
+def test_extract_keyframe_jpegs_returns_paired_ts_and_bytes(tmp_path):
+    clip = _make_keyframe_clip(tmp_path / "kf.mp4", seconds=6, fps=10, gop=10)
+    out = K.extract_keyframe_jpegs(clip, width=320, hwaccel=None)
+    # 6s @ 10fps, keyframe every 10 frames -> ~6 keyframes (allow EOF jitter).
+    assert 5 <= len(out) <= 7
+    ts = [t for t, _ in out]
+    assert ts == sorted(ts)
+    assert all(jpg.startswith(b"\xff\xd8") and jpg.endswith(b"\xff\xd9")
+               for _, jpg in out)
+
+
+def test_extract_keyframe_jpegs_software_fallback_on_hwaccel_failure(tmp_path, monkeypatch):
+    clip = _make_keyframe_clip(tmp_path / "kf2.mp4", seconds=4, fps=10, gop=10)
+    calls = []
+    real_run = subprocess.run
+
+    def fake_run(cmd, *a, **kw):
+        calls.append(cmd)
+        # First call carries a bogus hwaccel -> simulate ffmpeg failure.
+        if "-hwaccel" in cmd:
+            raise subprocess.CalledProcessError(1, cmd, b"", b"hwaccel boom")
+        return real_run(cmd, *a, **kw)
+
+    monkeypatch.setattr(K.subprocess, "run", fake_run)
+    out = K.extract_keyframe_jpegs(clip, width=320, hwaccel="bogusaccel")
+    assert len(out) >= 1                       # software retry produced frames
+    assert any("-hwaccel" in c for c in calls)  # tried hwaccel first
+    assert any("-hwaccel" not in c for c in calls)  # then software
