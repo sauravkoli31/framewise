@@ -43,3 +43,20 @@ def test_embed_separates_identities(face_image):
     assert same > 0.45, f"same-person cosine too low: {same}"
     assert diff < 0.5, f"diff-person cosine too high: {diff}"
     assert same > diff, f"same ({same}) not > diff ({diff})"
+
+
+def test_embed_batch_matches_single(face_image):
+    """embed_batch returns (N,512) unit-norm rows and matches per-crop embed."""
+    from framewise.faces.align import align_face
+    model = get_model()
+    img = cv2.imread(str(face_image("personA_1.jpg")))
+    dets = model.detect(img)
+    assert dets, "no face in fixture"
+    crop = align_face(img, dets[0].landmarks)
+
+    batch = model.embed_batch([crop, crop])
+    assert batch.shape == (2, 512) and batch.dtype == np.float32
+    assert abs(np.linalg.norm(batch[0]) - 1.0) < 1e-3
+    assert np.allclose(batch[0], batch[1], atol=1e-6)
+    assert np.allclose(batch[0], model.embed(crop), atol=1e-5)
+    assert model.embed_batch([]).shape == (0, 512)

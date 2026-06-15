@@ -3,8 +3,6 @@ from functools import lru_cache
 
 import numpy as np
 
-from framewise.contracts.embeddings import l2_normalize
-
 # CPU thread pinning for ONNX is configured via env vars at deploy time
 # (OMP_NUM_THREADS / ORT settings in the Docker image); insightface constructs
 # its ORT sessions internally and doesn't expose intra-op threads here.
@@ -69,12 +67,52 @@ def provider_info() -> dict:
     }
 
 
+def _load_recognition_dynbatch(providers: list[str], ctx_id: int):
+    """buffalo_l's ArcFace recognition model, loaded with a dynamic output batch
+    dim so get_feat can embed a batch of crops in one call. Stock buffalo_l
+    declares a fixed {1,512} output; CPU/CoreML tolerate a batched {N,512} output
+    with a warning, but the CUDA EP hard-crashes on it — patching the output dim
+    to dynamic fixes all three. The pack is already on disk (the detection app
+    downloads it first)."""
+    import glob
+    import os
+
+    import onnx
+    import onnxruntime as ort
+    from insightface.model_zoo import get_model as _zoo_get_model
+    from insightface.model_zoo.arcface_onnx import ArcFaceONNX
+
+    model_dir = os.path.expanduser("~/.insightface/models/buffalo_l")
+    rec_file = next(
+        (f for f in sorted(glob.glob(os.path.join(model_dir, "**", "*.onnx"),
+                                     recursive=True))
+         if getattr(_zoo_get_model(f, providers=["CPUExecutionProvider"]),
+                    "taskname", "") == "recognition"),
+        None,
+    )
+    if rec_file is None:
+        raise RuntimeError(f"buffalo_l recognition model not found in {model_dir}")
+    m = onnx.load(rec_file)
+    for tensor in list(m.graph.input) + list(m.graph.output):
+        dim0 = tensor.type.tensor_type.shape.dim[0]
+        dim0.ClearField("dim_value")
+        dim0.dim_param = "N"
+    session = ort.InferenceSession(m.SerializeToString(), providers=providers)
+    rec = ArcFaceONNX(rec_file, session)
+    rec.prepare(ctx_id=ctx_id)
+    return rec
+
+
 class FaceModel:
     """Process-singleton wrapper over InsightFace buffalo_l (RetinaFace +
     ArcFace). Runs on the best available ONNX Runtime accelerator —
     CUDA > CoreML (Apple GPU/ANE) > CPU — auto-selected from what the installed
     runtime exposes. On Linux/Docker only CPU is present, so it runs on CPU; on
-    macOS the CoreML EP (bundled in the macOS onnxruntime wheel) is used."""
+    macOS the CoreML EP (bundled in the macOS onnxruntime wheel) is used.
+
+    Detection uses a detection-only FaceAnalysis app (no per-face recognition
+    during .get()). Recognition is loaded separately via
+    _load_recognition_dynbatch so embed_batch can embed N crops in one call."""
 
     def __init__(self) -> None:
         import onnxruntime as ort
@@ -83,15 +121,15 @@ class FaceModel:
         available = set(ort.get_available_providers())
         providers = select_providers(available)
         self.providers = providers
-        # ctx_id MUST be >= 0 to keep a GPU provider: insightface's
-        # prepare(ctx_id < 0) force-resets every session to CPUExecutionProvider,
-        # which would override the provider list above. Use -1 only when CPU leads
-        # (the no-accelerator case) so behaviour is unchanged there.
+        # ctx_id MUST be >= 0 to keep a GPU provider (insightface prepare(ctx_id<0)
+        # force-resets every session to CPU). Use -1 only when CPU leads.
         ctx_id = -1 if providers[0] == "CPUExecutionProvider" else 0
-        self._app = FaceAnalysis(name="buffalo_l", providers=providers)
-        # det_size 640 is the standard RetinaFace input.
+        # Detection-only: a full FaceAnalysis app would also run ArcFace recognition
+        # per face inside .get() (batch=1), defeating the batched embed below.
+        self._app = FaceAnalysis(name="buffalo_l", allowed_modules=["detection"],
+                                 providers=providers)
         self._app.prepare(ctx_id=ctx_id, det_size=(640, 640))
-        self._rec = self._app.models["recognition"]
+        self._rec = _load_recognition_dynbatch(providers, ctx_id)
 
     def detect(self, img_bgr: np.ndarray) -> list[Detection]:
         faces = self._app.get(img_bgr)
@@ -104,14 +142,20 @@ class FaceModel:
             ))
         return out
 
-    def embed(self, aligned_bgr_112: np.ndarray) -> np.ndarray:
-        """Embed an already-aligned 112x112 BGR crop -> L2-normalized float32[512].
+    def embed_batch(self, crops: list[np.ndarray]) -> np.ndarray:
+        """Embed a list of aligned 112x112 BGR crops -> (N, 512) L2-normalized
+        float32, in one tensor-batched get_feat call. Empty list -> (0, 512)."""
+        if not crops:
+            return np.zeros((0, 512), dtype=np.float32)
+        feats = np.asarray(self._rec.get_feat(crops), dtype=np.float32)
+        feats = feats.reshape(len(crops), -1)
+        norms = np.linalg.norm(feats, axis=1, keepdims=True)
+        norms[norms == 0] = 1.0
+        return (feats / norms).astype(np.float32)
 
-        Uses ArcFaceONNX.get_feat(img) which returns (1, 512) float32.
-        """
-        feat = self._rec.get_feat(aligned_bgr_112)  # (1, 512)
-        vec = np.asarray(feat, dtype=np.float32).reshape(-1)
-        return l2_normalize(vec)
+    def embed(self, aligned_bgr_112: np.ndarray) -> np.ndarray:
+        """Embed one aligned 112x112 BGR crop -> L2-normalized float32[512]."""
+        return self.embed_batch([aligned_bgr_112])[0]
 
 
 @lru_cache(maxsize=1)
