@@ -1,6 +1,7 @@
 import os
 import signal
 import socket
+import sys
 from multiprocessing import Process
 
 from framewise.config import get_settings
@@ -30,17 +31,22 @@ def main() -> None:
         _run_one()
         return
     procs = [Process(target=_run_one) for _ in range(n)]
-    for p in procs:
-        p.start()
 
     def _terminate(*_):  # noqa: ANN001
         for p in procs:
             p.terminate()
 
+    # Register signal handlers BEFORE starting children so a SIGINT/SIGTERM in
+    # the start window terminates them rather than orphaning them.
     signal.signal(signal.SIGINT, _terminate)
     signal.signal(signal.SIGTERM, _terminate)
     for p in procs:
+        p.start()
+    for p in procs:
         p.join()
+    # Surface a crashed worker (e.g. DB unreachable) instead of exiting 0 silently.
+    if any(p.exitcode for p in procs):
+        sys.exit(1)
 
 
 if __name__ == "__main__":

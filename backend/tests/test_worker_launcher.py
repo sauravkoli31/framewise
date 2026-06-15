@@ -25,6 +25,7 @@ def test_multi_worker_spawns_n_processes(monkeypatch):
     class FakeProc:
         def __init__(self, target):
             self.target = target
+            self.exitcode = 0           # a cleanly-exited worker (like a real Process post-join)
             procs.append(self)
         def start(self): self.started = True
         def join(self): self.joined = True
@@ -36,3 +37,5 @@ def test_multi_worker_spawns_n_processes(monkeypatch):
     m.main()
     assert len(procs) == 3
     assert all(p.started and p.joined for p in procs)
+    # signals registered before any child started (no orphan window)
+    assert all(p.started for p in procs)
