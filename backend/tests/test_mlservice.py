@@ -1,0 +1,66 @@
+import base64
+
+import numpy as np
+from fastapi.testclient import TestClient
+
+import framewise.faces.pipeline as P
+from framewise.contracts.embeddings import unpack_embedding
+from framewise.mlservice import create_app
+
+TOKEN = "test-token"
+
+
+def _client(monkeypatch):
+    monkeypatch.setenv("FRAMEWISE_ML_REMOTE_TOKEN", TOKEN)
+    return TestClient(create_app(), raise_server_exceptions=False)
+
+
+def test_healthz_open(monkeypatch):
+    c = _client(monkeypatch)
+    r = c.get("/healthz")
+    assert r.status_code == 200 and r.json()["ok"] is True
+
+
+def test_hardware_requires_token(monkeypatch):
+    c = _client(monkeypatch)
+    assert c.get("/v1/hardware").status_code == 401
+    r = c.get("/v1/hardware", headers={"Authorization": f"Bearer {TOKEN}"})
+    assert r.status_code == 200 and "active" in r.json()
+
+
+def test_process_frames_shape_and_auth(monkeypatch):
+    # Monkeypatch the pipeline so no model loads; verify request handling + JSON shape.
+    from framewise.contracts.enums import QualityFlag
+    from framewise.faces.pipeline import FaceResult
+
+    def fake_process_frames(images):
+        out = []
+        for i, _ in enumerate(images):
+            out.append([FaceResult(
+                bbox=np.array([1, 2, 3, 4], np.float32),
+                det_score=0.9,
+                landmarks=np.zeros((5, 2), np.float32),
+                aligned=np.zeros((112, 112, 3), np.uint8),
+                embedding=(np.arange(512, dtype=np.float32) / 100.0),
+                flags=QualityFlag(0),
+            )] if i == 0 else [])  # face only in the first frame
+        return out
+
+    monkeypatch.setattr(P, "process_frames", fake_process_frames)
+    c = _client(monkeypatch)
+    files = [("frames", (f"{i}.jpg", b"\xff\xd8fakejpeg", "image/jpeg")) for i in range(2)]
+
+    assert c.post("/v1/process-frames", files=files).status_code == 401  # no token
+
+    r = c.post("/v1/process-frames", files=files,
+               headers={"Authorization": f"Bearer {TOKEN}"})
+    assert r.status_code == 200
+    data = r.json()
+    assert len(data) == 2
+    assert data[0]["frame_index"] == 0 and len(data[0]["faces"]) == 1
+    assert data[1]["faces"] == []
+    face = data[0]["faces"][0]
+    assert face["bbox"] == [1.0, 2.0, 3.0, 4.0]
+    emb = unpack_embedding(base64.b64decode(face["embedding"]))
+    assert emb.shape == (512,) and np.allclose(emb, np.arange(512) / 100.0, atol=1e-6)
+    assert base64.b64decode(face["aligned_crop"])  # non-empty JPEG bytes
