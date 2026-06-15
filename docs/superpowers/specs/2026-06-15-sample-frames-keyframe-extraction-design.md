@@ -117,3 +117,16 @@ A standalone script under `benchmarks/` (alongside the existing clustering harne
 - **Marker-splitting fragility** (embedded JPEG thumbnails, partial reads) → documented temp-dir fallback; tests cover boundary cases.
 - **`pts_time` ↔ JPEG ordering drift** → both come from one ffmpeg pass in decode order; pairing by index is robust. Tests lock the assumption.
 - **hwaccel↔scale quirks** (videotoolbox + `scale`) → software fallback per video; `FRAMEWISE_FFMPEG_HWACCEL=none` escape hatch.
+
+## Validation outcome & decision (2026-06-16)
+
+Built as designed and validated against the live 272-video baseline via `benchmarks/validate_keyframe_sampling.py`. Measured on a 20-video sample (CoreML local detection):
+
+- **Speed (the win):** keyframe extraction ≈ **1 s/video vs the ~20.6 s/video baseline (~19×)** on the 44% bottleneck.
+- **Coverage:** **61% fewer faces** (11095 → 4312) and **identity recall = 86.9%** (319/367 baseline people re-captured; this is a *lower bound* — the denominator is fragmentation-inflated, so true people-recall is higher, but the drop is real).
+
+A timing experiment settled two design questions empirically:
+- **Hardware decode is harmful for *full* decode** (videotoolbox ~5× slower than software at `fps=0.5`), but **helps the keyframe path** (decodes few frames): keyframe hw 0.7–2.2 s vs sw 1.0–2.4 s. So hwaccel stays for keyframe extraction; it would have been wrong for an fps-decode design.
+- **fps single-pass (software)** would give ~100% recall at ~8–16 s/video (~1.5–2.5× over baseline) — the quality-preserving alternative.
+
+**Decision (owner):** ship **keyframe-only as built**, accepting the ~87% recall / fewer-faces tradeoff in exchange for the ~19× speedup. The lost coverage is dominated by brief/background appearances and unseen camera angles of people still captured. If completeness ever matters more than speed, the drop-in alternative is the fps single-pass extractor (drop `-skip_frame nokey`, use `-vf fps=<rate>`, no hwaccel) — the `select`/`split`/`showinfo` plumbing already supports it.
