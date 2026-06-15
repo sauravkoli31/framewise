@@ -123,6 +123,29 @@ def test_purge_missing_source_raises(tmp_path):
             purge_source(s, 999, tmp_path / "data", keep_source=False)
 
 
+def test_purge_deletes_face_constraints(tmp_path):
+    """Regression: purge must delete FaceConstraints touching the source's faces
+    via a SELECT subquery, not a materialized face-id list. A large library has
+    tens of thousands of faces, and `.in_(python_list)` binds one parameter each,
+    overflowing SQLite's limit ("too many SQL variables") — the bug this guards."""
+    data = tmp_path / "data"
+    Session = _session(tmp_path)
+    with Session() as s:
+        a = Source(label="A", root_path="/a"); s.add(a); s.flush()
+        v = Video(source_id=a.id, abs_path="/a/v", content_hash="h", filename="a.mp4"); s.add(v); s.flush()
+        fr = DetectionFrame(video_id=v.id, ts_seconds=1, image_sha="d"*64); s.add(fr); s.flush()
+        f1 = Face(video_id=v.id, frame_id=fr.id, det_index=0, bbox="[]", det_score=0.9,
+                  crop_sha="c"*64, quality_flags=0, aligned=True)
+        f2 = Face(video_id=v.id, frame_id=fr.id, det_index=1, bbox="[]", det_score=0.9,
+                  crop_sha="e"*64, quality_flags=0, aligned=True)
+        s.add_all([f1, f2]); s.flush()
+        s.add(FaceConstraint(face_a=f1.id, face_b=f2.id, type="CANNOT")); s.commit()
+
+        assert s.scalar(select(func.count()).select_from(FaceConstraint)) == 1
+        purge_source(s, a.id, data, keep_source=True); s.commit()   # rebuild path
+        assert s.scalar(select(func.count()).select_from(FaceConstraint)) == 0
+
+
 # ---------------------------------------------------------------------------
 # Hero artifact purge tests
 # ---------------------------------------------------------------------------

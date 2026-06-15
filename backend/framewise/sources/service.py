@@ -82,8 +82,6 @@ def purge_source(session: Session, source_id: int, data_dir: Path, *,
               "people_removed": 0, "clusters_removed": 0}
 
     if video_ids:
-        face_ids = [f for (f,) in session.execute(
-            select(Face.id).where(Face.video_id.in_(video_ids))).all()]
         thumb = {s for (s,) in session.execute(
             select(Video.thumbnail_sha).where(Video.id.in_(video_ids))).all() if s}
         prev = {s for (s,) in session.execute(
@@ -99,9 +97,14 @@ def purge_source(session: Session, source_id: int, data_dir: Path, *,
             select(Face.cluster_id).where(Face.video_id.in_(video_ids),
                                           Face.cluster_id.is_not(None))).all()}
 
-        if face_ids:
-            session.execute(sa_delete(FaceConstraint).where(
-                FaceConstraint.face_a.in_(face_ids) | FaceConstraint.face_b.in_(face_ids)))
+        # Delete FaceConstraints via a SELECT subquery, not a materialized list of
+        # face ids: a large library has tens of thousands of faces, and
+        # `.in_(python_list)` binds one parameter per id, overflowing SQLite's
+        # SQLITE_MAX_VARIABLE_NUMBER ("too many SQL variables"). The subquery keeps
+        # only the (small) video_ids list as bound parameters.
+        face_id_subq = select(Face.id).where(Face.video_id.in_(video_ids))
+        session.execute(sa_delete(FaceConstraint).where(
+            FaceConstraint.face_a.in_(face_id_subq) | FaceConstraint.face_b.in_(face_id_subq)))
         session.execute(sa_delete(WatchHistory).where(WatchHistory.video_id.in_(video_ids)))
         session.execute(sa_delete(PreviewFrame).where(PreviewFrame.video_id.in_(video_ids)))
         session.execute(sa_delete(Face).where(Face.video_id.in_(video_ids)))
