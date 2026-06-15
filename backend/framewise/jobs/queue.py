@@ -22,22 +22,40 @@ def enqueue(session: Session, job_type: JobType, payload: dict,
     return job
 
 
-def claim_next(conn: Connection, worker_id: str, lease_seconds: int) -> dict | None:
+def claim_next(conn: Connection, worker_id: str, lease_seconds: int,
+               exclude_types: set | None = None) -> dict | None:
     lease_until = (_utcnow() + timedelta(seconds=lease_seconds)).isoformat()
-    row = conn.execute(text("""
+    params = {"wid": worker_id, "lease": lease_until, "now": _utcnow().isoformat()}
+    exclude_sql = ""
+    if exclude_types:
+        names = [t.value for t in exclude_types]
+        placeholders = ",".join(f":ex{i}" for i in range(len(names)))
+        exclude_sql = f" AND type NOT IN ({placeholders})"
+        params.update({f"ex{i}": n for i, n in enumerate(names)})
+    row = conn.execute(text(f"""
         UPDATE jobs
         SET status='running', worker_id=:wid, lease_until=:lease,
             lease_epoch=lease_epoch+1, attempts=attempts+1, started_at=:now
         WHERE id = (SELECT id FROM jobs
-                    WHERE status='queued' AND attempts < max_attempts
+                    WHERE status='queued' AND attempts < max_attempts{exclude_sql}
                     ORDER BY priority, id LIMIT 1)
         RETURNING id, type, payload, attempts, lease_epoch
-    """), {"wid": worker_id, "lease": lease_until, "now": _utcnow().isoformat()}).fetchone()
+    """), params).fetchone()
     conn.commit()
     if row is None:
         return None
     return {"id": row.id, "type": row.type, "payload": json.loads(row.payload),
             "attempts": row.attempts, "lease_epoch": row.lease_epoch}
+
+
+def release(conn: Connection, job_id: int) -> None:
+    """Return a claimed job to the queue and undo the claim-time attempts bump,
+    so an infra outage (RemoteUnavailable) costs zero retry budget."""
+    conn.execute(text("""
+        UPDATE jobs SET status='queued', attempts=attempts-1,
+            worker_id=NULL, lease_until=NULL WHERE id=:i
+    """), {"i": job_id})
+    conn.commit()
 
 
 def complete(conn: Connection, job_id: int) -> None:
