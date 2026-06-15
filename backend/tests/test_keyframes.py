@@ -1,3 +1,8 @@
+import shutil
+import subprocess
+
+import pytest
+
 from framewise.media import keyframes as K
 
 
@@ -38,9 +43,15 @@ def test_parse_showinfo_pts_none_when_no_frames():
     assert K.parse_showinfo_pts("no showinfo lines here") == []
 
 
+def test_parse_showinfo_pts_tolerates_scientific_notation():
+    # Defensive: ffmpeg uses fixed-point, but if an exponent ever appears the
+    # value must not be silently truncated to its mantissa.
+    assert K.parse_showinfo_pts("x pts_time:1.5e2 y") == [150.0]
+
+
 def test_select_passthrough_when_between_floor_and_cap():
-    # 10 keyframes over 100s; floor = min(round(100/4), 30) = 25 -> 10 < 25,
-    # so this would be linear. Use a denser set to exercise pass-through:
+    # 50 keyframes over 100s; floor = min(round(100/4), 30) = 25. 50 >= 25 and
+    # 50 <= cap, so keyframe mode keeps every index (pass-through).
     kf = [float(i) for i in range(0, 100, 2)]  # 50 keyframes over 100s
     sel = K.select_detection_frames(kf, duration=100.0, cap=600,
                                     floor_step=4.0, floor_max=30)
@@ -76,11 +87,10 @@ def test_select_short_video_floor_is_small():
     assert sel.floor == 1  # min(round(4/4)=1, 30)
 
 
-import pytest
-
-
 @pytest.fixture(autouse=True)
 def _clear_hwaccel_cache():
+    # Needed for integration tests that reach the REAL _available_hwaccels via
+    # detect_hwaccel(); a no-op for the unit tests that monkeypatch it.
     K._available_hwaccels.cache_clear()
     yield
     K._available_hwaccels.cache_clear()
@@ -111,10 +121,6 @@ def test_detect_hwaccel_auto_returns_none_when_nothing_available(monkeypatch):
     monkeypatch.delenv("FRAMEWISE_FFMPEG_HWACCEL", raising=False)
     monkeypatch.setattr(K, "_available_hwaccels", lambda: ())
     assert K.detect_hwaccel() is None
-
-
-import subprocess
-import shutil
 
 
 def _make_keyframe_clip(path, seconds=6, fps=10, gop=10):

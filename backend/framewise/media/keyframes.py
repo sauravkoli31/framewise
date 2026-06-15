@@ -56,7 +56,9 @@ def split_mjpeg_stream(buf: bytes) -> list[bytes]:
     return frames
 
 
-_PTS_RE = re.compile(r"pts_time:([0-9]+(?:\.[0-9]+)?)")
+# ffmpeg emits fixed-point pts_time; the optional exponent is defensive so a
+# scientific-notation value would never be silently truncated to its mantissa.
+_PTS_RE = re.compile(r"pts_time:([0-9]+(?:\.[0-9]+)?(?:[eE][-+]?[0-9]+)?)")
 
 
 def parse_showinfo_pts(stderr: str) -> list[float]:
@@ -149,8 +151,10 @@ def extract_keyframe_jpegs(path: Path, width: int, *,
             "-f", "image2pipe", "-vcodec", "mjpeg", "pipe:1"]
     try:
         out = subprocess.run(cmd, check=True, capture_output=True, timeout=600)
-    except subprocess.CalledProcessError:
-        if hwaccel:  # retry once in software before giving up
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
+        # Retry once in software before giving up (a hung/failed GPU decode
+        # should not fail the whole job when CPU decode can still succeed).
+        if hwaccel:
             return extract_keyframe_jpegs(path, width, hwaccel=None)
         raise
     jpegs = split_mjpeg_stream(out.stdout)
