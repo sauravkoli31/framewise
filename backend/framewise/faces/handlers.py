@@ -20,7 +20,7 @@ from framewise.contracts.embeddings import pack_embedding
 from framewise.contracts.enums import JobType, VideoStatus
 from framewise.contracts.paths import ArtifactKind, artifact_path
 from framewise.db.models import DetectionFrame, Face
-from framewise.faces.inference import LocalBackend
+from framewise.faces.backends import resolve_ml_config, backend_for
 from framewise.jobs.logs import log_event
 from framewise.media.artifacts import save_image_bytes
 from framewise.media.handlers import _video_txn
@@ -28,9 +28,6 @@ from framewise.worker.registry import register
 from sqlalchemy import delete, select
 
 DATA_DIR: Path = get_settings().data_dir
-# Detection frames per embed batch. Named to match the remote-ML spec's planned
-# ml.batch_size; this is a plain constant until that config lands.
-DETECT_BATCH_FRAMES = 16
 
 
 @register(JobType.DETECT_FACES)
@@ -48,9 +45,10 @@ def detect_faces(payload: dict, ctx: dict) -> None:
                 select(DetectionFrame).where(DetectionFrame.video_id == v.id)
             )
         )
-        backend = LocalBackend()
-        for start in range(0, len(frames), DETECT_BATCH_FRAMES):
-            chunk = frames[start:start + DETECT_BATCH_FRAMES]
+        cfg = resolve_ml_config(s)
+        backend = backend_for(cfg)
+        for start in range(0, len(frames), cfg.batch_size):
+            chunk = frames[start:start + cfg.batch_size]
             images, used = [], []
             for fr in chunk:
                 img_path = artifact_path(DATA_DIR, ArtifactKind.DETECTION, fr.image_sha)
