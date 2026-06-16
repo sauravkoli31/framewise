@@ -69,10 +69,14 @@ def fail(conn: Connection, job_id: int, error: str) -> None:
     # stamp finished_at only when the job becomes terminally failed (a requeue
     # keeps it NULL) so the activity "recent" list orders failures by when they
     # actually finished — NULL sorts last in a DESC ordering.
-    conn.execute(text("""
+    # Inside a CASE the bound ISO-string param types as `text`; Postgres won't
+    # assign text->timestamp there (direct assignment elsewhere coerces fine), so
+    # cast it for PG. SQLite has no `timestamp` cast type — leave its param bare.
+    ts = "CAST(:n AS TIMESTAMP)" if conn.dialect.name == "postgresql" else ":n"
+    conn.execute(text(f"""
         UPDATE jobs
         SET status=CASE WHEN attempts >= max_attempts THEN 'failed' ELSE 'queued' END,
-            finished_at=CASE WHEN attempts >= max_attempts THEN :n ELSE NULL END,
+            finished_at=CASE WHEN attempts >= max_attempts THEN {ts} ELSE NULL END,
             error=:e, worker_id=NULL, lease_until=NULL
         WHERE id=:i
     """), {"e": error, "n": _utcnow().isoformat(), "i": job_id})
@@ -91,11 +95,17 @@ def reclaim_orphans(conn: Connection, worker_id: str | None = None) -> int:
     orphans. (A heartbeat would be cleaner but SQLite's single writer is held by
     long write-transaction handlers like detect_faces, so it can't renew mid-job.)
     """
-    res = conn.execute(text("""
+    # Build the own-worker clause only when a worker_id is given. Passing a NULL
+    # :wid (the periodic call) and testing `:wid IS NOT NULL` makes Postgres'
+    # typed-parameter protocol fail with AmbiguousParameter — so omit it instead.
+    own = " OR worker_id = :wid" if worker_id else ""
+    params: dict = {"now": _utcnow().isoformat()}
+    if worker_id:
+        params["wid"] = worker_id
+    res = conn.execute(text(f"""
         UPDATE jobs SET status='queued', worker_id=NULL, lease_until=NULL
         WHERE status='running'
-          AND ((lease_until IS NULL OR lease_until < :now)
-               OR (:wid IS NOT NULL AND worker_id = :wid))
-    """), {"now": _utcnow().isoformat(), "wid": worker_id})
+          AND ((lease_until IS NULL OR lease_until < :now){own})
+    """), params)
     conn.commit()
     return res.rowcount
