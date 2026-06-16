@@ -37,52 +37,58 @@ DATA_DIR: Path = get_settings().data_dir
 
 @register(JobType.DETECT_FACES)
 def detect_faces(payload: dict, ctx: dict) -> None:
-    face_count = 0
     with _video_txn(ctx, payload["video_id"]) as (s, v):
-        # Idempotent under retry: a prior partial run (crash mid-frame) may have
-        # inserted some faces; clear them first so re-detection starts clean and
-        # doesn't trip the uq_faces_natural(video_id,frame_id,det_index) unique
-        # constraint. Crops are content-addressed (dedup), so re-creating them is
-        # a no-op. (Plan 2b: don't clear faces a user has already named/locked.)
+        # Idempotent under retry: clear any partial faces first.
         s.execute(delete(Face).where(Face.video_id == v.id))
-        frames = list(
-            s.scalars(
-                select(DetectionFrame).where(DetectionFrame.video_id == v.id)
-            )
-        )
-        cfg = resolve_ml_config(s)
-        backend = backend_for(cfg)
-        for start in range(0, len(frames), cfg.batch_size):
-            chunk = frames[start:start + cfg.batch_size]
+        frames = list(s.scalars(
+            select(DetectionFrame).where(DetectionFrame.video_id == v.id)))
+        cfg_ml = resolve_ml_config(s)
+        backend = backend_for(cfg_ml)
+
+        # 1. Detect + embed every frame; COLLECT detections (do not crop/store yet).
+        dets: list[dict] = []
+        for start in range(0, len(frames), cfg_ml.batch_size):
+            chunk = frames[start:start + cfg_ml.batch_size]
             images, used = [], []
             for fr in chunk:
-                img_path = artifact_path(DATA_DIR, ArtifactKind.DETECTION, fr.image_sha)
-                img = cv2.imread(str(img_path))
+                img = cv2.imread(str(artifact_path(DATA_DIR, ArtifactKind.DETECTION, fr.image_sha)))
                 if img is None:
                     continue
-                images.append(img)
-                used.append(fr)
+                images.append(img); used.append(fr)
             for fr, faces in zip(used, backend.process_frames(images)):
                 for idx, r in enumerate(faces):
-                    ok, buf = cv2.imencode(".jpg", r.aligned)
-                    if not ok:
-                        continue
-                    crop_sha = save_image_bytes(DATA_DIR, ArtifactKind.CROP, buf.tobytes())
-                    s.add(Face(
-                        video_id=v.id,
-                        frame_id=fr.id,
-                        det_index=idx,
-                        bbox=json.dumps([float(x) for x in r.bbox]),
-                        det_score=float(r.det_score),
-                        crop_sha=crop_sha,
-                        embedding=pack_embedding(r.embedding),
-                        quality_flags=int(r.flags),
-                        aligned=True,
-                    ))
-                    face_count += 1
-        # Faces stored. Try a quick online assignment to known people, then hand
-        # off to a batch recluster; the video is READY only after clustering.
-        from framewise.faces.cluster import assign_online
+                    dets.append({"frame_id": fr.id, "det_index": idx, "bbox": r.bbox,
+                                 "det_score": float(r.det_score), "flags": int(r.flags),
+                                 "embedding": r.embedding, "aligned": r.aligned})
+
+        # 2. Group within-video into distinct faces; pick one rep per group.
+        from framewise.faces.cluster import select_video_face_reps, assign_online
+        face_count = 0
+        if dets:
+            labels, reps = select_video_face_reps(
+                [d["embedding"] for d in dets],
+                [d["det_score"] for d in dets],
+                [d["flags"] for d in dets])
+            # 3. Save ONE crop per group (the representative's aligned face).
+            rep_sha: dict[int, str] = {}
+            for g, ri in reps.items():
+                ok, buf = cv2.imencode(".jpg", dets[ri]["aligned"])
+                if ok:
+                    rep_sha[g] = save_image_bytes(DATA_DIR, ArtifactKind.CROP, buf.tobytes())
+            # 4. Insert all Face rows (all embeddings) sharing their group's crop.
+            for i, d in enumerate(dets):
+                sha = rep_sha.get(labels[i])
+                if sha is None:        # rep crop failed to encode (rare) — skip the group
+                    continue
+                s.add(Face(
+                    video_id=v.id, frame_id=d["frame_id"], det_index=d["det_index"],
+                    bbox=json.dumps([float(x) for x in d["bbox"]]),
+                    det_score=d["det_score"], crop_sha=sha,
+                    embedding=pack_embedding(d["embedding"]),
+                    quality_flags=d["flags"], aligned=True))
+                face_count += 1
+
+        # Tail unchanged: online assign, then hand off to the coalesced recluster.
         assign_online(s, v.id)
         v.status = VideoStatus.CLUSTERING.value
         from framewise.jobs import queue as q

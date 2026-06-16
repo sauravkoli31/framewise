@@ -68,6 +68,53 @@ def test_detect_faces_stores_faces_with_embeddings(tmp_path, monkeypatch):
         assert s.scalar(select(func.count()).select_from(Face)) == len(faces)
 
 
+def _face_clip_long(dst: Path, duration: int = 10):
+    """Build a longer clip (default 10s) from a still face image so that the
+    detection-frame sampler extracts multiple frames (floor >= 2 at 10s)."""
+    img = FACES / "personA_1.jpg"
+    if not img.exists():
+        import pytest
+        pytest.skip("face fixture missing")
+    ff = shutil.which("ffmpeg")
+    subprocess.run(
+        [ff, "-y", "-loop", "1", "-i", str(img), "-t", str(duration),
+         "-r", "5", "-c:v", "libx264", "-pix_fmt", "yuv420p",
+         "-vf", "scale=640:640", str(dst)],
+        check=True, capture_output=True,
+    )
+
+
+def test_detect_faces_deduplicates_crops_within_video(tmp_path, monkeypatch):
+    # face_clip_long loops ONE face image for 10s so the detection-frame
+    # sampler extracts multiple frames → multiple Face rows from the same identity.
+    # Within-video group count == 1 → all rows share exactly ONE crop_sha.
+    data = tmp_path / "data"
+    monkeypatch.setattr("framewise.media.handlers.DATA_DIR", data)
+    monkeypatch.setattr(FH, "DATA_DIR", data)
+    eng = make_engine(f"sqlite:///{tmp_path / 'db.sqlite'}")
+    Base.metadata.create_all(eng)
+    Session = make_session_factory(eng)
+    srcdir = tmp_path / "media"
+    srcdir.mkdir()
+    _face_clip_long(srcdir / "face.mp4")
+    with Session() as s:
+        src = Source(label="m", root_path=str(srcdir))
+        s.add(src)
+        s.flush()
+        q.enqueue(s, JobType.SCAN_SOURCE, {"source_id": src.id})
+        s.commit()
+    _drain(eng)
+    with Session() as s:
+        v = s.scalar(select(Video))
+        rows = list(s.scalars(select(Face).where(Face.video_id == v.id)))
+        assert len(rows) >= 2                                    # multiple detections stored
+        crop_shas = {f.crop_sha for f in rows}
+        assert len(crop_shas) == 1                               # single looped face → one crop
+        assert len(crop_shas) < len(rows)                        # crops deduped to distinct faces
+        assert all(f.crop_sha is not None for f in rows)         # every face points at a rep crop
+        assert all(f.embedding is not None for f in rows)        # all embeddings preserved
+
+
 def test_detect_faces_idempotent_on_rerun(tmp_path, monkeypatch):
     # re-running DETECT_FACES on a video must clear+re-detect (no duplicate-key
     # IntegrityError on uq_faces_natural, no failure) so a crashed/retried job recovers.
