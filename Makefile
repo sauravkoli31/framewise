@@ -4,7 +4,7 @@ test-backend:
 	cd backend && . .venv/bin/activate && pytest -q
 
 test-frontend:
-	cd frontend && npx vitest run
+	cd frontend && pnpm exec vitest run
 
 test-e2e:
 	bash scripts/run_skeleton.sh
