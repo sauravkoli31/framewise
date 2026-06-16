@@ -40,38 +40,35 @@ test("rescan button enqueues an incremental scan (no confirm)", async () => {
   await waitFor(() => expect(scanned).toBe(true));
 });
 
-test("delete source calls the API after confirm", async () => {
+test("delete source calls the API after in-app confirm", async () => {
   let deleted = false;
-  vi.spyOn(window, "confirm").mockReturnValue(true);
   server.use(http.delete("/api/sources/1", () => { deleted = true;
     return HttpResponse.json({ ok: true, data: { deleted: true } }); }));
   renderSettings();
-  fireEvent.click(await screen.findByRole("button", { name: "Delete" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Delete" }));        // list button -> opens dialog
+  fireEvent.click(await screen.findByRole("button", { name: "Delete source" })); // dialog confirm
   await waitFor(() => expect(deleted).toBe(true));
-  vi.restoreAllMocks();
 });
 
-test("rebuild source calls the API after confirm", async () => {
+test("rebuild source calls the API after in-app confirm", async () => {
   let rebuilt = false;
-  vi.spyOn(window, "confirm").mockReturnValue(true);
   server.use(http.post("/api/sources/1/rebuild", () => { rebuilt = true;
     return HttpResponse.json({ ok: true, data: { rebuilt: true } }); }));
   renderSettings();
-  fireEvent.click(await screen.findByRole("button", { name: "Rebuild" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Rebuild" }));         // list button
+  fireEvent.click(await screen.findByRole("button", { name: "Rebuild source" }));  // dialog confirm
   await waitFor(() => expect(rebuilt).toBe(true));
-  vi.restoreAllMocks();
 });
 
-test("delete is a no-op when not confirmed", async () => {
+test("delete is a no-op when the dialog is cancelled", async () => {
   let deleted = false;
-  vi.spyOn(window, "confirm").mockReturnValue(false);
   server.use(http.delete("/api/sources/1", () => { deleted = true;
     return HttpResponse.json({ ok: true, data: { deleted: true } }); }));
   renderSettings();
   fireEvent.click(await screen.findByRole("button", { name: "Delete" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Cancel" }));
   await new Promise((r) => setTimeout(r, 30));
   expect(deleted).toBe(false);
-  vi.restoreAllMocks();
 });
 
 test("appearance section renders the theme toggle", async () => {

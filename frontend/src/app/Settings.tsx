@@ -6,6 +6,7 @@ import { useSources, useAddSource, useRescanSource, useRebuildSource, useDeleteS
 import { HardwareStatus } from "../components/HardwareStatus";
 import { MlProcessingPanel } from "../components/MlProcessingPanel";
 import { ThemeToggle } from "../components/ThemeToggle";
+import { ConfirmDialog } from "../components/ConfirmDialog";
 
 // ── Shared panel wrapper ────────────────────────────────────────────────────
 function Panel({ label, title, children }: { label: string; title: string; children: React.ReactNode }) {
@@ -42,6 +43,8 @@ export function Settings() {
     onSuccess: () => toast.success("Source deleted"),
     onError: (e: unknown) => toast.error(`Delete failed: ${(e as Error).message}`),
   });
+
+  const [pending, setPending] = useState<{ kind: "delete" | "rebuild"; id: number; label: string } | null>(null);
 
   const sources = data?.items ?? [];
 
@@ -80,12 +83,12 @@ export function Settings() {
                   Rescan
                 </Button>
                 <Button type="button" variant="outline" size="sm"
-                  onClick={() => { if (window.confirm(`Rebuild "${s.label}" from scratch? This purges all of its indexed data and re-processes every file.`)) rebuild.mutate(s.id); }}
+                  onClick={() => setPending({ kind: "rebuild", id: s.id, label: s.label })}
                   title="Purge all indexed data and re-process from scratch">
                   Rebuild
                 </Button>
                 <Button type="button" variant="destructive" size="sm"
-                  onClick={() => { if (window.confirm(`Delete "${s.label}"? This removes all indexed data (your video files are NOT touched).`)) del.mutate(s.id); }}>
+                  onClick={() => setPending({ kind: "delete", id: s.id, label: s.label })}>
                   Delete
                 </Button>
               </div>
@@ -122,6 +125,21 @@ export function Settings() {
       <Panel label="System" title="Hardware">
         <HardwareStatus />
       </Panel>
+
+      <ConfirmDialog
+        open={pending !== null}
+        onOpenChange={(o) => { if (!o) setPending(null); }}
+        destructive={pending?.kind === "delete"}
+        title={pending?.kind === "delete" ? `Delete "${pending.label}"?` : `Rebuild "${pending?.label ?? ""}"?`}
+        description={pending?.kind === "delete"
+          ? "This removes all indexed data for the source. Your video files are NOT touched."
+          : "This purges all of the source's indexed data and re-processes every file from scratch."}
+        confirmLabel={pending?.kind === "delete" ? "Delete source" : "Rebuild source"}
+        onConfirm={() => {
+          if (pending?.kind === "delete") del.mutate(pending.id);
+          else if (pending?.kind === "rebuild") rebuild.mutate(pending.id);
+        }}
+      />
     </div>
   );
 }
