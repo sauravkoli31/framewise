@@ -22,6 +22,20 @@ def enqueue(session: Session, job_type: JobType, payload: dict,
     return job
 
 
+def enqueue_coalesced(session: Session, job_type: JobType, payload: dict,
+                      priority: int = 100) -> "Job | None":
+    """Enqueue only if no job of this type is already QUEUED. Collapses bursty
+    re-enqueues (e.g. a per-video RECLUSTER fired after every video) into a
+    single pending job. A job already RUNNING does not block a new enqueue —
+    the new one will cluster faces added after that run started."""
+    exists = session.execute(
+        text("SELECT 1 FROM jobs WHERE type=:t AND status='queued' LIMIT 1"),
+        {"t": job_type.value}).first()
+    if exists:
+        return None
+    return enqueue(session, job_type, payload, priority)
+
+
 def claim_next(conn: Connection, worker_id: str, lease_seconds: int,
                exclude_types: set | None = None) -> dict | None:
     lease_until = (_utcnow() + timedelta(seconds=lease_seconds)).isoformat()
