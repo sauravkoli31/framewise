@@ -81,7 +81,7 @@ def detect_faces(payload: dict, ctx: dict) -> None:
         assign_online(s, v.id)
         v.status = VideoStatus.CLUSTERING.value
         from framewise.jobs import queue as q
-        q.enqueue(s, JobType.RECLUSTER, {"reason": f"video:{v.id}"}, priority=50)
+        q.enqueue_coalesced(s, JobType.RECLUSTER, {"reason": f"video:{v.id}"}, priority=50)
     log_event(ctx["conn"], "detect_faces", f"detected {face_count} face(s)",
               job_id=ctx.get("job_id"), video_id=payload.get("video_id"))
 
