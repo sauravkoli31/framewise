@@ -24,7 +24,9 @@ export function SourceSection({
         <h2 className="text-eyebrow shrink-0">{source.label}</h2>
         <div className="h-px flex-1 bg-border" />
         <span className="shrink-0 text-[12px] text-muted-foreground tabular-nums">
-          {c.done}/{c.discovered} done
+          {c.detected === c.done && c.done > 0 && c.detected + c.invalid + c.pending >= c.discovered
+            ? `${c.done}/${c.discovered} done`
+            : `${c.detected}/${c.discovered} detected`}
         </span>
       </div>
 

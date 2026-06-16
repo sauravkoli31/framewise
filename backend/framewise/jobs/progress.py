@@ -217,12 +217,13 @@ def build_progress_snapshot(session: Session) -> dict:
         vids_by_source.setdefault(v.source_id, []).append(v)
 
     out_sources, t_done = [], 0
-    t_videos = t_invalid = t_inprog = t_pending = 0
+    t_videos = t_invalid = t_inprog = t_pending = t_detected = 0
     t_done_steps = t_eta = 0
     for sid, label in sources:
         svids = vids_by_source.get(sid, [])
         vprog, invalid_files = [], []
-        counts = {"discovered": len(svids), "valid": 0, "invalid": 0, "pending": 0, "done": 0}
+        counts = {"discovered": len(svids), "valid": 0, "invalid": 0,
+                  "pending": 0, "detected": 0, "done": 0}
         done_steps = 0
         for v in svids:
             vp = _video_progress(v, jobs_by_video.get(v.id, {}), frames, rates, now,
@@ -236,6 +237,11 @@ def build_progress_snapshot(session: Session) -> dict:
                 invalid_files.append({"filename": v.filename, "reason": v.error or "invalid"})
             else:
                 counts["pending"] += 1
+            # Detection (per-video) is complete once the video reaches CLUSTERING;
+            # READY additionally means the global cluster pass has run. Phase 1
+            # counts `detected`, phase 2 counts `done`.
+            if v.status in (VideoStatus.CLUSTERING.value, VideoStatus.READY.value):
+                counts["detected"] += 1
             if v.status == VideoStatus.READY.value:
                 counts["done"] += 1
             elif vp["current_step"] is not None:
@@ -248,6 +254,13 @@ def build_progress_snapshot(session: Session) -> dict:
             "eta_seconds": s_eta, "invalid_files": invalid_files, "videos": vprog})
         t_videos += len(svids); t_done += counts["done"]; t_invalid += counts["invalid"]
         t_pending += counts["pending"]; t_done_steps += done_steps; t_eta += s_eta
+        t_detected += counts["detected"]
+
+    # Phase 2 is "active" while the single coalesced global recluster is running;
+    # otherwise videos sit in CLUSTERING waiting behind the detection backlog.
+    clustering_active = session.execute(
+        select(Job.id).where(Job.type == JobType.RECLUSTER.value,
+                             Job.status == JobStatus.RUNNING.value).limit(1)).first() is not None
 
     grand_total_steps = _TOTAL_STEPS * max(1, t_videos)
     return {
@@ -255,6 +268,9 @@ def build_progress_snapshot(session: Session) -> dict:
         "rates": rates,
         "totals": {"sources": len(sources), "videos": t_videos, "done": t_done,
                    "in_progress": t_inprog, "pending": t_pending, "invalid": t_invalid,
+                   # Two-phase progress: detection (per-video) vs clustering (global).
+                   "detected": t_detected, "detect_total": t_videos - t_invalid,
+                   "clustering_active": clustering_active,
                    "percent_done": round(100 * t_done_steps / grand_total_steps) if t_videos else 100,
                    "eta_seconds": t_eta},
         "sources": out_sources,

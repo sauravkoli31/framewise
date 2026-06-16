@@ -308,7 +308,8 @@ export interface ProgressVideo {
 export interface ProgressSource {
   id: number;
   label: string;
-  counts: { discovered: number; valid: number; invalid: number; pending: number; done: number };
+  counts: { discovered: number; valid: number; invalid: number; pending: number;
+            detected: number; done: number };
   percent_done: number;
   eta_seconds: number;
   invalid_files: { filename: string; reason: string }[];
@@ -318,7 +319,11 @@ export interface ProgressSnapshot {
   updated_at: string;
   rates: { detect_per_frame_s: number; sample_per_frame_s: number; probe_s: number;
            thumbnail_s: number; recluster_s: number; calibrated: boolean };
+  // Two-phase progress: `detected`/`detect_total` track per-video detection;
+  // `done` is the count clustered by the global recluster; `clustering_active`
+  // is true while that recluster job is running.
   totals: { sources: number; videos: number; done: number; in_progress: number;
-            pending: number; invalid: number; percent_done: number; eta_seconds: number };
+            pending: number; invalid: number; detected: number; detect_total: number;
+            clustering_active: boolean; percent_done: number; eta_seconds: number };
   sources: ProgressSource[];
 }

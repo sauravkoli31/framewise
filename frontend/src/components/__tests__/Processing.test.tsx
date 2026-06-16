@@ -26,9 +26,10 @@ afterEach(() => { delete (globalThis as unknown as { EventSource?: unknown }).Ev
 const PROGRESS: ProgressSnapshot = {
   updated_at: "2026-06-12T12:00:00Z",
   rates: { detect_per_frame_s: 0.4, sample_per_frame_s: 0.3, probe_s: 1, thumbnail_s: 1, recluster_s: 2, calibrated: true },
-  totals: { sources: 1, videos: 2, done: 0, in_progress: 1, pending: 0, invalid: 1, percent_done: 30, eta_seconds: 90 },
+  totals: { sources: 1, videos: 2, done: 0, in_progress: 1, pending: 0, invalid: 1,
+            detected: 0, detect_total: 1, clustering_active: false, percent_done: 30, eta_seconds: 90 },
   sources: [{ id: 1, label: "Movies",
-    counts: { discovered: 2, valid: 1, invalid: 1, pending: 0, done: 0 },
+    counts: { discovered: 2, valid: 1, invalid: 1, pending: 0, detected: 0, done: 0 },
     percent_done: 30, eta_seconds: 90,
     invalid_files: [{ filename: "bad.mkv", reason: "no video stream" }],
     videos: [
@@ -103,7 +104,7 @@ test("paginates when there are more than PAGE_SIZE videos", async () => {
   const snap: ProgressSnapshot = {
     ...PROGRESS,
     totals: { ...PROGRESS.totals, videos: 30 },
-    sources: [{ ...PROGRESS.sources[0], counts: { discovered: 30, valid: 30, invalid: 0, pending: 30, done: 0 }, invalid_files: [], videos: many }],
+    sources: [{ ...PROGRESS.sources[0], counts: { discovered: 30, valid: 30, invalid: 0, pending: 30, detected: 0, done: 0 }, invalid_files: [], videos: many }],
   };
   server.use(http.get("*/api/progress", () => HttpResponse.json({ ok: true, data: snap })));
   renderProcessing();
@@ -129,7 +130,7 @@ test("clamps an out-of-range ?page= to the last page", async () => {
   const snap: ProgressSnapshot = {
     ...PROGRESS,
     totals: { ...PROGRESS.totals, videos: 30 },
-    sources: [{ ...PROGRESS.sources[0], counts: { discovered: 30, valid: 30, invalid: 0, pending: 30, done: 0 }, invalid_files: [], videos: many }],
+    sources: [{ ...PROGRESS.sources[0], counts: { discovered: 30, valid: 30, invalid: 0, pending: 30, detected: 0, done: 0 }, invalid_files: [], videos: many }],
   };
   server.use(http.get("*/api/progress", () => HttpResponse.json({ ok: true, data: snap })));
   renderProcessing("/processing?page=99");
@@ -138,6 +139,40 @@ test("clamps an out-of-range ?page= to the last page", async () => {
   // page=99 clamps to the last valid page (2 of 2) → its 6 rows + caption.
   expect(screen.getAllByTestId("progress-row")).toHaveLength(6);
   expect(screen.getByText(/Showing 25–30 of 30 videos/)).toBeInTheDocument();
+});
+
+const twoPhaseSnap = (over: Partial<ProgressSnapshot["totals"]>): ProgressSnapshot => ({
+  ...PROGRESS,
+  totals: { ...PROGRESS.totals, videos: 3, invalid: 0, done: 0,
+            detected: 0, detect_total: 3, clustering_active: false, ...over },
+  sources: [{ ...PROGRESS.sources[0],
+    counts: { discovered: 3, valid: 3, invalid: 0, pending: 0,
+              detected: over.detected ?? 0, done: over.done ?? 0 },
+    invalid_files: [], videos: [] }],
+});
+
+test("detect phase: header shows climbing detection count and both phase labels", async () => {
+  server.use(http.get("*/api/progress", () =>
+    HttpResponse.json({ ok: true, data: twoPhaseSnap({ detected: 2, done: 0 }) })));
+  renderProcessing();
+  // The fix: counter reflects detection progress, not the clustered (READY) count.
+  expect(await screen.findByText(/Detecting 2\/3/)).toBeInTheDocument();
+  expect(screen.getByText("Detect")).toBeInTheDocument();
+  expect(screen.getByText("Cluster")).toBeInTheDocument();
+});
+
+test("cluster phase: detection complete but not yet clustered shows Clustering", async () => {
+  server.use(http.get("*/api/progress", () =>
+    HttpResponse.json({ ok: true, data: twoPhaseSnap({ detected: 3, done: 0, clustering_active: true }) })));
+  renderProcessing();
+  expect(await screen.findByText(/Clustering 3 videos/)).toBeInTheDocument();
+});
+
+test("done phase: all detected and clustered shows Done", async () => {
+  server.use(http.get("*/api/progress", () =>
+    HttpResponse.json({ ok: true, data: twoPhaseSnap({ detected: 3, done: 3 }) })));
+  renderProcessing();
+  expect(await screen.findByText(/Done · 3\/3/)).toBeInTheDocument();
 });
 
 test("active: opens the progress stream and renders pushed frames", async () => {

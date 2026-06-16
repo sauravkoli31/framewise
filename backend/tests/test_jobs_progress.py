@@ -78,7 +78,7 @@ def test_snapshot_steps_validity_and_eta(tmp_path):
         source = snap["sources"][0]
         assert source["label"] == "Movies"
         assert source["counts"] == {"discovered": 3, "valid": 2, "invalid": 1,
-                                    "pending": 0, "done": 1}
+                                    "pending": 0, "detected": 1, "done": 1}
         assert source["invalid_files"] == [{"filename": "bad.mkv", "reason": "no video stream"}]
 
         by_name = {v["filename"]: v for v in source["videos"]}
@@ -93,6 +93,49 @@ def test_snapshot_steps_validity_and_eta(tmp_path):
         # bad video: invalid
         assert by_name["bad.mkv"]["valid"] is False
         assert snap["totals"]["invalid"] == 1
+
+
+def test_snapshot_two_phase_detect_and_cluster_totals(tmp_path):
+    """Detection (per-video) and clustering (one global step) are reported as two
+    distinct phases: `detected` counts videos whose detection finished (CLUSTERING
+    or READY) so it climbs during the scan; `done`/clustered counts only READY."""
+    with _sf(tmp_path)() as s:
+        src = Source(label="Movies", root_path="/m"); s.add(src); s.flush()
+        # ready: detection complete AND clustered
+        ready = _video(s, src.id, VideoStatus.READY, name="ready.mp4")
+        _job(s, JobType.PROBE, ready.id, 1)
+        # clustering: detection complete, awaiting the global recluster
+        clu = _video(s, src.id, VideoStatus.CLUSTERING, name="clustering.mp4")
+        _job(s, JobType.PROBE, clu.id, 1)
+        # detecting: still inside the detection phase
+        det = _video(s, src.id, VideoStatus.DETECTING, name="detecting.mp4")
+        _job(s, JobType.PROBE, det.id, 1)
+        # invalid: probe failed -> excluded from detect_total
+        bad = _video(s, src.id, VideoStatus.FAILED, dur=None, err="no video stream", name="bad.mkv")
+        _job(s, JobType.PROBE, bad.id, 0, status=JobStatus.FAILED)
+        # a global recluster currently running
+        s.add(Job(type=JobType.RECLUSTER.value, payload=json.dumps({"reason": f"video:{clu.id}"}),
+                  status=JobStatus.RUNNING.value, started_at=T0))
+        s.commit()
+
+        snap = build_progress_snapshot(s)
+        t = snap["totals"]
+        assert t["detected"] == 2          # ready + clustering = detection complete
+        assert t["done"] == 1              # only ready is clustered
+        assert t["detect_total"] == 3      # 4 videos - 1 invalid
+        assert t["clustering_active"] is True
+        assert snap["sources"][0]["counts"]["detected"] == 2
+
+
+def test_snapshot_clustering_inactive_when_no_recluster_running(tmp_path):
+    with _sf(tmp_path)() as s:
+        src = Source(label="s", root_path="/m"); s.add(src); s.flush()
+        v = _video(s, src.id, VideoStatus.CLUSTERING, name="c.mp4")
+        _job(s, JobType.PROBE, v.id, 1)
+        s.commit()
+        t = build_progress_snapshot(s)["totals"]
+        assert t["detected"] == 1 and t["done"] == 0
+        assert t["clustering_active"] is False
 
 
 def test_cluster_step_duration_from_recluster_job(tmp_path):

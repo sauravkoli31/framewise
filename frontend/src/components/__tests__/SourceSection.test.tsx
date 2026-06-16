@@ -11,7 +11,7 @@ const v = (id: number): ProgressVideo => ({
 
 const source: ProgressSource = {
   id: 7, label: "Movies / Family",
-  counts: { discovered: 10, valid: 9, invalid: 1, pending: 8, done: 2 },
+  counts: { discovered: 10, valid: 9, invalid: 1, pending: 8, detected: 3, done: 2 },
   percent_done: 20, eta_seconds: 60,
   invalid_files: [{ filename: "bad.mkv", reason: "no video stream" }],
   videos: [],
@@ -20,10 +20,19 @@ const source: ProgressSource = {
 test("list view renders rows and full-source counts + invalid files", () => {
   render(<SourceSection source={source} videos={[v(1), v(2)]} view="list" />);
   expect(screen.getByText("Movies / Family")).toBeInTheDocument();
-  expect(screen.getByText("2/10 done")).toBeInTheDocument();
+  expect(screen.getByText("3/10 detected")).toBeInTheDocument();
   expect(screen.getByText(/bad\.mkv/)).toBeInTheDocument();
   expect(screen.getAllByTestId("progress-row")).toHaveLength(2);
   expect(screen.queryByTestId("progress-poster")).toBeNull();
+});
+
+test("shows 'done' once detection is complete and everything is clustered", () => {
+  const finished: ProgressSource = {
+    ...source,
+    counts: { discovered: 10, valid: 9, invalid: 1, pending: 0, detected: 9, done: 9 },
+  };
+  render(<SourceSection source={finished} videos={[v(1)]} view="list" />);
+  expect(screen.getByText("9/10 done")).toBeInTheDocument();
 });
 
 test("grid view renders posters", () => {
