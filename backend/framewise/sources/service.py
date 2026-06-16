@@ -1,13 +1,20 @@
 import json
 from pathlib import Path
 
-from sqlalchemy import select, delete as sa_delete, func
+from sqlalchemy import select, delete as sa_delete, func, text
 from sqlalchemy.orm import Session
 
 from framewise.contracts.paths import ArtifactKind, artifact_path
 from framewise.db.models import (Source, Video, PreviewFrame, DetectionFrame,
                                   Face, WatchHistory, FaceConstraint, FaceCluster,
                                   Person, Job, JobLog)
+
+# Postgres advisory-lock namespace serializing a single source's SCAN_SOURCE
+# against its purge/delete. Without it, a scan that upserts videos while
+# purge_source deletes them leaves rows referencing the source when we delete it
+# (videos_source_id_fkey violation — observed when deleting a source mid-rebuild).
+# Distinct from faces.handlers.RECLUSTER_LOCK_KEY. scan_source holds the peer lock.
+SOURCE_OP_LOCK_NS = 815433
 
 
 class SourceError(Exception):
@@ -74,6 +81,13 @@ def purge_source(session: Session, source_id: int, data_dir: Path, *,
     src = session.get(Source, source_id)
     if src is None:
         raise SourceError("source not found")
+
+    # Serialize against a concurrent SCAN_SOURCE for this source on Postgres
+    # (see SOURCE_OP_LOCK_NS). Txn-scoped — released when the caller commits — so a
+    # scan can't insert videos between our video-delete and the source-delete.
+    if session.bind.dialect.name == "postgresql":
+        session.execute(text("SELECT pg_advisory_xact_lock(:ns, :sid)"),
+                        {"ns": SOURCE_OP_LOCK_NS, "sid": source_id})
 
     video_ids = [v for (v,) in session.execute(
         select(Video.id).where(Video.source_id == source_id)).all()]

@@ -8,7 +8,7 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from framewise.config import get_settings
@@ -20,6 +20,7 @@ from framewise.media import probe as probe_mod
 from framewise.media import thumbnail as thumb_mod
 from framewise.jobs.logs import log_event
 from framewise.sources.rescan import tombstone_missing, upsert_video
+from framewise.sources.service import SOURCE_OP_LOCK_NS
 from framewise.sources.walk import discover_videos
 from framewise.worker.registry import register
 
@@ -70,6 +71,12 @@ def _video_txn(ctx, video_id: int):
 @register(JobType.SCAN_SOURCE)
 def scan_source(payload, ctx):
     with Session(bind=ctx["conn"]) as s:
+        # Peer of purge_source's lock (see SOURCE_OP_LOCK_NS): a delete/rebuild for
+        # this source can't run while we upsert its videos, and once a delete has
+        # committed this scan sees no source and exits cleanly below.
+        if s.bind.dialect.name == "postgresql":
+            s.execute(text("SELECT pg_advisory_xact_lock(:ns, :sid)"),
+                      {"ns": SOURCE_OP_LOCK_NS, "sid": payload["source_id"]})
         src = s.scalar(select(Source).where(Source.id == payload["source_id"]))
         if src is None:
             raise RuntimeError("source not found")
