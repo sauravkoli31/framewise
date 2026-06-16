@@ -12,6 +12,31 @@ from framewise.faces.medoids import person_representatives
 from framewise.faces.similarity import load_face_matrix
 
 
+def select_video_face_reps(embeddings, det_scores, quality_flags,
+                           *, threshold: float = cfg.CLUSTER_COS):
+    """Group a video's face detections into distinct faces and pick one
+    representative detection per group (the single crop to keep for that face).
+
+    `embeddings`: list of L2-normalized float32[512]; `det_scores`: list[float];
+    `quality_flags`: list[int] (0 == passing). Returns `(labels, reps)`:
+    `labels[i]` is the group of detection i (every detection is grouped —
+    min_cluster_size=1, no noise), and `reps[label]` is the index of that
+    group's representative = highest det_score among quality_flags==0 members,
+    else highest det_score overall."""
+    n = len(embeddings)
+    if n == 0:
+        return [], {}
+    mat = np.asarray(embeddings, dtype=np.float32)
+    labels = greedy_threshold_labels(mat, threshold=threshold, min_cluster_size=1)
+    reps: dict[int, int] = {}
+    for g in set(labels):
+        members = [i for i, lb in enumerate(labels) if lb == g]
+        passing = [i for i in members if quality_flags[i] == 0]
+        pool = passing or members
+        reps[g] = max(pool, key=lambda i: det_scores[i])
+    return labels, reps
+
+
 def assign_online(session: Session, video_id: int,
                   threshold: float = cfg.ASSIGN_COS) -> int:
     """Assign each unassigned, quality-passing face of `video_id` to the existing
