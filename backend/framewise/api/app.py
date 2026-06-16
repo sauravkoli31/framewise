@@ -71,14 +71,24 @@ def create_app(serve_spa: bool = True) -> FastAPI:
         class SPAStaticFiles(StaticFiles):
             """Serve built assets, but fall back to index.html on 404 so deep
             client routes (e.g. /review, /library/5) survive a refresh/bookmark.
-            Unknown /api/* paths keep their JSON 404 (not the SPA shell)."""
+            Unknown /api/* paths keep their JSON 404 (not the SPA shell).
+
+            The index.html shell is served ``Cache-Control: no-cache`` so the browser
+            always revalidates it and picks up a freshly-built bundle (whose hashed
+            asset filenames change) without a manual hard-reload — otherwise the whole
+            SPA can be served from browser cache and run stale code indefinitely. The
+            hashed assets keep StaticFiles' default ETag caching (their names bust)."""
             async def get_response(self, path, scope):
                 try:
-                    return await super().get_response(path, scope)
+                    response = await super().get_response(path, scope)
                 except StarletteHTTPException as exc:
                     if exc.status_code == 404 and not (path == "api" or path.startswith("api/")):
-                        return await super().get_response("index.html", scope)
-                    raise
+                        response = await super().get_response("index.html", scope)
+                    else:
+                        raise
+                if response.headers.get("content-type", "").startswith("text/html"):
+                    response.headers["Cache-Control"] = "no-cache"
+                return response
 
         app.mount("/", SPAStaticFiles(directory=dist, html=True), name="spa")
     return app

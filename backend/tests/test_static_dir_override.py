@@ -31,8 +31,14 @@ def test_deep_client_route_falls_back_to_index_html(monkeypatch, tmp_path):
         # a deep client route (refresh/bookmark) serves the SPA shell, not 404
         r = client.get("/review")
         assert r.status_code == 200 and "shell" in r.text
-        # a real asset is still served as itself
-        assert client.get("/assets/app.js").status_code == 200
+        # the SPA shell is served no-cache so a new build is picked up without a
+        # manual hard-reload (the browser revalidates index.html every load)
+        assert r.headers.get("cache-control") == "no-cache"
+        assert client.get("/").headers.get("cache-control") == "no-cache"
+        # a real (hashed) asset is still served as itself, and is NOT no-cache
+        # (its filename busts on rebuild, so it can be cached)
+        asset = client.get("/assets/app.js")
+        assert asset.status_code == 200 and asset.headers.get("cache-control") != "no-cache"
         # unknown /api paths keep a non-200 (NOT the SPA shell)
         assert client.get("/api/does-not-exist").status_code != 200
     finally:
