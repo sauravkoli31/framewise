@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 
 from sqlalchemy import (
-    Boolean, Float, ForeignKey, Index, Integer, LargeBinary, String, Text,
+    BigInteger, Boolean, Float, ForeignKey, Index, Integer, LargeBinary, String, Text,
     UniqueConstraint,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
@@ -39,7 +39,7 @@ class Video(Base):
     width: Mapped[int | None] = mapped_column(Integer, default=None)
     height: Mapped[int | None] = mapped_column(Integer, default=None)
     fps: Mapped[float | None] = mapped_column(Float, default=None)
-    size: Mapped[int | None] = mapped_column(Integer, default=None)
+    size: Mapped[int | None] = mapped_column(BigInteger, default=None)  # file bytes; >2GB overflows INT4 on Postgres
     fs_created: Mapped[datetime | None] = mapped_column(default=None)
     fs_modified: Mapped[datetime | None] = mapped_column(default=None)
     thumbnail_sha: Mapped[str | None] = mapped_column(String, default=None)
