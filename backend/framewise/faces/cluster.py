@@ -1,4 +1,5 @@
 import json
+from collections import defaultdict
 
 import numpy as np
 from sqlalchemy import select
@@ -23,17 +24,17 @@ def select_video_face_reps(embeddings, det_scores, quality_flags,
     min_cluster_size=1, no noise), and `reps[label]` is the index of that
     group's representative = highest det_score among quality_flags==0 members,
     else highest det_score overall."""
-    n = len(embeddings)
-    if n == 0:
+    if not embeddings:
         return [], {}
     mat = np.asarray(embeddings, dtype=np.float32)
     labels = greedy_threshold_labels(mat, threshold=threshold, min_cluster_size=1)
+    groups: dict[int, list[int]] = defaultdict(list)   # single O(N) pass
+    for i, lb in enumerate(labels):
+        groups[lb].append(i)
     reps: dict[int, int] = {}
-    for g in set(labels):
-        members = [i for i, lb in enumerate(labels) if lb == g]
+    for g, members in groups.items():
         passing = [i for i in members if quality_flags[i] == 0]
-        pool = passing or members
-        reps[g] = max(pool, key=lambda i: det_scores[i])
+        reps[g] = max(passing or members, key=lambda i: det_scores[i])
     return labels, reps
 
 

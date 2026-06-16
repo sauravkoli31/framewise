@@ -75,6 +75,13 @@ def detect_faces(payload: dict, ctx: dict) -> None:
                 ok, buf = cv2.imencode(".jpg", dets[ri]["aligned"])
                 if ok:
                     rep_sha[g] = save_image_bytes(DATA_DIR, ArtifactKind.CROP, buf.tobytes())
+                else:
+                    # Rare: a representative crop failed to JPEG-encode; that whole
+                    # within-video group is then skipped below. Surface it.
+                    log_event(ctx["conn"], "detect_faces",
+                              "crop imencode failed for a face group; group skipped",
+                              level="warning", job_id=ctx.get("job_id"),
+                              video_id=payload.get("video_id"))
             # 4. Insert all Face rows (all embeddings) sharing their group's crop.
             for i, d in enumerate(dets):
                 sha = rep_sha.get(labels[i])
