@@ -27,6 +27,11 @@ from framewise.media.handlers import _video_txn
 from framewise.worker.registry import register
 from sqlalchemy import delete, select
 
+# Stable key for the Postgres advisory lock that serializes recluster_job across
+# concurrent workers (recluster + auto_merge + hero + READY-flip all assume one
+# writer). Arbitrary constant; only needs to be unique among our advisory locks.
+RECLUSTER_LOCK_KEY = 815432
+
 DATA_DIR: Path = get_settings().data_dir
 
 
@@ -89,12 +94,18 @@ def detect_faces(payload: dict, ctx: dict) -> None:
 @register(JobType.RECLUSTER)
 def recluster_job(payload: dict, ctx: dict) -> None:
     from sqlalchemy.orm import Session
-    from sqlalchemy import update
+    from sqlalchemy import text, update
     from framewise.contracts.enums import VideoStatus as VS
     from framewise.db.models import Video
     from framewise.faces.cluster import recluster
     from framewise.faces.hero import compute_cluster_heroes
     with Session(bind=ctx["conn"]) as s:
+        # Serialize across concurrent workers on Postgres: hold a txn-scoped
+        # advisory lock for the whole recluster body (released on commit). The
+        # body rebuilds global clusters and flips CLUSTERING->READY, which assume
+        # a single writer. SQLite needs nothing (single writer already serializes).
+        if s.bind.dialect.name == "postgresql":
+            s.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": RECLUSTER_LOCK_KEY})
         recluster(s)
         from framewise.faces.merge import auto_merge_persons
         auto_merge_persons(s)
