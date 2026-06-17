@@ -155,13 +155,15 @@ def test_cluster_step_duration_from_recluster_job(tmp_path):
         assert steps["CLUSTER"]["duration_s"] == 4.0
 
 
-def test_snapshot_orders_videos_recently_added_first(tmp_path):
+def test_snapshot_orders_videos_in_processing_order(tmp_path):
     with _sf(tmp_path)() as s:
         src = Source(label="s", root_path="/m"); s.add(src); s.flush()
-        # Created oldest -> newest; the snapshot should list newest first.
+        # Created oldest -> newest. The worker processes oldest-first (FIFO by
+        # job id == discovery/added order), so the Processing page lists videos
+        # oldest-first to match the order it's actually working through them.
         for i, name in enumerate(["old.mp4", "mid.mp4", "new.mp4"]):
             v = _video(s, src.id, VideoStatus.READY, name=name)
             v.added_at = T0 + timedelta(minutes=i)
         s.commit()
         order = [v["filename"] for v in build_progress_snapshot(s)["sources"][0]["videos"]]
-        assert order == ["new.mp4", "mid.mp4", "old.mp4"]
+        assert order == ["old.mp4", "mid.mp4", "new.mp4"]
