@@ -22,7 +22,6 @@ export function Player({
       // don't downgrade a just-completed watch back to incomplete on unmount
       if (completed.current) return;
       // intentionally read the LIVE position at cleanup time (not a mount-time copy)
-      // eslint-disable-next-line react-hooks/exhaustive-deps
       const t = ref.current?.currentTime ?? 0;
       if (t > 0) void saveWatch(videoId, t);
     };
