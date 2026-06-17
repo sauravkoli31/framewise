@@ -28,6 +28,31 @@ def test_add_and_list_sources(monkeypatch, tmp_path):
         get_engine.cache_clear()
 
 
+def test_add_source_enqueues_scan(monkeypatch, tmp_path):
+    """Adding a source auto-starts processing: a SCAN_SOURCE job is enqueued for
+    the new source so the worker discovers + processes its videos without a
+    separate manual rescan."""
+    import json
+    from sqlalchemy import select
+    from framewise.contracts.enums import JobType
+    from framewise.db.models import Job
+    from framewise.db.session import make_session_factory
+    client, root = _client(monkeypatch, tmp_path)
+    try:
+        r = client.post("/api/sources",
+                        json={"sub_path": str(root / "movies"), "label": "Movies"},
+                        headers={"origin": "http://localhost"})
+        assert r.status_code == 200
+        sid = r.json()["data"]["id"]
+        with make_session_factory(get_engine())() as s:
+            jobs = list(s.scalars(
+                select(Job).where(Job.type == JobType.SCAN_SOURCE.value)))
+        assert len(jobs) == 1
+        assert json.loads(jobs[0].payload)["source_id"] == sid
+    finally:
+        get_engine.cache_clear()
+
+
 def test_add_source_outside_root_is_400(monkeypatch, tmp_path):
     client, root = _client(monkeypatch, tmp_path)
     try:

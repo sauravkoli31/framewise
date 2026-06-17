@@ -57,6 +57,9 @@ def post_source(sub_path: str = Body(..., embed=True),
     with Session() as s:
         try:
             src = add_source(s, sub_path, label, roots=roots)
+            # Auto-start processing: enqueue an initial scan so the worker
+            # discovers + processes the source's videos without a manual rescan.
+            q.enqueue(s, JobType.SCAN_SOURCE, {"source_id": src.id}, priority=5)
             s.commit()
             return ok(_out(src))
         except SourceError as exc:
