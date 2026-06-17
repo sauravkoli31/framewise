@@ -41,6 +41,15 @@ class NoopEnvelope(BaseModel):
     data: NoopData
 
 
+class RetryData(BaseModel):
+    requeued: int
+
+
+class RetryEnvelope(BaseModel):
+    ok: bool
+    data: RetryData
+
+
 # ---------------------------------------------------------------------------
 # Endpoints
 # ---------------------------------------------------------------------------
@@ -58,6 +67,17 @@ def create_noop(echo: str = Body("ok", embed=True)):
         q.enqueue(s, JobType.NOOP, {"echo": echo}, priority=10)
         s.commit()
     return ok({"queued": True})
+
+
+@router.post("/jobs/retry-failed", response_model=RetryEnvelope)
+def retry_failed_jobs():
+    """Requeue every terminally-failed job (reset to 'queued' with a fresh
+    attempts budget) so the worker reprocesses them — e.g. after fixing the
+    cause of the failures."""
+    engine = get_engine()
+    with engine.connect() as conn:                # api = sanctioned rare writer
+        n = q.retry_failed(conn)
+    return ok({"requeued": n})
 
 
 @router.get("/jobs/summary", response_model=SummaryEnvelope)

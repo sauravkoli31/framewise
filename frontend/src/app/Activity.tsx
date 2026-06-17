@@ -1,6 +1,9 @@
 import { useState } from "react";
+import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { VirtualList } from "../components/VirtualList";
+import { useRetryFailedJobs } from "../hooks/queries/jobs";
 import { formatDuration } from "../lib/format";
 import { useActivityStream } from "../lib/useActivityStream";
 
@@ -19,6 +22,15 @@ function elapsed(startedAt: string | null): string {
 export function Activity() {
   const { totals, running, recent, logs, connected } = useActivityStream();
   const [autoscroll, setAutoscroll] = useState(true);
+  const retry = useRetryFailedJobs({
+    onSuccess: (n) =>
+      toast.success(
+        n > 0
+          ? `Requeued ${n} failed job${n === 1 ? "" : "s"}`
+          : "No failed jobs to retry",
+      ),
+    onError: (e) => toast.error(`Retry failed: ${(e as Error).message}`),
+  });
 
   return (
     <div data-testid="activity" className="space-y-8 max-w-5xl">
@@ -46,6 +58,16 @@ export function Activity() {
               {totals.failed} failed
             </span>
           </span>
+          {totals.failed > 0 && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => retry.mutate()}
+              disabled={retry.isPending}
+            >
+              {retry.isPending ? "Retrying…" : `Retry ${totals.failed} failed`}
+            </Button>
+          )}
         </div>
       </div>
 

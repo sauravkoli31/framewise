@@ -1,5 +1,11 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, expect, test } from "vitest";
@@ -119,4 +125,31 @@ test("idle: no stream opened, shows last state from the one-shot snapshot", asyn
   expect(await screen.findByText(/detected 5 face/)).toBeInTheDocument();
   expect(screen.getByText("polling")).toBeInTheDocument(); // not connected
   expect(MockES.opened).toBe(0);
+});
+
+test("retry-failed button requeues failed jobs via the API", async () => {
+  activeSummary();
+  let retried = false;
+  server.use(
+    http.post("*/api/jobs/retry-failed", () => {
+      retried = true;
+      return HttpResponse.json({ ok: true, data: { requeued: 2 } });
+    }),
+  );
+  renderWithClient(<Activity />);
+  await waitFor(() => expect(MockES.last?.url).toBe("/api/activity/stream"));
+
+  act(() =>
+    MockES.last!.emit({
+      totals: { queued: 0, running: 1, done: 0, failed: 2 },
+      running: [],
+      recent: [],
+      logs: [],
+      last_log_id: 0,
+    }),
+  );
+
+  const btn = await screen.findByRole("button", { name: /retry 2 failed/i });
+  fireEvent.click(btn);
+  await waitFor(() => expect(retried).toBe(true));
 });

@@ -223,6 +223,11 @@ export function deleteSource(id: number) {
   return apiDelete<{ deleted: boolean }>(`/sources/${id}`);
 }
 
+export function retryFailedJobs() {
+  // requeue every terminally-failed job so the worker reprocesses them
+  return apiPost<{ requeued: number }>("/jobs/retry-failed");
+}
+
 export interface NameResult {
   undo_token: string;
   person_id: number;

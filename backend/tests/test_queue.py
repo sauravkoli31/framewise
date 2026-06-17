@@ -76,6 +76,27 @@ def test_fail_requeues_until_max_then_fails(tmp_db_url):
     assert status == "failed"
 
 
+def test_retry_failed_requeues_terminal_failures(tmp_db_url):
+    eng, Session = _setup(tmp_db_url)
+    with Session() as s:
+        q.enqueue(s, JobType.NOOP, {})  # max_attempts default 3
+        s.commit()
+    with eng.connect() as conn:
+        for _ in range(3):  # drive it to terminal 'failed'
+            job = q.claim_next(conn, "w1", 60)
+            q.fail(conn, job["id"], "boom")
+        assert q.claim_next(conn, "w1", 60) is None  # not claimable while failed
+
+        n = q.retry_failed(conn)
+        assert n == 1
+
+        # claimable again, with the attempts budget reset
+        again = q.claim_next(conn, "w1", 60)
+        assert again is not None and again["attempts"] == 1
+        # nothing left to retry once none are failed
+        assert q.retry_failed(conn) == 0
+
+
 def test_reclaim_orphans(tmp_db_url):
     eng, Session = _setup(tmp_db_url)
     with Session() as s:

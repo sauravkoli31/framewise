@@ -97,6 +97,19 @@ def fail(conn: Connection, job_id: int, error: str) -> None:
     conn.commit()
 
 
+def retry_failed(conn: Connection) -> int:
+    """Reset terminally-'failed' jobs back to 'queued' with a fresh attempts
+    budget so the worker picks them up again (e.g. after fixing the cause of the
+    failure). Returns how many jobs were requeued."""
+    res = conn.execute(text("""
+        UPDATE jobs SET status='queued', attempts=0, worker_id=NULL,
+            lease_until=NULL, error=NULL, started_at=NULL, finished_at=NULL
+        WHERE status='failed'
+    """))
+    conn.commit()
+    return res.rowcount
+
+
 def reclaim_orphans(conn: Connection, worker_id: str | None = None) -> int:
     """Re-queue 'running' jobs that are no longer being worked:
     - those whose lease has expired (a dead / stalled worker), and

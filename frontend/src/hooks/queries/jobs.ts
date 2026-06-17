@@ -1,5 +1,5 @@
-import { useQuery } from "@tanstack/react-query";
-import { apiGet } from "../../lib/api/client";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { apiGet, retryFailedJobs } from "../../lib/api/client";
 
 interface JobsSummary {
   totals: { queued: number; running: number; done: number; failed: number };
@@ -31,5 +31,21 @@ export function useJobsSummary() {
     queryKey: jobKeys.summary,
     queryFn: () => apiGet<JobsSummary>("/jobs/summary"),
     refetchInterval: (query) => jobsPollInterval(query.state.data?.totals),
+  });
+}
+
+/** Requeue all failed jobs; refresh the summary so the failed count updates. */
+export function useRetryFailedJobs(opts?: {
+  onSuccess?: (requeued: number) => void;
+  onError?: (e: unknown) => void;
+}) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: retryFailedJobs,
+    onSuccess: (data) => {
+      void qc.invalidateQueries({ queryKey: jobKeys.summary });
+      opts?.onSuccess?.(data.requeued);
+    },
+    onError: opts?.onError,
   });
 }
