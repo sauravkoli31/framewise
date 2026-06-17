@@ -1,8 +1,8 @@
 import { Check } from "lucide-react";
-import { artifactUrl } from "../lib/format";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import type { ClusterReviewItem } from "../lib/api/models";
+import { artifactUrl } from "../lib/format";
 
 const HINT_LABEL: Record<"strong" | "likely" | "possible", string> = {
   strong: "Likely",
@@ -30,7 +30,12 @@ export interface ReviewGroupGridProps {
  * `sample_crops` — NEVER a per-tile lazy fetch (that would be N requests).
  */
 export function ReviewGroupGrid({
-  items, onOpen, disabled, selectable, selectedIds, onToggleSelect,
+  items,
+  onOpen,
+  disabled,
+  selectable,
+  selectedIds,
+  onToggleSelect,
 }: ReviewGroupGridProps) {
   return (
     <div
@@ -62,9 +67,16 @@ interface ReviewGroupTileProps {
 }
 
 function ReviewGroupTile({
-  item, onOpen, disabled, selectable, selected, onToggleSelect,
+  item,
+  onOpen,
+  disabled,
+  selectable,
+  selected,
+  onToggleSelect,
 }: ReviewGroupTileProps) {
-  const src = artifactUrl("hero_crops", item.hero_sha) ?? artifactUrl("crops", item.sample_crops[0] ?? null);
+  const src =
+    artifactUrl("hero_crops", item.hero_sha) ??
+    artifactUrl("crops", item.sample_crops[0] ?? null);
   return (
     <div className="relative">
       {selectable && (
@@ -108,12 +120,14 @@ function ReviewGroupTile({
             data-testid="suggestion-hint"
             className="pointer-events-none absolute left-1 top-1 text-[13px]"
           >
-            {HINT_LABEL[item.suggestions[0].confidence]} {item.suggestions[0].name}
+            {HINT_LABEL[item.suggestions[0].confidence]}{" "}
+            {item.suggestions[0].name}
           </Badge>
         )}
         <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent p-2 pt-6">
           <Badge variant="secondary" className="text-[13px]">
-            {item.size} face{item.size === 1 ? "" : "s"} · {item.videos} video{item.videos === 1 ? "" : "s"}
+            {item.size} face{item.size === 1 ? "" : "s"} · {item.videos} video
+            {item.videos === 1 ? "" : "s"}
           </Badge>
         </div>
       </button>

@@ -1,10 +1,12 @@
-import { useCallback, useEffect, useMemo } from "react";
 import {
   useInfiniteQuery,
   useMutation,
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
+import { useCallback, useEffect, useMemo } from "react";
+import type { NamePick } from "../../components/NameCombobox";
+import type { NameResult } from "../../lib/api/client";
 import {
   bulkAssignClusters,
   fetchClusterFaces,
@@ -15,9 +17,11 @@ import {
   notAPerson,
   undoAction,
 } from "../../lib/api/client";
-import type { NameResult } from "../../lib/api/client";
-import type { NamePick } from "../../components/NameCombobox";
-import type { ClusterFace, ClusterReviewItem, VideoCard } from "../../lib/api/models";
+import type {
+  ClusterFace,
+  ClusterReviewItem,
+  VideoCard,
+} from "../../lib/api/models";
 import { peopleKeys } from "./people";
 
 /** Canonical review query keys — values moved verbatim from client.ts `qkReview`
@@ -45,7 +49,8 @@ export function useReviewQueue(person?: number): {
   isLoading: boolean;
 } {
   const queueQ = useInfiniteQuery({
-    queryKey: person != null ? [...reviewKeys.queue, { person }] : reviewKeys.queue,
+    queryKey:
+      person != null ? [...reviewKeys.queue, { person }] : reviewKeys.queue,
     queryFn: ({ pageParam }) => fetchReviewQueue(pageParam, person),
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.next_cursor,
@@ -83,7 +88,8 @@ export function useClusterFaces(
   const facesFetchingNext = facesQ.isFetchingNextPage;
   const facesFetchNext = facesQ.fetchNextPage;
   useEffect(() => {
-    if (opts.enabled && facesHasNext && !facesFetchingNext) void facesFetchNext();
+    if (opts.enabled && facesHasNext && !facesFetchingNext)
+      void facesFetchNext();
   }, [opts.enabled, facesHasNext, facesFetchingNext, facesFetchNext]);
 
   const faces = useMemo(
@@ -205,7 +211,11 @@ export function useNameCluster(
   });
 }
 
-export type BulkAssignVars = { clusterIds: number[]; versions: number[]; personId: number };
+export type BulkAssignVars = {
+  clusterIds: number[];
+  versions: number[];
+  personId: number;
+};
 
 /**
  * Bulk-assign several whole clusters to one existing person in a single

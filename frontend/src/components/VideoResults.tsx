@@ -24,10 +24,8 @@ export function VideoResults({
   // Always request people so VideoCard can render face-dots. Merging here means
   // both Library and Home-search get face-dots without callers having to repeat it.
   const filtersWithPeople: VideoFilters = { ...filters, include_people: true };
-  const { data, isLoading, isError, refetch, isPlaceholderData } = useVideosPage(
-    filtersWithPeople,
-    page,
-  );
+  const { data, isLoading, isError, refetch, isPlaceholderData } =
+    useVideosPage(filtersWithPeople, page);
 
   const items = data?.items ?? [];
   const pages = data?.pages ?? 1;
@@ -43,7 +41,10 @@ export function VideoResults({
   if (isError) {
     return (
       <div data-testid="video-results">
-        <EmptyState title="Couldn’t load videos" hint="Is the Framewise server running?" />
+        <EmptyState
+          title="Couldn’t load videos"
+          hint="Is the Framewise server running?"
+        />
         <div className="text-center">
           <button
             type="button"
@@ -69,7 +70,11 @@ export function VideoResults({
       <div data-testid="video-results">
         <EmptyState
           title="No videos match"
-          hint={hasFilters ? "Try removing a filter or changing your search." : "Add a source to get started."}
+          hint={
+            hasFilters
+              ? "Try removing a filter or changing your search."
+              : "Add a source to get started."
+          }
         />
       </div>
     );
@@ -77,7 +82,11 @@ export function VideoResults({
 
   return (
     <div data-testid="video-results" className="space-y-4">
-      <div className={isPlaceholderData ? "opacity-60 transition-opacity" : undefined}>
+      <div
+        className={
+          isPlaceholderData ? "opacity-60 transition-opacity" : undefined
+        }
+      >
         <VirtualGrid
           items={items}
           columns={4}

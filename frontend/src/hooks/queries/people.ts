@@ -10,10 +10,14 @@ export function usePeople() {
   return useQuery({ queryKey: peopleKeys.list, queryFn: fetchPeople });
 }
 
-export function useRenamePerson(opts?: { onSuccess?: () => void; onError?: (e: unknown) => void }) {
+export function useRenamePerson(opts?: {
+  onSuccess?: () => void;
+  onError?: (e: unknown) => void;
+}) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, name }: { id: number; name: string }) => renamePerson(id, name),
+    mutationFn: ({ id, name }: { id: number; name: string }) =>
+      renamePerson(id, name),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: peopleKeys.list });
       opts?.onSuccess?.();

@@ -1,4 +1,10 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import {
+  createContext,
+  type ReactNode,
+  useContext,
+  useEffect,
+  useState,
+} from "react";
 
 export type Theme = "dark" | "light";
 const KEY = "fw-theme";
@@ -13,29 +19,45 @@ function initialTheme(): Theme {
   try {
     const saved = localStorage.getItem(KEY);
     if (saved === "dark" || saved === "light") return saved;
-  } catch { /* ignore */ }
-  if (typeof window !== "undefined" && window.matchMedia?.("(prefers-color-scheme: dark)").matches) {
+  } catch {
+    /* ignore */
+  }
+  if (
+    typeof window !== "undefined" &&
+    window.matchMedia?.("(prefers-color-scheme: dark)").matches
+  ) {
     return "dark";
   }
   return "light";
 }
 
-export interface ThemeCtx { theme: Theme; setTheme: (t: Theme) => void; toggle: () => void; }
+export interface ThemeCtx {
+  theme: Theme;
+  setTheme: (t: Theme) => void;
+  toggle: () => void;
+}
 const ThemeContext = createContext<ThemeCtx | null>(null);
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const [theme, setThemeState] = useState<Theme>(initialTheme);
   useEffect(() => {
     const root = document.documentElement;
-    if (root.getAttribute("data-theme") !== theme) root.setAttribute("data-theme", theme);
-    try { localStorage.setItem(KEY, theme); } catch { /* ignore */ }
+    if (root.getAttribute("data-theme") !== theme)
+      root.setAttribute("data-theme", theme);
+    try {
+      localStorage.setItem(KEY, theme);
+    } catch {
+      /* ignore */
+    }
   }, [theme]);
   const value: ThemeCtx = {
     theme,
     setTheme: setThemeState,
     toggle: () => setThemeState((t) => (t === "dark" ? "light" : "dark")),
   };
-  return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
+  return (
+    <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>
+  );
 }
 
 export function useTheme(): ThemeCtx {

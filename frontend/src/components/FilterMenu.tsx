@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 
 /**
  * Generic dropdown trigger + popover used by the Library/Home top bar to host
@@ -26,7 +26,8 @@ export function FilterMenu({
   useEffect(() => {
     if (!open) return;
     function onDocClick(e: MouseEvent) {
-      if (rootRef.current && !rootRef.current.contains(e.target as Node)) setOpen(false);
+      if (rootRef.current && !rootRef.current.contains(e.target as Node))
+        setOpen(false);
     }
     function onKey(e: KeyboardEvent) {
       if (e.key === "Escape") setOpen(false);
@@ -70,7 +71,9 @@ export function FilterMenu({
                      shadow-md p-3 space-y-2"
           style={align === "right" ? { right: 0 } : { left: 0 }}
         >
-          {typeof children === "function" ? children(() => setOpen(false)) : children}
+          {typeof children === "function"
+            ? children(() => setOpen(false))
+            : children}
         </div>
       )}
     </div>

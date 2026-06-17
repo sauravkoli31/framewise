@@ -12,8 +12,16 @@ import { toast } from "sonner";
  * closure refs are held in refs so the effect only re-fires (creates a new
  * toast) when the actual message string changes.
  */
-export function Toast({ message, onUndo, onDismiss, timeoutMs = 6000 }: {
-  message: string; onUndo?: () => void; onDismiss: () => void; timeoutMs?: number;
+export function Toast({
+  message,
+  onUndo,
+  onDismiss,
+  timeoutMs = 6000,
+}: {
+  message: string;
+  onUndo?: () => void;
+  onDismiss: () => void;
+  timeoutMs?: number;
 }) {
   // Keep the latest callbacks in refs so the toast-creating effect's closure is
   // always current without those functions being in its deps array. Updated in
@@ -39,12 +47,19 @@ export function Toast({ message, onUndo, onDismiss, timeoutMs = 6000 }: {
       action: hasUndo
         ? { label: "Undo", onClick: () => onUndoRef.current?.() }
         : undefined,
-      onDismiss: () => { if (active) onDismissRef.current(); },
-      onAutoClose: () => { if (active) onDismissRef.current(); },
+      onDismiss: () => {
+        if (active) onDismissRef.current();
+      },
+      onAutoClose: () => {
+        if (active) onDismissRef.current();
+      },
     });
-    return () => { active = false; toast.dismiss(id); };
-  // Re-fire when the message, duration, or presence of an undo action changes.
-  // onUndo/onDismiss identity is intentionally excluded — latest refs are used.
+    return () => {
+      active = false;
+      toast.dismiss(id);
+    };
+    // Re-fire when the message, duration, or presence of an undo action changes.
+    // onUndo/onDismiss identity is intentionally excluded — latest refs are used.
   }, [message, timeoutMs, hasUndo]);
 
   return null;

@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { fetchLibraryStats, fetchContinue } from "../../lib/api/client";
+import { fetchContinue, fetchLibraryStats } from "../../lib/api/client";
 
 export const libraryKeys = {
   stats: ["library", "stats"] as const,

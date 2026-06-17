@@ -20,7 +20,9 @@ test("failure path: commit rejects, rollback IS called, error rethrows", async (
   const err = new Error("server error");
   const commit = vi.fn().mockRejectedValue(err);
 
-  await expect(optimistic({ apply, rollback, commit })).rejects.toThrow("server error");
+  await expect(optimistic({ apply, rollback, commit })).rejects.toThrow(
+    "server error",
+  );
 
   expect(apply).toHaveBeenCalledOnce();
   expect(rollback).toHaveBeenCalledOnce();

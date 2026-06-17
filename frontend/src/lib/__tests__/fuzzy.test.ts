@@ -31,20 +31,26 @@ describe("fuzzyScore — tiers", () => {
 });
 
 describe("fuzzyScore — the 'Mom' guarantee", () => {
-  test.each(["mo", "mmo", "moom", "MOM", "Mom", "mom"])(
-    "query %s surfaces Mom",
-    (q) => {
-      expect(fuzzyScore(q, "Mom")).toBeGreaterThan(0);
-    },
-  );
+  test.each([
+    "mo",
+    "mmo",
+    "moom",
+    "MOM",
+    "Mom",
+    "mom",
+  ])("query %s surfaces Mom", (q) => {
+    expect(fuzzyScore(q, "Mom")).toBeGreaterThan(0);
+  });
 
-  test.each(["mo", "mmo", "moom", "MOM"])(
-    "fuzzyRank puts Mom first for %s among [Dad, Mom, Grandpa]",
-    (q) => {
-      const ranked = rankNames(q, ["Dad", "Mom", "Grandpa"]);
-      expect(ranked[0]).toBe("Mom");
-    },
-  );
+  test.each([
+    "mo",
+    "mmo",
+    "moom",
+    "MOM",
+  ])("fuzzyRank puts Mom first for %s among [Dad, Mom, Grandpa]", (q) => {
+    const ranked = rankNames(q, ["Dad", "Mom", "Grandpa"]);
+    expect(ranked[0]).toBe("Mom");
+  });
 });
 
 describe("fuzzyRank — ordering", () => {

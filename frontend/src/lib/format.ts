@@ -1,4 +1,7 @@
-export function artifactUrl(kind: "thumbnails" | "crops" | "hero_crops", sha: string | null): string | null {
+export function artifactUrl(
+  kind: "thumbnails" | "crops" | "hero_crops",
+  sha: string | null,
+): string | null {
   return sha ? `/api/artifacts/${kind}/${sha}` : null;
 }
 
@@ -11,7 +14,10 @@ export function formatBytes(bytes: number | null | undefined): string {
   if (bytes == null || Number.isNaN(bytes) || bytes < 0) return "";
   if (bytes === 0) return "0 B";
   const units = ["B", "KB", "MB", "GB", "TB", "PB"];
-  const i = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1);
+  const i = Math.min(
+    Math.floor(Math.log(bytes) / Math.log(1024)),
+    units.length - 1,
+  );
   const v = bytes / 1024 ** i;
   return `${Number(v.toFixed(i === 0 ? 0 : 1))} ${units[i]}`;
 }
@@ -26,7 +32,9 @@ export function formatContainer(
   filename: string | null | undefined,
   container: string | null | undefined,
 ): string | null {
-  const ext = filename?.includes(".") ? filename.split(".").pop() || null : null;
+  const ext = filename?.includes(".")
+    ? filename.split(".").pop() || null
+    : null;
   return (ext || container?.split(",")[0] || null)?.toUpperCase() ?? null;
 }
 

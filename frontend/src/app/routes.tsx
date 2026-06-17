@@ -1,12 +1,12 @@
-import { Shell } from "./Shell";
+import { Activity } from "./Activity";
 import { Home } from "./Home";
 import { Library } from "./Library";
-import { VideoDetail } from "./VideoDetail";
 import { People } from "./People";
-import { Settings } from "./Settings";
-import { Review } from "./Review";
-import { Activity } from "./Activity";
 import Processing from "./Processing";
+import { Review } from "./Review";
+import { Settings } from "./Settings";
+import { Shell } from "./Shell";
+import { VideoDetail } from "./VideoDetail";
 
 export const routes = [
   {

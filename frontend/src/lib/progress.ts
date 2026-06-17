@@ -12,7 +12,9 @@ export const STEP_VERB: Record<ProgressStep["name"], string> = {
 };
 
 /** CLUSTER is a sub-second bookkeeping pass — hidden from the Processing UI. */
-export const HIDDEN_STEPS: ReadonlySet<ProgressStep["name"]> = new Set(["CLUSTER"]);
+export const HIDDEN_STEPS: ReadonlySet<ProgressStep["name"]> = new Set([
+  "CLUSTER",
+]);
 
 export function visibleSteps(v: ProgressVideo): ProgressStep[] {
   return v.steps.filter((s) => !HIDDEN_STEPS.has(s.name));
@@ -25,7 +27,8 @@ export function videoState(v: ProgressVideo): VideoState {
   if (steps.some((s) => s.state === "failed")) return "failed";
   const current = v.current_step as ProgressStep["name"] | null;
   const runningCurrent = !!current && !HIDDEN_STEPS.has(current);
-  if (runningCurrent || steps.some((s) => s.state === "running")) return "running";
+  if (runningCurrent || steps.some((s) => s.state === "running"))
+    return "running";
   if (steps.length > 0 && steps.every((s) => s.state === "done")) return "done";
   return "pending";
 }
@@ -33,10 +36,14 @@ export function videoState(v: ProgressVideo): VideoState {
 /** Plain-English status: the running step verb, or a terminal word. */
 export function statusLabel(v: ProgressVideo): string {
   switch (videoState(v)) {
-    case "invalid": return "Invalid";
-    case "failed": return "Failed";
-    case "done": return "Done";
-    case "pending": return "Queued";
+    case "invalid":
+      return "Invalid";
+    case "failed":
+      return "Failed";
+    case "done":
+      return "Done";
+    case "pending":
+      return "Queued";
     default: {
       const current = v.current_step as ProgressStep["name"] | null;
       return (current && STEP_VERB[current]) || "Working";
@@ -50,9 +57,11 @@ export function progressPercent(v: ProgressVideo): number {
   const total = steps.length;
   if (total === 0) return 0;
   switch (videoState(v)) {
-    case "done": return 100;
+    case "done":
+      return 100;
     case "pending":
-    case "invalid": return 0;
+    case "invalid":
+      return 0;
     default: {
       const done = steps.filter((s) => s.state === "done").length;
       return Math.round((100 * done) / total);
@@ -63,11 +72,16 @@ export function progressPercent(v: ProgressVideo): number {
 /** Tailwind text-color class per state. */
 export function stateTextClass(st: VideoState): string {
   switch (st) {
-    case "running": return "text-success";
-    case "done": return "text-primary";
-    case "failed": return "text-destructive";
-    case "invalid": return "text-warning";
-    default: return "text-muted-foreground";
+    case "running":
+      return "text-success";
+    case "done":
+      return "text-primary";
+    case "failed":
+      return "text-destructive";
+    case "invalid":
+      return "text-warning";
+    default:
+      return "text-muted-foreground";
   }
 }
 

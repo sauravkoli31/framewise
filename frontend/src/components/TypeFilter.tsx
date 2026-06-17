@@ -17,7 +17,9 @@ export function TypeFilter({
   types?: readonly string[];
 }) {
   function toggle(t: string) {
-    onChange(selected.includes(t) ? selected.filter((x) => x !== t) : [...selected, t]);
+    onChange(
+      selected.includes(t) ? selected.filter((x) => x !== t) : [...selected, t],
+    );
   }
 
   return (
@@ -30,7 +32,12 @@ export function TypeFilter({
               key={t}
               className="flex items-center gap-2 text-sm cursor-pointer px-1 py-0.5 rounded hover:bg-accent hover:text-accent-foreground"
             >
-              <input type="checkbox" checked={on} onChange={() => toggle(t)} aria-label={t} />
+              <input
+                type="checkbox"
+                checked={on}
+                onChange={() => toggle(t)}
+                aria-label={t}
+              />
               <span className="uppercase tracking-wide">{t}</span>
             </label>
           );

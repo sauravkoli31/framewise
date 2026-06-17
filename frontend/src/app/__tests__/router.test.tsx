@@ -1,16 +1,20 @@
-import { render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { RouterProvider, createMemoryRouter } from "react-router-dom";
-import { routes } from "../routes";
+import { render, screen } from "@testing-library/react";
+import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { ThemeProvider } from "../../theme/ThemeProvider";
+import { routes } from "../routes";
 
 function renderAt(path: string) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
   const r = createMemoryRouter(routes, { initialEntries: [path] });
   return render(
     <ThemeProvider>
-      <QueryClientProvider client={client}><RouterProvider router={r} /></QueryClientProvider>
-    </ThemeProvider>
+      <QueryClientProvider client={client}>
+        <RouterProvider router={r} />
+      </QueryClientProvider>
+    </ThemeProvider>,
   );
 }
 

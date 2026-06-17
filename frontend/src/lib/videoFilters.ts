@@ -26,10 +26,20 @@ export const DEFAULT_SORT: SortMode = "newest";
 const SORT_VALUES: SortMode[] = SORT_OPTIONS.map((o) => o.value);
 
 function parseInts(raw: string | null): number[] {
-  return raw ? raw.split(",").map(Number).filter((n) => Number.isFinite(n)) : [];
+  return raw
+    ? raw
+        .split(",")
+        .map(Number)
+        .filter((n) => Number.isFinite(n))
+    : [];
 }
 function parseStrings(raw: string | null): string[] {
-  return raw ? raw.split(",").map((s) => s.trim()).filter(Boolean) : [];
+  return raw
+    ? raw
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean)
+    : [];
 }
 function parseNum(raw: string | null): number | undefined {
   if (raw == null || raw.trim() === "") return undefined;
@@ -37,7 +47,9 @@ function parseNum(raw: string | null): number | undefined {
   return Number.isFinite(n) ? n : undefined;
 }
 function parseSort(raw: string | null): SortMode {
-  return SORT_VALUES.includes(raw as SortMode) ? (raw as SortMode) : DEFAULT_SORT;
+  return SORT_VALUES.includes(raw as SortMode)
+    ? (raw as SortMode)
+    : DEFAULT_SORT;
 }
 
 /** Read the full filter set out of the URLSearchParams. */

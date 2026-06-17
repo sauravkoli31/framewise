@@ -18,20 +18,50 @@ export interface ReviewToolbarProps {
 }
 
 export function ReviewToolbar({
-  selectedCount, total, onSelectAll, onDeselectAll, onInvert, disabled = false,
+  selectedCount,
+  total,
+  onSelectAll,
+  onDeselectAll,
+  onInvert,
+  disabled = false,
 }: ReviewToolbarProps) {
   return (
-    <div data-testid="review-toolbar" className="flex flex-wrap items-center gap-2">
-      <Button variant="outline" size="sm" type="button" disabled={disabled} onClick={onSelectAll}>
+    <div
+      data-testid="review-toolbar"
+      className="flex flex-wrap items-center gap-2"
+    >
+      <Button
+        variant="outline"
+        size="sm"
+        type="button"
+        disabled={disabled}
+        onClick={onSelectAll}
+      >
         Select all
       </Button>
-      <Button variant="outline" size="sm" type="button" disabled={disabled} onClick={onDeselectAll}>
+      <Button
+        variant="outline"
+        size="sm"
+        type="button"
+        disabled={disabled}
+        onClick={onDeselectAll}
+      >
         Deselect all
       </Button>
-      <Button variant="outline" size="sm" type="button" disabled={disabled} onClick={onInvert}>
+      <Button
+        variant="outline"
+        size="sm"
+        type="button"
+        disabled={disabled}
+        onClick={onInvert}
+      >
         Invert
       </Button>
-      <span data-testid="selection-count" className="text-meta ml-auto" aria-live="polite">
+      <span
+        data-testid="selection-count"
+        className="text-meta ml-auto"
+        aria-live="polite"
+      >
         {selectedCount} of {total} selected
       </span>
     </div>

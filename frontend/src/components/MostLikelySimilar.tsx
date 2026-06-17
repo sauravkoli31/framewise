@@ -1,7 +1,7 @@
-import { artifactUrl } from "../lib/format";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import type { ClusterReviewItem } from "../lib/api/models";
+import { artifactUrl } from "../lib/format";
 
 /**
  * "Most likely similar" band (Review landing, behind a toggle): the unreviewed
@@ -10,7 +10,10 @@ import type { ClusterReviewItem } from "../lib/api/models";
  * opens the group for a closer look. Items are pre-filtered by `mostLikelySimilar`.
  */
 export function MostLikelySimilar({
-  items, onConfirm, onOpen, disabled,
+  items,
+  onConfirm,
+  onOpen,
+  disabled,
 }: {
   items: ClusterReviewItem[];
   onConfirm: (item: ClusterReviewItem) => void;
@@ -25,15 +28,22 @@ export function MostLikelySimilar({
     >
       <div className="space-y-0.5">
         <p className="text-eyebrow">Most likely similar</p>
-        <p className="text-meta">Groups that strongly match someone you've already named.</p>
+        <p className="text-meta">
+          Groups that strongly match someone you've already named.
+        </p>
       </div>
       <div className="grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(150px,1fr))]">
         {items.map((it) => {
           const sg = it.suggestions?.[0];
           if (!sg) return null;
-          const src = artifactUrl("hero_crops", it.hero_sha) ?? artifactUrl("crops", it.sample_crops[0] ?? null);
+          const src =
+            artifactUrl("hero_crops", it.hero_sha) ??
+            artifactUrl("crops", it.sample_crops[0] ?? null);
           return (
-            <div key={it.cluster_id} className="overflow-hidden rounded-lg border bg-card">
+            <div
+              key={it.cluster_id}
+              className="overflow-hidden rounded-lg border bg-card"
+            >
               <button
                 type="button"
                 data-testid="similar-open"
@@ -43,11 +53,18 @@ export function MostLikelySimilar({
                 className="group relative block w-full overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
               >
                 {src ? (
-                  <img src={src} alt="" className="aspect-square w-full object-cover" />
+                  <img
+                    src={src}
+                    alt=""
+                    className="aspect-square w-full object-cover"
+                  />
                 ) : (
                   <div className="aspect-square w-full bg-muted" />
                 )}
-                <Badge variant="secondary" className="pointer-events-none absolute left-1 top-1 text-[13px]">
+                <Badge
+                  variant="secondary"
+                  className="pointer-events-none absolute left-1 top-1 text-[13px]"
+                >
                   Likely {sg.name}
                 </Badge>
               </button>

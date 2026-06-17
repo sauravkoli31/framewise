@@ -1,27 +1,37 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { ApiError } from "../lib/api/client";
-import { usePeople } from "../hooks/queries/people";
-import {
-  useBulkAssign, useClusterFaces, useClusterVideos, useInvalidateReview, useNameCluster,
-  useNotAPerson, useReviewQueue, useUndoAction,
-} from "../hooks/queries/review";
+import { Button } from "@/components/ui/button";
+import { EmptyState } from "../components/EmptyState";
+import { FaceGrid } from "../components/FaceGrid";
+import { ImageSizeSlider } from "../components/ImageSizeSlider";
+import { MostLikelySimilar } from "../components/MostLikelySimilar";
 import type { NameComboboxHandle, NamePick } from "../components/NameCombobox";
 import { NameCombobox } from "../components/NameCombobox";
-import { FaceGrid } from "../components/FaceGrid";
-import { VideoCard } from "../components/VideoCard";
-import { ReviewGroupGrid } from "../components/ReviewGroupGrid";
-import { MostLikelySimilar } from "../components/MostLikelySimilar";
-import { ImageSizeSlider } from "../components/ImageSizeSlider";
-import { useTileSize } from "../hooks/useTileSize";
-import { ReviewToolbar } from "../components/ReviewToolbar";
-import { ReviewNav, type SkippedItem } from "../components/ReviewNav";
 import { Pagination } from "../components/Pagination";
+import { ReviewGroupGrid } from "../components/ReviewGroupGrid";
+import { ReviewNav, type SkippedItem } from "../components/ReviewNav";
+import { ReviewToolbar } from "../components/ReviewToolbar";
 import { Toast } from "../components/Toast";
-import { EmptyState } from "../components/EmptyState";
+import { VideoCard } from "../components/VideoCard";
+import { usePeople } from "../hooks/queries/people";
+import {
+  useBulkAssign,
+  useClusterFaces,
+  useClusterVideos,
+  useInvalidateReview,
+  useNameCluster,
+  useNotAPerson,
+  useReviewQueue,
+  useUndoAction,
+} from "../hooks/queries/review";
+import { useTileSize } from "../hooks/useTileSize";
+import { ApiError } from "../lib/api/client";
 import { pageCount, pageSlice } from "../lib/pagination";
-import { mostLikelySimilar, sortReviewItems, type ReviewSort } from "../lib/reviewSort";
-import { Button } from "@/components/ui/button";
+import {
+  mostLikelySimilar,
+  type ReviewSort,
+  sortReviewItems,
+} from "../lib/reviewSort";
 
 type ToastState = { message: string; token?: string };
 type LastNamed = { id: number; name: string };
@@ -57,14 +67,20 @@ export function Review() {
 
   const [searchParams] = useSearchParams();
   const personParam = searchParams.get("person");
-  const personId = personParam != null && Number.isFinite(Number(personParam))
-    ? Number(personParam) : undefined;
+  const personId =
+    personParam != null && Number.isFinite(Number(personParam))
+      ? Number(personParam)
+      : undefined;
 
   // --- Queue: load the WHOLE backlog so the grid shows every untagged group
   // and prev/next inside the expanded view is a local pointer move.
   // The person-filtered queue arrives already sorted by match score (server);
   // the general queue is size-desc and re-sortable client-side by `reviewSort`.
-  const { items: rawItems, total, isLoading: queueLoading } = useReviewQueue(personId);
+  const {
+    items: rawItems,
+    total,
+    isLoading: queueLoading,
+  } = useReviewQueue(personId);
   const items = useMemo(
     () => (personId != null ? rawItems : sortReviewItems(rawItems, reviewSort)),
     [rawItems, personId, reviewSort],
@@ -85,7 +101,8 @@ export function Review() {
 
   // Clamp the pointer whenever the queue shrinks (server actions remove items)
   // — render-phase adjustment, not an effect.
-  const safePointer = items.length === 0 ? 0 : Math.min(pointer, items.length - 1);
+  const safePointer =
+    items.length === 0 ? 0 : Math.min(pointer, items.length - 1);
   if (pointer !== safePointer) setPointer(safePointer);
 
   const current = items[safePointer] ?? null;
@@ -158,14 +175,20 @@ export function Review() {
   const toggle = useCallback((id: number) => {
     setSelected((s) => {
       const n = new Set(s);
-      if (n.has(id)) n.delete(id); else n.add(id);
+      if (n.has(id)) n.delete(id);
+      else n.add(id);
       return n;
     });
   }, []);
-  const selectAll = useCallback(() => setSelected(new Set(faces.map((f) => f.id))), [faces]);
+  const selectAll = useCallback(
+    () => setSelected(new Set(faces.map((f) => f.id))),
+    [faces],
+  );
   const deselectAll = useCallback(() => setSelected(new Set()), []);
   const invert = useCallback(() => {
-    setSelected((s) => new Set(faces.filter((f) => !s.has(f.id)).map((f) => f.id)));
+    setSelected(
+      (s) => new Set(faces.filter((f) => !s.has(f.id)).map((f) => f.id)),
+    );
   }, [faces]);
 
   // --- Queue mutations ------------------------------------------------------
@@ -210,7 +233,10 @@ export function Review() {
   });
 
   const undoMut = useUndoAction(cid, {
-    onSuccess: () => { selKeyRef.current = ""; setToast(null); },
+    onSuccess: () => {
+      selKeyRef.current = "";
+      setToast(null);
+    },
     onError: onActionError,
   });
 
@@ -221,8 +247,10 @@ export function Review() {
     selPersonRef.current = personId;
     if (selectedGroups.size) setSelectedGroups(new Set());
   }
-  const personName = personId != null
-    ? (people?.items.find((p) => p.id === personId)?.name ?? null) : null;
+  const personName =
+    personId != null
+      ? (people?.items.find((p) => p.id === personId)?.name ?? null)
+      : null;
   const selectedGroupItems = useMemo(
     () => items.filter((it) => selectedGroups.has(it.cluster_id)),
     [items, selectedGroups],
@@ -232,8 +260,12 @@ export function Review() {
     onSuccess: (r, vars) => {
       const n = vars.clusterIds.length;
       setSelectedGroups(new Set());
-      setToast({ message: `Named ${n} group${n === 1 ? "" : "s"}.`, token: r.undo_token });
-      if (personId != null && personName) setLastNamed({ id: personId, name: personName });
+      setToast({
+        message: `Named ${n} group${n === 1 ? "" : "s"}.`,
+        token: r.undo_token,
+      });
+      if (personId != null && personName)
+        setLastNamed({ id: personId, name: personName });
     },
     onError: onActionError,
   });
@@ -241,13 +273,16 @@ export function Review() {
   const toggleGroup = useCallback((id: number) => {
     setSelectedGroups((s) => {
       const n = new Set(s);
-      if (n.has(id)) n.delete(id); else n.add(id);
+      if (n.has(id)) n.delete(id);
+      else n.add(id);
       return n;
     });
   }, []);
   const clearGroups = useCallback(() => setSelectedGroups(new Set()), []);
   const selectAllGroups = useCallback(
-    () => setSelectedGroups(new Set(items.map((it) => it.cluster_id))), [items]);
+    () => setSelectedGroups(new Set(items.map((it) => it.cluster_id))),
+    [items],
+  );
   const bulkName = useCallback(() => {
     if (personId == null || selectedGroupItems.length === 0) return;
     bulkMut.mutate({
@@ -259,39 +294,61 @@ export function Review() {
 
   // "Most likely similar" one-click confirm: assign the group to its top
   // suggested person (same fast path as the bulk-name flow).
-  const confirmSimilar = useCallback((it: typeof items[number]) => {
-    const sg = it.suggestions?.[0];
-    if (!sg) return;
-    bulkMut.mutate({ clusterIds: [it.cluster_id], versions: [it.version], personId: sg.person_id });
-  }, [bulkMut]);
+  const confirmSimilar = useCallback(
+    (it: (typeof items)[number]) => {
+      const sg = it.suggestions?.[0];
+      if (!sg) return;
+      bulkMut.mutate({
+        clusterIds: [it.cluster_id],
+        versions: [it.version],
+        personId: sg.person_id,
+      });
+    },
+    [bulkMut],
+  );
 
   // Pass face_ids only when faces are actually loaded (expanded); the backend
   // treats a missing face_ids as "the whole cluster".
-  const namePick = useCallback((pick: NamePick) => {
-    if (!current) return;
-    nameMut.mutate({
-      pick,
-      version: current.version,
-      face_ids: expanded && facesLoaded ? [...selected] : undefined,
-    });
-  }, [current, nameMut, expanded, facesLoaded, selected]);
+  const namePick = useCallback(
+    (pick: NamePick) => {
+      if (!current) return;
+      nameMut.mutate({
+        pick,
+        version: current.version,
+        face_ids: expanded && facesLoaded ? [...selected] : undefined,
+      });
+    },
+    [current, nameMut, expanded, facesLoaded, selected],
+  );
 
-  const busy = nameMut.isPending || napMut.isPending || undoMut.isPending || bulkMut.isPending;
+  const busy =
+    nameMut.isPending ||
+    napMut.isPending ||
+    undoMut.isPending ||
+    bulkMut.isPending;
 
   // --- Navigation (client-side) ---------------------------------------------
   // prev/next are intentional moves inside the expanded view, so they advance
   // `cidRef` to the target group — keeping us expanded across the cid change
   // (the cid-change guard only collapses when the queue removes a group).
-  const goPrev = useCallback(() => setPointer((p) => {
-    const next = Math.max(0, p - 1);
-    cidRef.current = items[next]?.cluster_id ?? cidRef.current;
-    return next;
-  }), [items]);
-  const goNext = useCallback(() => setPointer((p) => {
-    const next = Math.min(items.length - 1, p + 1);
-    cidRef.current = items[next]?.cluster_id ?? cidRef.current;
-    return next;
-  }), [items]);
+  const goPrev = useCallback(
+    () =>
+      setPointer((p) => {
+        const next = Math.max(0, p - 1);
+        cidRef.current = items[next]?.cluster_id ?? cidRef.current;
+        return next;
+      }),
+    [items],
+  );
+  const goNext = useCallback(
+    () =>
+      setPointer((p) => {
+        const next = Math.min(items.length - 1, p + 1);
+        cidRef.current = items[next]?.cluster_id ?? cidRef.current;
+        return next;
+      }),
+    [items],
+  );
   const skip = useCallback(() => {
     if (!current) return;
     setSkipSet((s) => new Set(s).add(current.cluster_id));
@@ -302,14 +359,21 @@ export function Review() {
   // Open a tile: point at that cluster and expand. We advance `cidRef` in the
   // same tick so the cid-change guard above (which collapses on cid change)
   // doesn't bounce this intentional open back to the grid.
-  const openGroup = useCallback((clusterId: number) => {
-    const idx = items.findIndex((it) => it.cluster_id === clusterId);
-    if (idx < 0) return;
-    setSkipSet((s) => { const n = new Set(s); n.delete(clusterId); return n; });
-    cidRef.current = clusterId;
-    setPointer(idx);
-    setExpanded(true);
-  }, [items]);
+  const openGroup = useCallback(
+    (clusterId: number) => {
+      const idx = items.findIndex((it) => it.cluster_id === clusterId);
+      if (idx < 0) return;
+      setSkipSet((s) => {
+        const n = new Set(s);
+        n.delete(clusterId);
+        return n;
+      });
+      cidRef.current = clusterId;
+      setPointer(idx);
+      setExpanded(true);
+    },
+    [items],
+  );
 
   const sameAsLast = useCallback(() => {
     if (!current || !lastNamed) return;
@@ -318,20 +382,35 @@ export function Review() {
 
   const collapse = useCallback(() => setExpanded(false), []);
 
-  const personChip = personId != null ? (
-    <span data-testid="review-person-filter"
-      className="inline-flex items-center gap-1 rounded-full border border-border px-2 py-0.5 text-[13px]">
-      Likely: {people?.items.find((p) => p.id === personId)?.name ?? `#${personId}`}
-      <Link to="/review" aria-label="Clear person filter" className="opacity-60 hover:opacity-100">✕</Link>
-    </span>
-  ) : null;
+  const personChip =
+    personId != null ? (
+      <span
+        data-testid="review-person-filter"
+        className="inline-flex items-center gap-1 rounded-full border border-border px-2 py-0.5 text-[13px]"
+      >
+        Likely:{" "}
+        {people?.items.find((p) => p.id === personId)?.name ?? `#${personId}`}
+        <Link
+          to="/review"
+          aria-label="Clear person filter"
+          className="opacity-60 hover:opacity-100"
+        >
+          ✕
+        </Link>
+      </span>
+    ) : null;
 
   // Skipped list for the in-review nav menu (1-based position within the queue).
   const skippedItems: SkippedItem[] = useMemo(
-    () => items
-      .map((it, i) => ({ it, i }))
-      .filter(({ it }) => skipSet.has(it.cluster_id))
-      .map(({ it, i }) => ({ cluster_id: it.cluster_id, position: i + 1, size: it.size })),
+    () =>
+      items
+        .map((it, i) => ({ it, i }))
+        .filter(({ it }) => skipSet.has(it.cluster_id))
+        .map(({ it, i }) => ({
+          cluster_id: it.cluster_id,
+          position: i + 1,
+          size: it.size,
+        })),
     [items, skipSet],
   );
 
@@ -343,21 +422,58 @@ export function Review() {
     function onKey(e: KeyboardEvent) {
       if (!expanded || !current || busy) return;
       const t = e.target as HTMLElement | null;
-      const typing = t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable);
-      if (e.key === "Escape") { e.preventDefault(); collapse(); return; }
+      const typing =
+        t &&
+        (t.tagName === "INPUT" ||
+          t.tagName === "TEXTAREA" ||
+          t.isContentEditable);
+      if (e.key === "Escape") {
+        e.preventDefault();
+        collapse();
+        return;
+      }
       if (e.metaKey || e.ctrlKey || e.altKey) return;
-      if (e.key === "ArrowLeft") { e.preventDefault(); goPrev(); return; }
-      if (e.key === "ArrowRight") { e.preventDefault(); goNext(); return; }
+      if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        goPrev();
+        return;
+      }
+      if (e.key === "ArrowRight") {
+        e.preventDefault();
+        goNext();
+        return;
+      }
       if (typing) return; // letter shortcuts only when not typing
       const k = e.key.toLowerCase();
-      if (k === "a") { e.preventDefault(); selectAll(); }
-      else if (k === "s") { e.preventDefault(); skip(); }
-      else if (k === "x") { e.preventDefault(); napMut.mutate({ version: current.version }); }
-      else if (k === "p" && lastNamed) { e.preventDefault(); sameAsLast(); }
+      if (k === "a") {
+        e.preventDefault();
+        selectAll();
+      } else if (k === "s") {
+        e.preventDefault();
+        skip();
+      } else if (k === "x") {
+        e.preventDefault();
+        napMut.mutate({ version: current.version });
+      } else if (k === "p" && lastNamed) {
+        e.preventDefault();
+        sameAsLast();
+      }
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [current, busy, expanded, collapse, goPrev, goNext, selectAll, skip, napMut, lastNamed, sameAsLast]);
+  }, [
+    current,
+    busy,
+    expanded,
+    collapse,
+    goPrev,
+    goNext,
+    selectAll,
+    skip,
+    napMut,
+    lastNamed,
+    sameAsLast,
+  ]);
 
   // --- Render ---------------------------------------------------------------
   if (queueLoading) return <div className="opacity-60">Loading…</div>;
@@ -366,14 +482,21 @@ export function Review() {
     return (
       <>
         {personChip && (
-          <div className="flex items-baseline gap-3 mb-2">
-            {personChip}
-          </div>
+          <div className="flex items-baseline gap-3 mb-2">{personChip}</div>
         )}
-        <EmptyState title="All caught up" hint="No face groups left to review." />
-        {toast && <Toast message={toast.message}
-          onUndo={toast.token ? () => undoMut.mutate(toast.token!) : undefined}
-          onDismiss={() => setToast(null)} />}
+        <EmptyState
+          title="All caught up"
+          hint="No face groups left to review."
+        />
+        {toast && (
+          <Toast
+            message={toast.message}
+            onUndo={
+              toast.token ? () => undoMut.mutate(toast.token!) : undefined
+            }
+            onDismiss={() => setToast(null)}
+          />
+        )}
       </>
     );
   }
@@ -386,15 +509,29 @@ export function Review() {
   const quickActions = (
     <div className="flex flex-col gap-2">
       {lastNamed && (
-        <button type="button" className={`${quickBtn} w-full text-left`} disabled={busy} onClick={sameAsLast}>
+        <button
+          type="button"
+          className={`${quickBtn} w-full text-left`}
+          disabled={busy}
+          onClick={sameAsLast}
+        >
           Same as "{lastNamed.name}" <span className="opacity-50">(P)</span>
         </button>
       )}
-      <button type="button" className={`${quickBtn} w-full text-left`} disabled={busy} onClick={skip}>
+      <button
+        type="button"
+        className={`${quickBtn} w-full text-left`}
+        disabled={busy}
+        onClick={skip}
+      >
         Skip <span className="opacity-50">(S)</span>
       </button>
-      <button type="button" className={`${quickBtn} w-full text-left`} disabled={busy}
-        onClick={() => current && napMut.mutate({ version: current.version })}>
+      <button
+        type="button"
+        className={`${quickBtn} w-full text-left`}
+        disabled={busy}
+        onClick={() => current && napMut.mutate({ version: current.version })}
+      >
         Not a person <span className="opacity-50">(X)</span>
       </button>
     </div>
@@ -407,7 +544,9 @@ export function Review() {
         <>
           <div className="flex flex-wrap items-baseline justify-between gap-3">
             <div className="flex items-baseline gap-3">
-              <h1 className="font-display text-xl font-bold tracking-tight">Who is this?</h1>
+              <h1 className="font-display text-xl font-bold tracking-tight">
+                Who is this?
+              </h1>
               {personChip}
             </div>
             <div className="flex flex-wrap items-center gap-3">
@@ -478,11 +617,21 @@ export function Review() {
                   : `Select the groups that are ${personName ?? "this person"}.`}
               </span>
               <div className="ml-auto flex items-center gap-2">
-                <Button variant="ghost" size="sm" onClick={selectAllGroups} disabled={busy}>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={selectAllGroups}
+                  disabled={busy}
+                >
                   Select all
                 </Button>
                 {selectedGroupItems.length > 0 && (
-                  <Button variant="ghost" size="sm" onClick={clearGroups} disabled={busy}>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={clearGroups}
+                    disabled={busy}
+                  >
                     Clear
                   </Button>
                 )}
@@ -495,101 +644,137 @@ export function Review() {
             </div>
           )}
         </>
-      ) : current && (
-        /* --- Expanded (level 2): paginated faces + videos on the left, with the
+      ) : (
+        current && (
+          /* --- Expanded (level 2): paginated faces + videos on the left, with the
              naming actions in a sticky panel on the right. --- */
-        <div className="space-y-4">
-          <div className="flex items-center justify-between gap-3">
-            <Button variant="ghost" size="sm" onClick={collapse} disabled={busy}>
-              ‹ Back
-            </Button>
-            <ReviewNav
-              position={safePointer + 1}
-              total={total}
-              canPrev={safePointer > 0}
-              canNext={safePointer < items.length - 1}
-              onPrev={goPrev}
-              onNext={goNext}
-              skipped={skippedItems}
-              onJump={openGroup}
-              disabled={busy}
-            />
-          </div>
-
-          <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_clamp(260px,24vw,340px)]">
-            {/* Main column: face grid + "Seen in" videos, each paginated. */}
-            <div className="min-w-0 space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <ReviewToolbar
-                  selectedCount={selected.size}
-                  total={faces.length}
-                  onSelectAll={selectAll}
-                  onDeselectAll={deselectAll}
-                  onInvert={invert}
-                  disabled={busy}
-                />
-                <ImageSizeSlider value={tile} onChange={setTile} min={48} max={160} />
-              </div>
-
-              <FaceGrid faces={facesOnPage} selected={selected} onToggle={toggle} tileMin={tile} />
-              <Pagination page={safeFacesPage} pages={facesPages} onPageChange={setFacesPage}
-                label="faces pagination" />
-
-              {seenIn.length > 0 && (
-                <section data-testid="seen-in" className="space-y-3">
-                  <p className="text-eyebrow">
-                    Seen in {seenIn.length} video{seenIn.length === 1 ? "" : "s"}
-                  </p>
-                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-                    {videosOnPage.map((v) => <VideoCard key={v.id} card={v} />)}
-                  </div>
-                  <Pagination page={safeVideosPage} pages={videosPages} onPageChange={setVideosPage}
-                    label="videos pagination" />
-                </section>
-              )}
+          <div className="space-y-4">
+            <div className="flex items-center justify-between gap-3">
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={collapse}
+                disabled={busy}
+              >
+                ‹ Back
+              </Button>
+              <ReviewNav
+                position={safePointer + 1}
+                total={total}
+                canPrev={safePointer > 0}
+                canNext={safePointer < items.length - 1}
+                onPrev={goPrev}
+                onNext={goNext}
+                skipped={skippedItems}
+                onJump={openGroup}
+                disabled={busy}
+              />
             </div>
 
-            {/* Sticky actions panel: suggestions, name/merge, and quick actions. */}
-            <aside data-testid="review-actions" className="space-y-3 lg:sticky lg:top-20 lg:self-start">
-              {(current.suggestions ?? []).length > 0 && (
-                <div className="space-y-2" data-testid="suggestion-row">
-                  <p className="text-eyebrow">Suggestions</p>
-                  <div className="flex flex-wrap gap-2">
-                    {(current.suggestions ?? []).map((sg) => (
-                      <button
-                        key={sg.person_id}
-                        type="button"
-                        data-testid="suggestion-chip"
-                        className={quickBtn}
-                        disabled={busy}
-                        onClick={() => namePick({ person_id: sg.person_id })}
-                      >
-                        {sg.name} <span className="opacity-50">· {sg.confidence}</span>
-                      </button>
-                    ))}
-                  </div>
+            <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_clamp(260px,24vw,340px)]">
+              {/* Main column: face grid + "Seen in" videos, each paginated. */}
+              <div className="min-w-0 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <ReviewToolbar
+                    selectedCount={selected.size}
+                    total={faces.length}
+                    onSelectAll={selectAll}
+                    onDeselectAll={deselectAll}
+                    onInvert={invert}
+                    disabled={busy}
+                  />
+                  <ImageSizeSlider
+                    value={tile}
+                    onChange={setTile}
+                    min={48}
+                    max={160}
+                  />
                 </div>
-              )}
 
-              <div className="border border-border rounded-[10px] p-3 bg-card">
-                <NameCombobox
-                  ref={comboRef}
-                  people={people?.items ?? []}
-                  selectedCount={selected.size}
-                  disabled={busy}
-                  onPick={namePick}
+                <FaceGrid
+                  faces={facesOnPage}
+                  selected={selected}
+                  onToggle={toggle}
+                  tileMin={tile}
                 />
+                <Pagination
+                  page={safeFacesPage}
+                  pages={facesPages}
+                  onPageChange={setFacesPage}
+                  label="faces pagination"
+                />
+
+                {seenIn.length > 0 && (
+                  <section data-testid="seen-in" className="space-y-3">
+                    <p className="text-eyebrow">
+                      Seen in {seenIn.length} video
+                      {seenIn.length === 1 ? "" : "s"}
+                    </p>
+                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+                      {videosOnPage.map((v) => (
+                        <VideoCard key={v.id} card={v} />
+                      ))}
+                    </div>
+                    <Pagination
+                      page={safeVideosPage}
+                      pages={videosPages}
+                      onPageChange={setVideosPage}
+                      label="videos pagination"
+                    />
+                  </section>
+                )}
               </div>
 
-              {quickActions}
-            </aside>
+              {/* Sticky actions panel: suggestions, name/merge, and quick actions. */}
+              <aside
+                data-testid="review-actions"
+                className="space-y-3 lg:sticky lg:top-20 lg:self-start"
+              >
+                {(current.suggestions ?? []).length > 0 && (
+                  <div className="space-y-2" data-testid="suggestion-row">
+                    <p className="text-eyebrow">Suggestions</p>
+                    <div className="flex flex-wrap gap-2">
+                      {(current.suggestions ?? []).map((sg) => (
+                        <button
+                          key={sg.person_id}
+                          type="button"
+                          data-testid="suggestion-chip"
+                          className={quickBtn}
+                          disabled={busy}
+                          onClick={() => namePick({ person_id: sg.person_id })}
+                        >
+                          {sg.name}{" "}
+                          <span className="opacity-50">· {sg.confidence}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                <div className="border border-border rounded-[10px] p-3 bg-card">
+                  <NameCombobox
+                    ref={comboRef}
+                    people={people?.items ?? []}
+                    selectedCount={selected.size}
+                    disabled={busy}
+                    onPick={namePick}
+                  />
+                </div>
+
+                {quickActions}
+              </aside>
+            </div>
           </div>
-        </div>
+        )
       )}
 
-      {toast && <Toast message={toast.message}
-        onUndo={toast.token ? () => undoMut.mutate(toast.token!) : undefined}
-        onDismiss={() => setToast(null)} />}
+      {toast && (
+        <Toast
+          message={toast.message}
+          onUndo={toast.token ? () => undoMut.mutate(toast.token!) : undefined}
+          onDismiss={() => setToast(null)}
+        />
+      )}
     </div>
   );
 }

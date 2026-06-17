@@ -1,7 +1,13 @@
 import type { VideoCardPerson } from "../lib/api/models";
 import { artifactUrl } from "../lib/format";
 
-export function FaceDots({ people, max = 3 }: { people?: VideoCardPerson[]; max?: number }) {
+export function FaceDots({
+  people,
+  max = 3,
+}: {
+  people?: VideoCardPerson[];
+  max?: number;
+}) {
   if (!people?.length) return null;
   const shown = people.slice(0, max);
   const extra = people.length - shown.length;
@@ -16,7 +22,11 @@ export function FaceDots({ people, max = 3 }: { people?: VideoCardPerson[]; max?
           className="-ml-2 h-5 w-5 rounded-full border-2 border-card bg-muted object-cover first:ml-0"
         />
       ))}
-      {extra > 0 && <span className="-ml-1 pl-1.5 text-[13px] text-muted-foreground">+{extra}</span>}
+      {extra > 0 && (
+        <span className="-ml-1 pl-1.5 text-[13px] text-muted-foreground">
+          +{extra}
+        </span>
+      )}
     </div>
   );
 }

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import type { ActivitySnapshot, JobRow, LogLine } from "./api/models";
-import { fetchActivity } from "./api/client";
 import { useJobsSummary } from "../hooks/queries/jobs";
+import { fetchActivity } from "./api/client";
+import type { ActivitySnapshot, JobRow, LogLine } from "./api/models";
 
 const LOG_CAP = 500;
 
@@ -9,13 +9,16 @@ export interface ActivityState {
   totals: ActivitySnapshot["totals"];
   running: JobRow[];
   recent: JobRow[];
-  logs: LogLine[];        // accumulated, newest last, capped
+  logs: LogLine[]; // accumulated, newest last, capped
   connected: boolean;
 }
 
 const EMPTY: ActivityState = {
   totals: { queued: 0, running: 0, done: 0, failed: 0 },
-  running: [], recent: [], logs: [], connected: false,
+  running: [],
+  recent: [],
+  logs: [],
+  connected: false,
 };
 
 /**
@@ -49,31 +52,46 @@ export function useActivityStream(): ActivityState {
     function apply(snap: ActivitySnapshot, connected: boolean) {
       lastId.current = Math.max(lastId.current, snap.last_log_id);
       setState((prev) => ({
-        totals: snap.totals, running: snap.running, recent: snap.recent,
+        totals: snap.totals,
+        running: snap.running,
+        recent: snap.recent,
         connected,
-        logs: snap.logs.length ? [...prev.logs, ...snap.logs].slice(-LOG_CAP) : prev.logs,
+        logs: snap.logs.length
+          ? [...prev.logs, ...snap.logs].slice(-LOG_CAP)
+          : prev.logs,
       }));
     }
 
     if (!active) {
       // Idle: ensure the stream is closed and capture the last state once.
       setState((prev) => ({ ...prev, connected: false }));
-      void fetchActivity(lastId.current).then((s) => !cancelled && apply(s, false));
-      return () => { cancelled = true; };
+      void fetchActivity(lastId.current).then(
+        (s) => !cancelled && apply(s, false),
+      );
+      return () => {
+        cancelled = true;
+      };
     }
 
     if (typeof EventSource !== "undefined") {
       es = new EventSource("/api/activity/stream");
-      es.onmessage = (e) => { if (!cancelled) apply(JSON.parse(e.data) as ActivitySnapshot, true); };
+      es.onmessage = (e) => {
+        if (!cancelled) apply(JSON.parse(e.data) as ActivitySnapshot, true);
+      };
       es.onerror = () => {
-        es?.close(); es = null;
+        es?.close();
+        es = null;
         if (!cancelled) {
           setState((prev) => ({ ...prev, connected: false }));
-          void fetchActivity(lastId.current).then((s) => !cancelled && apply(s, false));
+          void fetchActivity(lastId.current).then(
+            (s) => !cancelled && apply(s, false),
+          );
         }
       };
     } else {
-      void fetchActivity(lastId.current).then((s) => !cancelled && apply(s, false));
+      void fetchActivity(lastId.current).then(
+        (s) => !cancelled && apply(s, false),
+      );
     }
 
     return () => {

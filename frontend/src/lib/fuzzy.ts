@@ -99,7 +99,8 @@ export function fuzzyScore(query: string, candidate: string): number {
   // candidate so leading/trailing extra chars in the candidate don't
   // blow up the distance.
   const dFull = editDistance(q, c);
-  const dPrefix = c.length > q.length ? editDistance(q, c.slice(0, q.length)) : dFull;
+  const dPrefix =
+    c.length > q.length ? editDistance(q, c.slice(0, q.length)) : dFull;
   const d = Math.min(dFull, dPrefix);
   if (d <= maxEdits) {
     return SCORE_TYPO + Math.max(0, 100 - d * 30);
@@ -113,7 +114,11 @@ export function fuzzyScore(query: string, candidate: string): number {
  * items unchanged (stable, original order). Ties break by shorter name
  * then original index, so the result is fully deterministic.
  */
-export function fuzzyRank<T>(query: string, items: T[], getName: (t: T) => string): T[] {
+export function fuzzyRank<T>(
+  query: string,
+  items: T[],
+  getName: (t: T) => string,
+): T[] {
   const q = norm(query);
   if (q.length === 0) return items.slice();
 

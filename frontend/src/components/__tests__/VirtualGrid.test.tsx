@@ -4,8 +4,14 @@ import { VirtualGrid } from "../VirtualGrid";
 
 test("renders rendered items via renderItem (windowed)", () => {
   const items = Array.from({ length: 50 }, (_, i) => i);
-  render(<VirtualGrid items={items} columns={4} rowHeight={100}
-    renderItem={(n) => <div data-testid="cell">{n}</div>} />);
+  render(
+    <VirtualGrid
+      items={items}
+      columns={4}
+      rowHeight={100}
+      renderItem={(n) => <div data-testid="cell">{n}</div>}
+    />,
+  );
   const cells = screen.getAllByTestId("cell");
   expect(cells.length).toBeGreaterThan(0);
   expect(cells.length).toBeLessThanOrEqual(50);
@@ -13,14 +19,28 @@ test("renders rendered items via renderItem (windowed)", () => {
 });
 
 test("renders nothing gracefully when empty", () => {
-  render(<VirtualGrid items={[]} columns={4} rowHeight={100} renderItem={() => <div />} />);
+  render(
+    <VirtualGrid
+      items={[]}
+      columns={4}
+      rowHeight={100}
+      renderItem={() => <div />}
+    />,
+  );
   expect(screen.queryByTestId("cell")).toBeNull();
 });
 
 test("falls back to the columns prop when minColWidth measurement is unavailable", () => {
   const items = Array.from({ length: 12 }, (_, i) => i);
-  render(<VirtualGrid items={items} columns={3} minColWidth={200} rowHeight={100}
-    renderItem={(n) => <div data-testid="cell">{n}</div>} />);
+  render(
+    <VirtualGrid
+      items={items}
+      columns={3}
+      minColWidth={200}
+      rowHeight={100}
+      renderItem={(n) => <div data-testid="cell">{n}</div>}
+    />,
+  );
   expect(screen.getAllByTestId("cell").length).toBeGreaterThan(0);
 });
 
@@ -35,27 +55,44 @@ describe("aspect + window mode", () => {
   beforeEach(() => {
     class SyncRO {
       cb: ResizeObserverCallback;
-      constructor(cb: ResizeObserverCallback) { this.cb = cb; }
+      constructor(cb: ResizeObserverCallback) {
+        this.cb = cb;
+      }
       observe(el: Element) {
-        this.cb([{ target: el } as ResizeObserverEntry], this as unknown as ResizeObserver);
+        this.cb(
+          [{ target: el } as ResizeObserverEntry],
+          this as unknown as ResizeObserver,
+        );
       }
       unobserve() {}
       disconnect() {}
     }
-    (globalThis as unknown as { ResizeObserver: unknown }).ResizeObserver = SyncRO;
-    widthDescriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientWidth");
+    (globalThis as unknown as { ResizeObserver: unknown }).ResizeObserver =
+      SyncRO;
+    widthDescriptor = Object.getOwnPropertyDescriptor(
+      HTMLElement.prototype,
+      "clientWidth",
+    );
     Object.defineProperty(HTMLElement.prototype, "clientWidth", {
       configurable: true,
-      get() { return 400; },
+      get() {
+        return 400;
+      },
     });
   });
 
   afterEach(() => {
-    (globalThis as unknown as { ResizeObserver: unknown }).ResizeObserver = realRO;
+    (globalThis as unknown as { ResizeObserver: unknown }).ResizeObserver =
+      realRO;
     if (widthDescriptor) {
-      Object.defineProperty(HTMLElement.prototype, "clientWidth", widthDescriptor);
+      Object.defineProperty(
+        HTMLElement.prototype,
+        "clientWidth",
+        widthDescriptor,
+      );
     } else {
-      delete (HTMLElement.prototype as unknown as Record<string, unknown>).clientWidth;
+      delete (HTMLElement.prototype as unknown as Record<string, unknown>)
+        .clientWidth;
     }
   });
 
@@ -63,8 +100,16 @@ describe("aspect + window mode", () => {
     // width 400, gap 8, minColWidth 92 -> cols = floor((400+8)/(92+8)) = 4
     // cellW = (400 - 3*8) / 4 = 94; aspect 1 -> effectiveRowHeight = 94
     const items = Array.from({ length: 12 }, (_, i) => i);
-    render(<VirtualGrid items={items} columns={1} minColWidth={92} aspect={1} gap={8}
-      renderItem={(n) => <div data-testid="cell">{n}</div>} />);
+    render(
+      <VirtualGrid
+        items={items}
+        columns={1}
+        minColWidth={92}
+        aspect={1}
+        gap={8}
+        renderItem={(n) => <div data-testid="cell">{n}</div>}
+      />,
+    );
     const rows = document.querySelectorAll("[data-grid-row]");
     expect(rows.length).toBeGreaterThan(1);
     // row index 1 starts at effectiveRowHeight + gap = 94 + 8 = 102
@@ -74,8 +119,17 @@ describe("aspect + window mode", () => {
 
   it("window mode renders without an inner scrollbox", () => {
     const items = Array.from({ length: 12 }, (_, i) => i);
-    render(<VirtualGrid items={items} columns={4} minColWidth={92} aspect={1} gap={8} window
-      renderItem={(n) => <div data-testid="cell">{n}</div>} />);
+    render(
+      <VirtualGrid
+        items={items}
+        columns={4}
+        minColWidth={92}
+        aspect={1}
+        gap={8}
+        window
+        renderItem={(n) => <div data-testid="cell">{n}</div>}
+      />,
+    );
     const grid = screen.getByTestId("virtual-grid") as HTMLElement;
     expect(grid.style.overflow).not.toBe("auto");
     expect(grid.style.height).not.toBe("100%");

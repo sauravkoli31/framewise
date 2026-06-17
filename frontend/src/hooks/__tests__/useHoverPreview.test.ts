@@ -27,9 +27,14 @@ test("leaving before the delay cancels activation", () => {
 test("does not activate under reduced motion", () => {
   const original = window.matchMedia;
   window.matchMedia = ((q: string) => ({
-    matches: true, media: q, onchange: null,
-    addEventListener() {}, removeEventListener() {},
-    addListener() {}, removeListener() {}, dispatchEvent: () => false,
+    matches: true,
+    media: q,
+    onchange: null,
+    addEventListener() {},
+    removeEventListener() {},
+    addListener() {},
+    removeListener() {},
+    dispatchEvent: () => false,
   })) as typeof window.matchMedia;
   const { result } = renderHook(() => useHoverPreview());
   act(() => result.current.handlers.onMouseEnter());

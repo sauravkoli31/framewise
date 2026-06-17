@@ -1,6 +1,6 @@
-import { render, screen, fireEvent } from "@testing-library/react";
-import { HeroFilmstrip } from "../HeroFilmstrip";
+import { fireEvent, render, screen } from "@testing-library/react";
 import type { FilmstripItem } from "../HeroFilmstrip";
+import { HeroFilmstrip } from "../HeroFilmstrip";
 
 const HERO_SHA = "ab".repeat(32);
 const SAMPLE_SHA = "cd".repeat(32);
@@ -25,7 +25,11 @@ it("tile image src prefers hero_crops/<hero_sha>", () => {
 });
 
 it("prefers hero_crops when both hero_sha and sample are non-null", () => {
-  const bothItem: FilmstripItem = { cluster_id: 99, hero_sha: HERO_SHA, sample: SAMPLE_SHA };
+  const bothItem: FilmstripItem = {
+    cluster_id: 99,
+    hero_sha: HERO_SHA,
+    sample: SAMPLE_SHA,
+  };
   render(<HeroFilmstrip items={[bothItem]} overflow={0} onJump={() => {}} />);
   const tile = screen.getByRole("button", { name: /group 99/i });
   const img = tile.querySelector("img");
@@ -49,7 +53,9 @@ it("renders a div placeholder (no img) when both shas are null", () => {
 });
 
 it("renders +N overflow badge only when overflow > 0", () => {
-  const { rerender } = render(<HeroFilmstrip items={items} overflow={0} onJump={() => {}} />);
+  const { rerender } = render(
+    <HeroFilmstrip items={items} overflow={0} onJump={() => {}} />,
+  );
   expect(screen.queryByText(/^\+\d/)).toBeNull();
 
   rerender(<HeroFilmstrip items={items} overflow={5} onJump={() => {}} />);

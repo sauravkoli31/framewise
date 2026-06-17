@@ -8,7 +8,15 @@ import type {
 } from "../lib/api/models";
 
 /** A labelled live-metric tile (value + optional sub-line). */
-function Metric({ label, value, hint }: { label: string; value: string; hint?: string }) {
+function Metric({
+  label,
+  value,
+  hint,
+}: {
+  label: string;
+  value: string;
+  hint?: string;
+}) {
   return (
     <div className="rounded-lg border border-border bg-muted/30 px-3 py-2">
       <p className="text-meta">{label}</p>
@@ -23,7 +31,10 @@ function PercentBar({ percent }: { percent: number }) {
   const clamped = Math.max(0, Math.min(100, percent));
   return (
     <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-muted">
-      <div className="h-full rounded-full bg-brand" style={{ width: `${clamped}%` }} />
+      <div
+        className="h-full rounded-full bg-brand"
+        style={{ width: `${clamped}%` }}
+      />
     </div>
   );
 }
@@ -34,9 +45,14 @@ function SystemMetrics({ sys }: { sys: HardwareSystemMetrics }) {
 
   if (sys.cpu_percent != null) {
     tiles.push(
-      <div key="cpu" className="rounded-lg border border-border bg-muted/30 px-3 py-2">
+      <div
+        key="cpu"
+        className="rounded-lg border border-border bg-muted/30 px-3 py-2"
+      >
         <p className="text-meta">CPU</p>
-        <p className="font-display text-lg font-semibold tabular-nums">{Math.round(sys.cpu_percent)}%</p>
+        <p className="font-display text-lg font-semibold tabular-nums">
+          {Math.round(sys.cpu_percent)}%
+        </p>
         {sys.cpu_count != null && (
           <p className="text-meta mt-0.5">{sys.cpu_count} cores</p>
         )}
@@ -46,11 +62,17 @@ function SystemMetrics({ sys }: { sys: HardwareSystemMetrics }) {
   }
 
   if (sys.ram_used_bytes != null && sys.ram_total_bytes != null) {
-    const pct = sys.ram_percent ?? (sys.ram_used_bytes / sys.ram_total_bytes) * 100;
+    const pct =
+      sys.ram_percent ?? (sys.ram_used_bytes / sys.ram_total_bytes) * 100;
     tiles.push(
-      <div key="ram" className="rounded-lg border border-border bg-muted/30 px-3 py-2">
+      <div
+        key="ram"
+        className="rounded-lg border border-border bg-muted/30 px-3 py-2"
+      >
         <p className="text-meta">RAM</p>
-        <p className="font-display text-lg font-semibold tabular-nums">{Math.round(pct)}%</p>
+        <p className="font-display text-lg font-semibold tabular-nums">
+          {Math.round(pct)}%
+        </p>
         <p className="text-meta mt-0.5">
           {formatBytes(sys.ram_used_bytes)} / {formatBytes(sys.ram_total_bytes)}
         </p>
@@ -71,7 +93,9 @@ function SystemMetrics({ sys }: { sys: HardwareSystemMetrics }) {
   }
 
   if (tiles.length === 0) {
-    return <p className="text-sm text-muted-foreground">Live metrics unavailable.</p>;
+    return (
+      <p className="text-sm text-muted-foreground">Live metrics unavailable.</p>
+    );
   }
   return <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">{tiles}</div>;
 }
@@ -88,7 +112,10 @@ function GpuMetrics({
 
   if (gpu.utilization_percent != null) {
     tiles.push(
-      <div key="util" className="rounded-lg border border-border bg-muted/30 px-3 py-2">
+      <div
+        key="util"
+        className="rounded-lg border border-border bg-muted/30 px-3 py-2"
+      >
         <p className="text-meta">GPU utilization</p>
         <p className="font-display text-lg font-semibold tabular-nums">
           {Math.round(gpu.utilization_percent)}%
@@ -115,7 +142,13 @@ function GpuMetrics({
   }
 
   if (showTemp && gpu.temperature_c != null) {
-    tiles.push(<Metric key="temp" label="GPU temperature" value={`${Math.round(gpu.temperature_c)}°C`} />);
+    tiles.push(
+      <Metric
+        key="temp"
+        label="GPU temperature"
+        value={`${Math.round(gpu.temperature_c)}°C`}
+      />,
+    );
   }
 
   if (tiles.length === 0) return null;
@@ -134,9 +167,15 @@ export function HardwareStatus() {
 
   return (
     <div data-testid="hardware-status" className="space-y-5">
-      {isLoading && <p className="text-sm text-muted-foreground">Loading hardware status…</p>}
+      {isLoading && (
+        <p className="text-sm text-muted-foreground">
+          Loading hardware status…
+        </p>
+      )}
       {isError && !data && (
-        <p className="text-sm text-muted-foreground">Hardware status unavailable.</p>
+        <p className="text-sm text-muted-foreground">
+          Hardware status unavailable.
+        </p>
       )}
 
       {data && (
@@ -144,7 +183,8 @@ export function HardwareStatus() {
           {/* ML mode / health line */}
           {data.mode && (
             <p className="text-meta">
-              ML processing: {data.mode === "remote"
+              ML processing:{" "}
+              {data.mode === "remote"
                 ? `remote · ${data.health === "healthy" ? "healthy" : "unreachable"}`
                 : "local"}
             </p>
@@ -152,23 +192,30 @@ export function HardwareStatus() {
 
           {/* In use */}
           {data.accelerator && (
-          <div>
-            <p className="text-eyebrow mb-2">In use</p>
-            <div className="flex flex-wrap items-center gap-2">
-              <Cpu className="size-4 text-muted-foreground" aria-hidden="true" />
-              <span className="text-sm font-medium">{data.accelerator.active_label}</span>
-              <Badge variant={data.accelerator.using_gpu ? "default" : "secondary"}>
-                {data.accelerator.using_gpu ? (
-                  <>
-                    <Zap className="size-3" aria-hidden="true" />
-                    GPU
-                  </>
-                ) : (
-                  "CPU"
-                )}
-              </Badge>
+            <div>
+              <p className="text-eyebrow mb-2">In use</p>
+              <div className="flex flex-wrap items-center gap-2">
+                <Cpu
+                  className="size-4 text-muted-foreground"
+                  aria-hidden="true"
+                />
+                <span className="text-sm font-medium">
+                  {data.accelerator.active_label}
+                </span>
+                <Badge
+                  variant={data.accelerator.using_gpu ? "default" : "secondary"}
+                >
+                  {data.accelerator.using_gpu ? (
+                    <>
+                      <Zap className="size-3" aria-hidden="true" />
+                      GPU
+                    </>
+                  ) : (
+                    "CPU"
+                  )}
+                </Badge>
+              </div>
             </div>
-          </div>
           )}
 
           {/* Available providers */}

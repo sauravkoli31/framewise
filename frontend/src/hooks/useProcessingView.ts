@@ -14,7 +14,10 @@ function read(): ProcessingView {
 }
 
 /** View preference for the Processing page, persisted per browser. */
-export function useProcessingView(): [ProcessingView, (v: ProcessingView) => void] {
+export function useProcessingView(): [
+  ProcessingView,
+  (v: ProcessingView) => void,
+] {
   const [view, setViewState] = useState<ProcessingView>(read);
   const setView = useCallback((v: ProcessingView) => {
     setViewState(v);

@@ -10,7 +10,8 @@ export function PersonReviewBanner({ personId }: { personId: number }) {
   const { total, isLoading } = useReviewQueue(personId);
   const { data, isLoading: peopleLoading } = usePeople();
   if (isLoading || peopleLoading || total <= 0) return null;
-  const name = data?.items.find((p) => p.id === personId)?.name ?? "this person";
+  const name =
+    data?.items.find((p) => p.id === personId)?.name ?? "this person";
   return (
     <div
       data-testid="person-review-banner"
@@ -19,7 +20,12 @@ export function PersonReviewBanner({ personId }: { personId: number }) {
       <span className="text-sm">
         {total} more face group{total === 1 ? "" : "s"} look like {name}.
       </span>
-      <Button asChild variant="link" size="sm" className="shrink-0 text-primary">
+      <Button
+        asChild
+        variant="link"
+        size="sm"
+        className="shrink-0 text-primary"
+      >
         <Link to={`/review?person=${personId}`}>Review them →</Link>
       </Button>
     </div>

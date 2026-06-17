@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
+import { useHoverPreview } from "../hooks/useHoverPreview";
 import type { VideoCard as Card } from "../lib/api/models";
 import { artifactUrl, formatBytes, formatDuration } from "../lib/format";
-import { useHoverPreview } from "../hooks/useHoverPreview";
 import { FaceDots } from "./FaceDots";
 import { StatusChip } from "./StatusChip";
 
@@ -24,9 +24,18 @@ export function VideoCard({ card }: { card: Card }) {
       onMouseLeave={onMouseLeave}
     >
       <div className="relative aspect-video overflow-hidden rounded-[10px] border border-border bg-tile transition group-hover:-translate-y-1 group-hover:border-hair2">
-        {thumb
-          ? <img src={thumb} alt={card.filename} loading="lazy" className="h-full w-full object-cover" />
-          : <div className="grid h-full w-full place-items-center text-[13px] text-muted-foreground">no preview</div>}
+        {thumb ? (
+          <img
+            src={thumb}
+            alt={card.filename}
+            loading="lazy"
+            className="h-full w-full object-cover"
+          />
+        ) : (
+          <div className="grid h-full w-full place-items-center text-[13px] text-muted-foreground">
+            no preview
+          </div>
+        )}
         {/* Overlay only while hovering. No onError needed: it stays opacity-0
             until onLoad, so a 404/"not ready" preview just leaves the thumbnail
             showing. */}
@@ -43,7 +52,9 @@ export function VideoCard({ card }: { card: Card }) {
         )}
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-transparent to-background/40" />
         {card.people?.length ? (
-          <div className="absolute bottom-2 left-2"><FaceDots people={card.people} /></div>
+          <div className="absolute bottom-2 left-2">
+            <FaceDots people={card.people} />
+          </div>
         ) : null}
         {dur && (
           <span className="text-meta absolute bottom-2 right-2 rounded-md bg-background/70 px-1.5 py-0.5 text-foreground">
@@ -51,7 +62,9 @@ export function VideoCard({ card }: { card: Card }) {
           </span>
         )}
         {card.status !== "ready" && (
-          <span className="absolute left-2 top-2"><StatusChip status={card.status} /></span>
+          <span className="absolute left-2 top-2">
+            <StatusChip status={card.status} />
+          </span>
         )}
       </div>
       <div className="mt-2.5">

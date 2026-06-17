@@ -1,8 +1,21 @@
 import type {
   ActivitySnapshot,
+  ClusterFace,
   ClusteringQuality,
-  ClusterFace, ContinueItem, FeedRow, HardwareStatus, LibraryStats, MatchMode, MlConfig, MlConfigTestResult, Person, ProgressSnapshot, ReviewQueueResponse, SortMode,
-  VideoCard, VideoDetail, VideoGroup,
+  ContinueItem,
+  FeedRow,
+  HardwareStatus,
+  LibraryStats,
+  MatchMode,
+  MlConfig,
+  MlConfigTestResult,
+  Person,
+  ProgressSnapshot,
+  ReviewQueueResponse,
+  SortMode,
+  VideoCard,
+  VideoDetail,
+  VideoGroup,
 } from "./models";
 
 async function parseJson(res: Response) {
@@ -27,7 +40,12 @@ export class ApiError extends Error {
 export async function apiGet<T>(path: string): Promise<T> {
   const res = await fetch(`/api${path}`);
   const body = await parseJson(res);
-  if (!body.ok) throw new ApiError(body.error?.code ?? "error", body.error?.message ?? "request failed", res.status);
+  if (!body.ok)
+    throw new ApiError(
+      body.error?.code ?? "error",
+      body.error?.message ?? "request failed",
+      res.status,
+    );
   return body.data as T;
 }
 
@@ -38,7 +56,12 @@ export async function apiPost<T>(path: string, payload?: unknown): Promise<T> {
     body: JSON.stringify(payload ?? {}),
   });
   const body = await parseJson(res);
-  if (!body.ok) throw new ApiError(body.error?.code ?? "error", body.error?.message ?? "request failed", res.status);
+  if (!body.ok)
+    throw new ApiError(
+      body.error?.code ?? "error",
+      body.error?.message ?? "request failed",
+      res.status,
+    );
   return body.data as T;
 }
 
@@ -49,14 +72,27 @@ export async function apiPut<T>(path: string, payload?: unknown): Promise<T> {
     body: JSON.stringify(payload ?? {}),
   });
   const body = await parseJson(res);
-  if (!body.ok) throw new ApiError(body.error?.code ?? "error", body.error?.message ?? "request failed", res.status);
+  if (!body.ok)
+    throw new ApiError(
+      body.error?.code ?? "error",
+      body.error?.message ?? "request failed",
+      res.status,
+    );
   return body.data as T;
 }
 
 export async function apiDelete<T>(path: string): Promise<T> {
-  const res = await fetch(`/api${path}`, { method: "DELETE", headers: { "content-type": "application/json" } });
+  const res = await fetch(`/api${path}`, {
+    method: "DELETE",
+    headers: { "content-type": "application/json" },
+  });
   const body = await parseJson(res);
-  if (!body.ok) throw new ApiError(body.error?.code ?? "error", body.error?.message ?? "request failed", res.status);
+  if (!body.ok)
+    throw new ApiError(
+      body.error?.code ?? "error",
+      body.error?.message ?? "request failed",
+      res.status,
+    );
   return body.data as T;
 }
 
@@ -97,7 +133,10 @@ export function fetchVideos(opts: {
   page?: number;
 }) {
   const p = new URLSearchParams();
-  if (opts.people?.length) { p.set("people", opts.people.join(",")); p.set("match", opts.match ?? "AND"); }
+  if (opts.people?.length) {
+    p.set("people", opts.people.join(","));
+    p.set("match", opts.match ?? "AND");
+  }
   if (opts.clusters?.length) {
     p.set("clusters", opts.clusters.join(","));
     if (!opts.people?.length) p.set("match", opts.match ?? "AND");
@@ -116,24 +155,35 @@ export function fetchVideos(opts: {
 }
 
 export function saveWatch(id: number, position_s: number, completed = false) {
-  return apiPost<{ saved: boolean }>(`/videos/${id}/watch`, { position_s, completed });
+  return apiPost<{ saved: boolean }>(`/videos/${id}/watch`, {
+    position_s,
+    completed,
+  });
 }
 
-export function fetchReviewQueue(cursor?: string | null, suggestedPerson?: number) {
+export function fetchReviewQueue(
+  cursor?: string | null,
+  suggestedPerson?: number,
+) {
   const p = new URLSearchParams();
   if (cursor) p.set("cursor", cursor);
-  if (suggestedPerson != null) p.set("suggested_person", String(suggestedPerson));
+  if (suggestedPerson != null)
+    p.set("suggested_person", String(suggestedPerson));
   const q = p.toString();
   return apiGet<ReviewQueueResponse>(`/clusters/review${q ? `?${q}` : ""}`);
 }
 
 export function fetchClusterFaces(cid: number, cursor?: string | null) {
   const q = cursor ? `?cursor=${encodeURIComponent(cursor)}` : "";
-  return apiGet<{ faces: ClusterFace[]; next_cursor: string | null }>(`/clusters/${cid}/faces${q}`);
+  return apiGet<{ faces: ClusterFace[]; next_cursor: string | null }>(
+    `/clusters/${cid}/faces${q}`,
+  );
 }
 
 export function fetchClusterHero(cid: number) {
-  return apiGet<{ face_id: number | null; hero_sha: string | null }>(`/clusters/${cid}/hero`);
+  return apiGet<{ face_id: number | null; hero_sha: string | null }>(
+    `/clusters/${cid}/hero`,
+  );
 }
 
 /** Distinct videos this cluster's faces appear in, most-seen-in first. */
@@ -142,10 +192,18 @@ export function fetchClusterVideos(cid: number) {
 }
 
 export function renamePerson(id: number, name: string) {
-  return apiPost<{ id: number; name: string }>(`/people/${id}/rename`, { name });
+  return apiPost<{ id: number; name: string }>(`/people/${id}/rename`, {
+    name,
+  });
 }
 
-export interface SourceItem { id: number; label: string; root_path: string; type: string; status: string; }
+export interface SourceItem {
+  id: number;
+  label: string;
+  root_path: string;
+  type: string;
+  status: string;
+}
 
 export function fetchSources() {
   return apiGet<{ items: SourceItem[] }>("/sources");
@@ -153,33 +211,50 @@ export function fetchSources() {
 export function addSource(sub_path: string, label: string) {
   return apiPost<SourceItem>("/sources", { sub_path, label });
 }
-export function rescanSource(id: number) {   // incremental: pick up new/deleted files
+export function rescanSource(id: number) {
+  // incremental: pick up new/deleted files
   return apiPost<{ queued: boolean }>(`/sources/${id}/rescan`);
 }
-export function rebuildSource(id: number) {  // destructive: purge + scan from scratch
+export function rebuildSource(id: number) {
+  // destructive: purge + scan from scratch
   return apiPost<{ rebuilt: boolean }>(`/sources/${id}/rebuild`);
 }
 export function deleteSource(id: number) {
   return apiDelete<{ deleted: boolean }>(`/sources/${id}`);
 }
 
-export interface NameResult { undo_token: string; person_id: number; cluster_version: number; }
+export interface NameResult {
+  undo_token: string;
+  person_id: number;
+  cluster_version: number;
+}
 
-export function nameCluster(cid: number, version: number,
-                            opts: { person_id?: number; name?: string; face_ids?: number[] }) {
+export function nameCluster(
+  cid: number,
+  version: number,
+  opts: { person_id?: number; name?: string; face_ids?: number[] },
+) {
   const { face_ids, ...rest } = opts;
   const body: Record<string, unknown> = { version, ...rest };
   if (face_ids) body.face_ids = face_ids;
   return apiPost<NameResult>(`/clusters/${cid}/name`, body);
 }
 export function notAPerson(cid: number, version: number) {
-  return apiPost<{ undo_token: string }>(`/clusters/${cid}/not-a-person`, { version });
+  return apiPost<{ undo_token: string }>(`/clusters/${cid}/not-a-person`, {
+    version,
+  });
 }
 /** Assign every face of the given clusters to an existing person, in one
  *  undo-logged action. `clusterIds[i]` is checked against `versions[i]`. */
-export function bulkAssignClusters(clusterIds: number[], versions: number[], personId: number) {
+export function bulkAssignClusters(
+  clusterIds: number[],
+  versions: number[],
+  personId: number,
+) {
   return apiPost<{ undo_token: string }>("/clusters/bulk-assign", {
-    cluster_ids: clusterIds, versions, person_id: personId,
+    cluster_ids: clusterIds,
+    versions,
+    person_id: personId,
   });
 }
 
@@ -188,18 +263,32 @@ export function fetchVideoPeople(videoId: number) {
   return apiGet<{ items: VideoGroup[] }>(`/videos/${videoId}/people`);
 }
 /** One group's faces within a single video (review/tag modal). */
-export function fetchVideoGroupFaces(videoId: number, sel: { person_id?: number; cluster_id?: number }) {
+export function fetchVideoGroupFaces(
+  videoId: number,
+  sel: { person_id?: number; cluster_id?: number },
+) {
   const p = new URLSearchParams();
   if (sel.person_id != null) p.set("person_id", String(sel.person_id));
   if (sel.cluster_id != null) p.set("cluster_id", String(sel.cluster_id));
-  return apiGet<{ faces: ClusterFace[] }>(`/videos/${videoId}/group-faces?${p.toString()}`);
+  return apiGet<{ faces: ClusterFace[] }>(
+    `/videos/${videoId}/group-faces?${p.toString()}`,
+  );
 }
 /** Untag a person/group from one video (ignore its faces there). Undo-logged. */
-export function untagFromVideo(videoId: number, sel: { person_id?: number; cluster_id?: number }) {
-  return apiPost<{ undo_token: string; untagged: number }>(`/videos/${videoId}/untag`, sel);
+export function untagFromVideo(
+  videoId: number,
+  sel: { person_id?: number; cluster_id?: number },
+) {
+  return apiPost<{ undo_token: string; untagged: number }>(
+    `/videos/${videoId}/untag`,
+    sel,
+  );
 }
 export function ejectFaces(cid: number, version: number, face_ids: number[]) {
-  return apiPost<{ undo_token: string; ejected: number }>(`/clusters/${cid}/eject`, { version, face_ids });
+  return apiPost<{ undo_token: string; ejected: number }>(
+    `/clusters/${cid}/eject`,
+    { version, face_ids },
+  );
 }
 export function undoAction(undo_token: string) {
   return apiPost<{ undone: string }>(`/actions/undo`, { undo_token });
@@ -234,14 +323,19 @@ export function fetchMlConfig() {
 }
 
 export function updateMlConfig(body: {
-  mode: string; remote_uri: string; remote_token?: string | null;
-  timeout_seconds: number; batch_size: number;
+  mode: string;
+  remote_uri: string;
+  remote_token?: string | null;
+  timeout_seconds: number;
+  batch_size: number;
 }) {
   return apiPut<MlConfig>("/ml-config", body);
 }
 
 export function testMlConfig(body: {
-  remote_uri: string; remote_token?: string | null; timeout_seconds?: number;
+  remote_uri: string;
+  remote_token?: string | null;
+  timeout_seconds?: number;
 }) {
   return apiPost<MlConfigTestResult>("/ml-config/test", body);
 }

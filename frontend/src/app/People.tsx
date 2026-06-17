@@ -1,18 +1,17 @@
+import { Pencil } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { Pencil } from "lucide-react";
-
-import type { Person } from "../lib/api/models";
-import { artifactUrl } from "../lib/format";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { ClusteringQualityCard } from "../components/ClusteringQualityCard";
 import { EmptyState } from "../components/EmptyState";
 import { ImageSizeSlider } from "../components/ImageSizeSlider";
 import { VirtualGrid } from "../components/VirtualGrid";
-import { useTileSize } from "../hooks/useTileSize";
 import { usePeople, useRenamePerson } from "../hooks/queries/people";
 import { useReviewSummary } from "../hooks/queries/review";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { useTileSize } from "../hooks/useTileSize";
+import type { Person } from "../lib/api/models";
+import { artifactUrl } from "../lib/format";
 
 function ReviewBanner() {
   const { total, isLoading, isError } = useReviewSummary();
@@ -25,7 +24,12 @@ function ReviewBanner() {
       <span className="text-sm">
         {total} face group{total === 1 ? "" : "s"} waiting to be named
       </span>
-      <Button asChild variant="link" size="sm" className="shrink-0 text-primary">
+      <Button
+        asChild
+        variant="link"
+        size="sm"
+        className="shrink-0 text-primary"
+      >
         <Link to="/review">Review now →</Link>
       </Button>
     </div>
@@ -40,31 +44,73 @@ function PersonCard({ p }: { p: Person }) {
 
   return (
     <div className="group relative bg-card border border-border rounded-lg overflow-hidden">
-      <Link to={`/library?people=${p.id}`} className="block aspect-square bg-black/40">
-        {cover
-          ? <img src={cover} alt={p.name} className="w-full h-full object-cover" />
-          : <div className="w-full h-full grid place-items-center text-white/30 text-[13px]">no face</div>}
+      <Link
+        to={`/library?people=${p.id}`}
+        className="block aspect-square bg-black/40"
+      >
+        {cover ? (
+          <img
+            src={cover}
+            alt={p.name}
+            className="w-full h-full object-cover"
+          />
+        ) : (
+          <div className="w-full h-full grid place-items-center text-white/30 text-[13px]">
+            no face
+          </div>
+        )}
       </Link>
       {!editing && (
-        <Button type="button" variant="ghost" size="icon-sm"
-          onClick={() => { setName(p.name); setEditing(true); }}
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          onClick={() => {
+            setName(p.name);
+            setEditing(true);
+          }}
           aria-label={`Rename ${p.name}`}
-          className="absolute right-2 top-2 z-10 bg-background/70 text-foreground backdrop-blur-sm hover:bg-background/90 opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100">
+          className="absolute right-2 top-2 z-10 bg-background/70 text-foreground backdrop-blur-sm hover:bg-background/90 opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
+        >
           <Pencil />
         </Button>
       )}
       <div className="p-2">
         {editing ? (
-          <form onSubmit={(e) => { e.preventDefault(); rename.mutate({ id: p.id, name }); }} className="flex gap-1">
-            <Input value={name} onChange={(e) => setName(e.target.value)}
-              aria-label={`New name for ${p.name}`} autoFocus
-              className="min-w-0 flex-1 h-7 text-sm px-1" />
-            <Button type="submit" variant="ghost" size="xs" disabled={rename.isPending}>save</Button>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              rename.mutate({ id: p.id, name });
+            }}
+            className="flex gap-1"
+          >
+            <Input
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              aria-label={`New name for ${p.name}`}
+              autoFocus
+              className="min-w-0 flex-1 h-7 text-sm px-1"
+            />
+            <Button
+              type="submit"
+              variant="ghost"
+              size="xs"
+              disabled={rename.isPending}
+            >
+              save
+            </Button>
           </form>
         ) : (
-          <Link to={`/library?people=${p.id}`} className="block truncate text-sm hover:text-primary">{p.name}</Link>
+          <Link
+            to={`/library?people=${p.id}`}
+            className="block truncate text-sm hover:text-primary"
+          >
+            {p.name}
+          </Link>
         )}
-        <p className="text-[13px] opacity-50">in {p.video_count} video{p.video_count === 1 ? "" : "s"}</p>
+        <p className="text-[13px] opacity-50">
+          in {p.video_count} video{p.video_count === 1 ? "" : "s"}
+        </p>
       </div>
     </div>
   );
@@ -82,22 +128,30 @@ export function People() {
       <>
         <header className="mb-6">
           <p className="text-eyebrow mb-1">People</p>
-          <h1 className="font-display text-3xl font-bold tracking-tight">No people yet</h1>
+          <h1 className="font-display text-3xl font-bold tracking-tight">
+            No people yet
+          </h1>
         </header>
         <ReviewBanner />
         <div className="mb-4">
           <ClusteringQualityCard />
         </div>
-        <EmptyState title="No people yet"
-          hint="Once videos are scanned, recognized faces are grouped here for naming." />
+        <EmptyState
+          title="No people yet"
+          hint="Once videos are scanned, recognized faces are grouped here for naming."
+        />
       </>
     );
   }
   return (
     <>
       <header className="mb-6">
-        <p className="text-eyebrow mb-1">{count} {count === 1 ? "person" : "people"}</p>
-        <h1 className="font-display text-3xl font-bold tracking-tight">People</h1>
+        <p className="text-eyebrow mb-1">
+          {count} {count === 1 ? "person" : "people"}
+        </p>
+        <h1 className="font-display text-3xl font-bold tracking-tight">
+          People
+        </h1>
       </header>
       <ReviewBanner />
       <div className="mb-4">

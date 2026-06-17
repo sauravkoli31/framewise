@@ -1,22 +1,34 @@
-import { useState } from "react";
-import { X } from "lucide-react";
-import { toast } from "sonner";
 import { useQueryClient } from "@tanstack/react-query";
-import { artifactUrl } from "../lib/format";
+import { X } from "lucide-react";
+import { useState } from "react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { NameCombobox } from "./NameCombobox";
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { usePeople } from "../hooks/queries/people";
 import { useNameCluster } from "../hooks/queries/review";
 import {
-  useUntagFromVideo, useVideoGroupFaces, useVideoPeople, useVideoUndo, videoKeys,
   type UntagSel,
+  useUntagFromVideo,
+  useVideoGroupFaces,
+  useVideoPeople,
+  useVideoUndo,
+  videoKeys,
 } from "../hooks/queries/videos";
 import type { VideoGroup } from "../lib/api/models";
+import { artifactUrl } from "../lib/format";
+import { NameCombobox } from "./NameCombobox";
 
 /** The untag/faces selector for a group: by person when confirmed, else cluster. */
 function selOf(g: VideoGroup): UntagSel {
-  return g.person_id != null ? { person_id: g.person_id } : { cluster_id: g.cluster_id ?? undefined };
+  return g.person_id != null
+    ? { person_id: g.person_id }
+    : { cluster_id: g.cluster_id ?? undefined };
 }
 
 /**
@@ -35,7 +47,8 @@ export function VideoPeopleStrip({ videoId }: { videoId: number }) {
         action: { label: "Undo", onClick: () => undo.mutate(r.undo_token) },
       });
     },
-    onError: (e) => toast.error(e instanceof Error ? e.message : "Couldn't untag"),
+    onError: (e) =>
+      toast.error(e instanceof Error ? e.message : "Couldn't untag"),
   });
 
   const groups = data?.items ?? [];
@@ -49,7 +62,10 @@ export function VideoPeopleStrip({ videoId }: { videoId: number }) {
           const label = g.name ?? "Unnamed";
           const cover = artifactUrl("crops", g.cover_crop_sha);
           return (
-            <div key={g.kind === "person" ? `p${g.person_id}` : `c${g.cluster_id}`} className="relative w-20 shrink-0">
+            <div
+              key={g.kind === "person" ? `p${g.person_id}` : `c${g.cluster_id}`}
+              className="relative w-20 shrink-0"
+            >
               <button
                 type="button"
                 aria-label={`Untag ${g.name ?? "group"}`}
@@ -66,12 +82,24 @@ export function VideoPeopleStrip({ videoId }: { videoId: number }) {
                 className="group flex w-full flex-col items-center"
               >
                 <div className="size-16 overflow-hidden rounded-full bg-card ring-1 ring-border transition-shadow group-hover:ring-primary">
-                  {cover
-                    ? <img src={cover} alt={label} className="size-full object-cover" />
-                    : <div className="grid size-full place-items-center text-[13px] text-white/30">{label.slice(0, 1)}</div>}
+                  {cover ? (
+                    <img
+                      src={cover}
+                      alt={label}
+                      className="size-full object-cover"
+                    />
+                  ) : (
+                    <div className="grid size-full place-items-center text-[13px] text-white/30">
+                      {label.slice(0, 1)}
+                    </div>
+                  )}
                 </div>
-                <span className="mt-1 max-w-full truncate text-[13px] group-hover:text-primary">{label}</span>
-                <span className="text-meta">{g.face_count} face{g.face_count === 1 ? "" : "s"}</span>
+                <span className="mt-1 max-w-full truncate text-[13px] group-hover:text-primary">
+                  {label}
+                </span>
+                <span className="text-meta">
+                  {g.face_count} face{g.face_count === 1 ? "" : "s"}
+                </span>
               </button>
             </div>
           );
@@ -83,7 +111,10 @@ export function VideoPeopleStrip({ videoId }: { videoId: number }) {
           videoId={videoId}
           group={active}
           onClose={() => setActive(null)}
-          onUntag={() => { untag.mutate(selOf(active)); setActive(null); }}
+          onUntag={() => {
+            untag.mutate(selOf(active));
+            setActive(null);
+          }}
         />
       )}
     </section>
@@ -91,7 +122,10 @@ export function VideoPeopleStrip({ videoId }: { videoId: number }) {
 }
 
 function GroupReviewModal({
-  videoId, group, onClose, onUntag,
+  videoId,
+  group,
+  onClose,
+  onUntag,
 }: {
   videoId: number;
   group: VideoGroup;
@@ -99,7 +133,9 @@ function GroupReviewModal({
   onUntag: () => void;
 }) {
   const qc = useQueryClient();
-  const { data: facesData } = useVideoGroupFaces(videoId, selOf(group), { enabled: true });
+  const { data: facesData } = useVideoGroupFaces(videoId, selOf(group), {
+    enabled: true,
+  });
   const { data: people } = usePeople();
   const name = useNameCluster(group.cluster_id ?? 0, {
     onSuccess: () => {
@@ -107,7 +143,8 @@ function GroupReviewModal({
       toast.success("Tagged");
       onClose();
     },
-    onError: (e) => toast.error(e instanceof Error ? e.message : "Couldn't tag"),
+    onError: (e) =>
+      toast.error(e instanceof Error ? e.message : "Couldn't tag"),
   });
 
   const faces = facesData?.faces ?? [];
@@ -115,18 +152,28 @@ function GroupReviewModal({
   const taggable = group.kind === "group" && group.cluster_id != null;
 
   return (
-    <Dialog open onOpenChange={(o) => { if (!o) onClose(); }}>
+    <Dialog
+      open
+      onOpenChange={(o) => {
+        if (!o) onClose();
+      }}
+    >
       <DialogContent className="max-w-2xl">
         <DialogHeader>
           <DialogTitle>
-            {group.name ?? "Unnamed group"} · {group.face_count} face{group.face_count === 1 ? "" : "s"} in this video
+            {group.name ?? "Unnamed group"} · {group.face_count} face
+            {group.face_count === 1 ? "" : "s"} in this video
           </DialogTitle>
         </DialogHeader>
 
         <div className="grid max-h-[40vh] grid-cols-4 gap-2 overflow-auto sm:grid-cols-6">
           {faces.map((f) => (
-            <img key={f.id} src={artifactUrl("crops", f.crop_sha) ?? ""} alt=""
-              className="aspect-square w-full rounded object-cover" />
+            <img
+              key={f.id}
+              src={artifactUrl("crops", f.crop_sha) ?? ""}
+              alt=""
+              className="aspect-square w-full rounded object-cover"
+            />
           ))}
         </div>
 
@@ -136,7 +183,9 @@ function GroupReviewModal({
               people={people?.items ?? []}
               selectedCount={faces.length}
               disabled={busy}
-              onPick={(pick) => name.mutate({ pick, version: group.version ?? 0 })}
+              onPick={(pick) =>
+                name.mutate({ pick, version: group.version ?? 0 })
+              }
             />
           </div>
         )}

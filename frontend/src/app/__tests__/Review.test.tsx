@@ -1,14 +1,26 @@
-import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { createMemoryRouter, MemoryRouter, RouterProvider } from "react-router-dom";
-import { http, HttpResponse } from "msw";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import { HttpResponse, http } from "msw";
+import {
+  createMemoryRouter,
+  MemoryRouter,
+  RouterProvider,
+} from "react-router-dom";
 import { Toaster } from "@/components/ui/sonner";
-import { ThemeProvider } from "../../theme/ThemeProvider";
 import { server } from "../../mocks/server";
+import { ThemeProvider } from "../../theme/ThemeProvider";
 import { Review } from "../Review";
 
 function renderReview(initial = "/") {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
   // Toaster must be mounted so sonner's portal is present in the DOM;
   // without it, toast text and Undo buttons are invisible to queries.
   // ThemeProvider is required because Toaster now calls useTheme().
@@ -35,25 +47,45 @@ async function expandReview() {
  *  tile thumbnail renders; pass `hero: null` to exercise the sample-crop path. */
 const SHA = "abababababababababababababababababababababababababababababababab";
 function queueOf(
-  ...clusters: Array<{ id: number; version?: number; size?: number; hero?: string | null; sample?: string }>
+  ...clusters: Array<{
+    id: number;
+    version?: number;
+    size?: number;
+    hero?: string | null;
+    sample?: string;
+  }>
 ) {
   return http.get("/api/clusters/review", () =>
-    HttpResponse.json({ ok: true, data: {
-      items: clusters.map((c) => ({
-        cluster_id: c.id, version: c.version ?? 1, size: c.size ?? 5,
-        status: "unreviewed", sample_crops: c.sample ? [c.sample] : [],
-        hero_sha: c.hero === undefined ? SHA : c.hero, videos: 1,
-      })),
-      next_cursor: null, total: clusters.length,
-    } }));
+    HttpResponse.json({
+      ok: true,
+      data: {
+        items: clusters.map((c) => ({
+          cluster_id: c.id,
+          version: c.version ?? 1,
+          size: c.size ?? 5,
+          status: "unreviewed",
+          sample_crops: c.sample ? [c.sample] : [],
+          hero_sha: c.hero === undefined ? SHA : c.hero,
+          videos: 1,
+        })),
+        next_cursor: null,
+        total: clusters.length,
+      },
+    }),
+  );
 }
 
 test("landing renders a grid of all group tiles and does NOT fetch faces", async () => {
   let facesHit = false;
-  server.use(http.get("/api/clusters/:cid/faces", () => {
-    facesHit = true;
-    return HttpResponse.json({ ok: true, data: { faces: [], next_cursor: null } });
-  }));
+  server.use(
+    http.get("/api/clusters/:cid/faces", () => {
+      facesHit = true;
+      return HttpResponse.json({
+        ok: true,
+        data: { faces: [], next_cursor: null },
+      });
+    }),
+  );
   renderReview();
   // The default mock returns 2 untagged groups → 2 tiles on the landing.
   const grid = await screen.findByTestId("review-grid");
@@ -76,8 +108,15 @@ test("clicking a tile expands: faces load and all start selected", async () => {
   renderReview();
   const grid = await expandReview();
   await waitFor(() =>
-    expect(within(grid).getAllByRole("button").every((b) => b.getAttribute("aria-pressed") === "true")).toBe(true));
-  expect(screen.getByTestId("selection-count")).toHaveTextContent("2 of 2 selected");
+    expect(
+      within(grid)
+        .getAllByRole("button")
+        .every((b) => b.getAttribute("aria-pressed") === "true"),
+    ).toBe(true),
+  );
+  expect(screen.getByTestId("selection-count")).toHaveTextContent(
+    "2 of 2 selected",
+  );
 });
 
 test("Back returns from the expanded view to the grid", async () => {
@@ -115,22 +154,37 @@ test("after naming from the expanded state, the UI returns to the grid", async (
   const remaining = new Set([1, 2]);
   server.use(
     http.get("/api/clusters/review", () =>
-      HttpResponse.json({ ok: true, data: {
-        items: [...remaining].map((id) => ({
-          cluster_id: id, version: 1, size: 5, status: "unreviewed",
-          sample_crops: [], hero_sha: SHA, videos: 1,
-        })),
-        next_cursor: null, total: remaining.size,
-      } })),
+      HttpResponse.json({
+        ok: true,
+        data: {
+          items: [...remaining].map((id) => ({
+            cluster_id: id,
+            version: 1,
+            size: 5,
+            status: "unreviewed",
+            sample_crops: [],
+            hero_sha: SHA,
+            videos: 1,
+          })),
+          next_cursor: null,
+          total: remaining.size,
+        },
+      }),
+    ),
     http.post("/api/clusters/:cid/name", ({ params }) => {
       remaining.delete(Number(params.cid));
-      return HttpResponse.json({ ok: true, data: { undo_token: "t", person_id: 1, cluster_version: 2 } });
+      return HttpResponse.json({
+        ok: true,
+        data: { undo_token: "t", person_id: 1, cluster_version: 2 },
+      });
     }),
   );
   renderReview();
   await expandReview();
   fireEvent.change(screen.getByRole("combobox"), { target: { value: "Mom" } });
-  fireEvent.click(await screen.findByRole("button", { name: /merge into mom/i }));
+  fireEvent.click(
+    await screen.findByRole("button", { name: /merge into mom/i }),
+  );
   // The acted-on cluster is gone; we're back on the grid.
   expect(await screen.findByTestId("review-grid")).toBeInTheDocument();
   expect(screen.queryByTestId("face-grid")).toBeNull();
@@ -168,15 +222,62 @@ test("the landing grid does not render the 'Seen in' video cards", async () => {
 test("general review: 'Best match' sorts groups by closest matching person", async () => {
   server.use(
     http.get("/api/clusters/review", () =>
-      HttpResponse.json({ ok: true, data: { items: [
-        { cluster_id: 1, version: 1, size: 10, status: "unreviewed", sample_crops: ["aa"], hero_sha: SHA, videos: 1, suggestions: [] },
-        { cluster_id: 3, version: 1, size: 8, status: "unreviewed", sample_crops: ["cc"], hero_sha: SHA, videos: 1, suggestions: [{ person_id: 2, name: "Dad", score: 0.7, confidence: "likely" }] },
-        { cluster_id: 2, version: 1, size: 5, status: "unreviewed", sample_crops: ["bb"], hero_sha: SHA, videos: 1, suggestions: [{ person_id: 1, name: "Mom", score: 0.95, confidence: "strong" }] },
-      ], next_cursor: null, total: 3 } })),
+      HttpResponse.json({
+        ok: true,
+        data: {
+          items: [
+            {
+              cluster_id: 1,
+              version: 1,
+              size: 10,
+              status: "unreviewed",
+              sample_crops: ["aa"],
+              hero_sha: SHA,
+              videos: 1,
+              suggestions: [],
+            },
+            {
+              cluster_id: 3,
+              version: 1,
+              size: 8,
+              status: "unreviewed",
+              sample_crops: ["cc"],
+              hero_sha: SHA,
+              videos: 1,
+              suggestions: [
+                { person_id: 2, name: "Dad", score: 0.7, confidence: "likely" },
+              ],
+            },
+            {
+              cluster_id: 2,
+              version: 1,
+              size: 5,
+              status: "unreviewed",
+              sample_crops: ["bb"],
+              hero_sha: SHA,
+              videos: 1,
+              suggestions: [
+                {
+                  person_id: 1,
+                  name: "Mom",
+                  score: 0.95,
+                  confidence: "strong",
+                },
+              ],
+            },
+          ],
+          next_cursor: null,
+          total: 3,
+        },
+      }),
+    ),
   );
   renderReview();
   await screen.findByTestId("review-grid");
-  const order = () => screen.getAllByTestId("review-tile").map((t) => t.getAttribute("aria-label") ?? "");
+  const order = () =>
+    screen
+      .getAllByTestId("review-tile")
+      .map((t) => t.getAttribute("aria-label") ?? "");
   // Default ("Largest") keeps the server order — biggest group first.
   expect(order()[0]).toMatch(/of 10 faces/);
   fireEvent.click(screen.getByRole("button", { name: /best match/i }));
@@ -187,10 +288,38 @@ test("general review: 'Best match' sorts groups by closest matching person", asy
 
 function queueWithStrongMatch() {
   return http.get("/api/clusters/review", () =>
-    HttpResponse.json({ ok: true, data: { items: [
-      { cluster_id: 1, version: 1, size: 10, status: "unreviewed", sample_crops: ["aa"], hero_sha: SHA, videos: 1, suggestions: [] },
-      { cluster_id: 2, version: 3, size: 5, status: "unreviewed", sample_crops: ["bb"], hero_sha: SHA, videos: 1, suggestions: [{ person_id: 7, name: "Mom", score: 0.95, confidence: "strong" }] },
-    ], next_cursor: null, total: 2 } }));
+    HttpResponse.json({
+      ok: true,
+      data: {
+        items: [
+          {
+            cluster_id: 1,
+            version: 1,
+            size: 10,
+            status: "unreviewed",
+            sample_crops: ["aa"],
+            hero_sha: SHA,
+            videos: 1,
+            suggestions: [],
+          },
+          {
+            cluster_id: 2,
+            version: 3,
+            size: 5,
+            status: "unreviewed",
+            sample_crops: ["bb"],
+            hero_sha: SHA,
+            videos: 1,
+            suggestions: [
+              { person_id: 7, name: "Mom", score: 0.95, confidence: "strong" },
+            ],
+          },
+        ],
+        next_cursor: null,
+        total: 2,
+      },
+    }),
+  );
 }
 
 test("'Most likely similar' toggle reveals a band of high-confidence groups and pulls them out of the grid", async () => {
@@ -202,9 +331,13 @@ test("'Most likely similar' toggle reveals a band of high-confidence groups and 
 
   fireEvent.click(screen.getByRole("button", { name: /most likely similar/i }));
   const band = await screen.findByTestId("most-likely-similar");
-  expect(within(band).getByRole("button", { name: /confirm mom/i })).toBeInTheDocument();
+  expect(
+    within(band).getByRole("button", { name: /confirm mom/i }),
+  ).toBeInTheDocument();
   // the strong-match group moves into the band, leaving only the un-matched one in the grid
-  await waitFor(() => expect(within(grid).getAllByTestId("review-tile")).toHaveLength(1));
+  await waitFor(() =>
+    expect(within(grid).getAllByTestId("review-tile")).toHaveLength(1),
+  );
 });
 
 test("'Most likely similar': Confirm names the group as its suggested person", async () => {
@@ -248,9 +381,15 @@ test("person-filtered landing: select multiple groups and bulk-name them as the 
   fireEvent.click(checks[0]);
   fireEvent.click(checks[1]);
   // The action bar offers a one-click bulk name as the filtered person.
-  fireEvent.click(await screen.findByRole("button", { name: /name 2 as mom/i }));
+  fireEvent.click(
+    await screen.findByRole("button", { name: /name 2 as mom/i }),
+  );
   await waitFor(() =>
-    expect(body).toEqual({ cluster_ids: [1, 2], versions: [1, 1], person_id: 1 }),
+    expect(body).toEqual({
+      cluster_ids: [1, 2],
+      versions: [1, 1],
+      person_id: 1,
+    }),
   );
 });
 
@@ -258,45 +397,81 @@ test("person-filtered landing: 'Select all' selects every group", async () => {
   renderReview("/review?person=1");
   await screen.findByTestId("review-grid");
   fireEvent.click(await screen.findByRole("button", { name: /select all/i }));
-  expect(await screen.findByRole("button", { name: /name 2 as mom/i })).toBeInTheDocument();
+  expect(
+    await screen.findByRole("button", { name: /name 2 as mom/i }),
+  ).toBeInTheDocument();
 });
 
 test("all faces start selected; clicking toggles one off", async () => {
   renderReview();
   const grid = await expandReview();
   await waitFor(() =>
-    expect(within(grid).getAllByRole("button").every((b) => b.getAttribute("aria-pressed") === "true")).toBe(true));
+    expect(
+      within(grid)
+        .getAllByRole("button")
+        .every((b) => b.getAttribute("aria-pressed") === "true"),
+    ).toBe(true),
+  );
   fireEvent.click(within(grid).getAllByRole("button")[0]);
-  expect(within(grid).getAllByRole("button")[0]).toHaveAttribute("aria-pressed", "false");
-  expect(screen.getByTestId("selection-count")).toHaveTextContent("1 of 2 selected");
+  expect(within(grid).getAllByRole("button")[0]).toHaveAttribute(
+    "aria-pressed",
+    "false",
+  );
+  expect(screen.getByTestId("selection-count")).toHaveTextContent(
+    "1 of 2 selected",
+  );
 });
 
 test("bulk tools: deselect all, select all, invert", async () => {
   renderReview();
   await expandReview();
-  await waitFor(() => expect(screen.getByTestId("selection-count")).toHaveTextContent("2 of 2 selected"));
+  await waitFor(() =>
+    expect(screen.getByTestId("selection-count")).toHaveTextContent(
+      "2 of 2 selected",
+    ),
+  );
 
   fireEvent.click(screen.getByRole("button", { name: /deselect all/i }));
-  expect(screen.getByTestId("selection-count")).toHaveTextContent("0 of 2 selected");
+  expect(screen.getByTestId("selection-count")).toHaveTextContent(
+    "0 of 2 selected",
+  );
 
   fireEvent.click(screen.getByRole("button", { name: /^select all$/i }));
-  expect(screen.getByTestId("selection-count")).toHaveTextContent("2 of 2 selected");
+  expect(screen.getByTestId("selection-count")).toHaveTextContent(
+    "2 of 2 selected",
+  );
 
-  fireEvent.click(within(screen.getByTestId("face-grid")).getAllByRole("button")[0]); // 1 of 2
-  fireEvent.click(screen.getByRole("button", { name: /invert/i }));                    // flip -> 1 of 2
-  expect(screen.getByTestId("selection-count")).toHaveTextContent("1 of 2 selected");
+  fireEvent.click(
+    within(screen.getByTestId("face-grid")).getAllByRole("button")[0],
+  ); // 1 of 2
+  fireEvent.click(screen.getByRole("button", { name: /invert/i })); // flip -> 1 of 2
+  expect(screen.getByTestId("selection-count")).toHaveTextContent(
+    "1 of 2 selected",
+  );
   // The previously-deselected face is now selected.
-  expect(within(screen.getByTestId("face-grid")).getAllByRole("button")[0]).toHaveAttribute("aria-pressed", "true");
+  expect(
+    within(screen.getByTestId("face-grid")).getAllByRole("button")[0],
+  ).toHaveAttribute("aria-pressed", "true");
 });
 
 test("keyboard 'A' selects all (in the expanded view)", async () => {
   renderReview();
   await expandReview();
-  await waitFor(() => expect(screen.getByTestId("selection-count")).toHaveTextContent("2 of 2 selected"));
+  await waitFor(() =>
+    expect(screen.getByTestId("selection-count")).toHaveTextContent(
+      "2 of 2 selected",
+    ),
+  );
   fireEvent.click(screen.getByRole("button", { name: /deselect all/i }));
-  expect(screen.getByTestId("selection-count")).toHaveTextContent("0 of 2 selected");
+  expect(screen.getByTestId("selection-count")).toHaveTextContent(
+    "0 of 2 selected",
+  );
   fireEvent.keyDown(document.body, { key: "a" });
-  await waitFor(() => expect(screen.getByTestId("selection-count")).toHaveTextContent("2 of 2 selected"));
+  await waitFor(() =>
+    expect(screen.getByTestId("selection-count")).toHaveTextContent(
+      "2 of 2 selected",
+    ),
+  );
 });
 
 test("loads ALL faces by paging through the cursor (no 50-cap)", async () => {
@@ -304,48 +479,89 @@ test("loads ALL faces by paging through the cursor (no 50-cap)", async () => {
     http.get("/api/clusters/:cid/faces", ({ request }) => {
       const cursor = new URL(request.url).searchParams.get("cursor");
       if (!cursor) {
-        return HttpResponse.json({ ok: true, data: {
-          faces: [{ id: 1, crop_sha: "a", det_score: 1 }, { id: 2, crop_sha: "b", det_score: 1 }],
-          next_cursor: "p2",
-        } });
+        return HttpResponse.json({
+          ok: true,
+          data: {
+            faces: [
+              { id: 1, crop_sha: "a", det_score: 1 },
+              { id: 2, crop_sha: "b", det_score: 1 },
+            ],
+            next_cursor: "p2",
+          },
+        });
       }
-      return HttpResponse.json({ ok: true, data: {
-        faces: [{ id: 3, crop_sha: "c", det_score: 1 }], next_cursor: null,
-      } });
+      return HttpResponse.json({
+        ok: true,
+        data: {
+          faces: [{ id: 3, crop_sha: "c", det_score: 1 }],
+          next_cursor: null,
+        },
+      });
     }),
   );
   renderReview();
   const grid = await expandReview();
-  await waitFor(() => expect(within(grid).getAllByRole("button")).toHaveLength(3));
-  await waitFor(() => expect(screen.getByTestId("selection-count")).toHaveTextContent("3 of 3 selected"));
+  await waitFor(() =>
+    expect(within(grid).getAllByRole("button")).toHaveLength(3),
+  );
+  await waitFor(() =>
+    expect(screen.getByTestId("selection-count")).toHaveTextContent(
+      "3 of 3 selected",
+    ),
+  );
 });
 
 test("the face grid paginates when a cluster has more than one page of faces", async () => {
   server.use(
     http.get("/api/clusters/:cid/faces", () =>
-      HttpResponse.json({ ok: true, data: {
-        faces: Array.from({ length: 50 }, (_, i) => ({ id: i + 1, crop_sha: "x", det_score: 1 })),
-        next_cursor: null,
-      } })),
+      HttpResponse.json({
+        ok: true,
+        data: {
+          faces: Array.from({ length: 50 }, (_, i) => ({
+            id: i + 1,
+            crop_sha: "x",
+            det_score: 1,
+          })),
+          next_cursor: null,
+        },
+      }),
+    ),
   );
   renderReview();
   const grid = await expandReview();
   // Page 1 shows the first 48 of 50 faces; selection still spans all 50.
-  await waitFor(() => expect(within(grid).getAllByRole("button")).toHaveLength(48));
-  await waitFor(() => expect(screen.getByTestId("selection-count")).toHaveTextContent("50 of 50 selected"));
+  await waitFor(() =>
+    expect(within(grid).getAllByRole("button")).toHaveLength(48),
+  );
+  await waitFor(() =>
+    expect(screen.getByTestId("selection-count")).toHaveTextContent(
+      "50 of 50 selected",
+    ),
+  );
   const pager = screen.getByRole("navigation", { name: /faces pagination/i });
   fireEvent.click(within(pager).getByRole("button", { name: "2" }));
-  await waitFor(() => expect(within(grid).getAllByRole("button")).toHaveLength(2));
+  await waitFor(() =>
+    expect(within(grid).getAllByRole("button")).toHaveLength(2),
+  );
 });
 
 test("the 'Seen in' videos paginate when a cluster appears in many videos", async () => {
   server.use(
     http.get("/api/clusters/:cid/videos", () =>
-      HttpResponse.json({ ok: true, data: {
-        videos: Array.from({ length: 15 }, (_, i) => ({
-          id: i + 1, filename: `clip-${i + 1}.mp4`, thumb_sha: null, status: "ready", playable: true, duration: 1,
-        })),
-      } })),
+      HttpResponse.json({
+        ok: true,
+        data: {
+          videos: Array.from({ length: 15 }, (_, i) => ({
+            id: i + 1,
+            filename: `clip-${i + 1}.mp4`,
+            thumb_sha: null,
+            status: "ready",
+            playable: true,
+            duration: 1,
+          })),
+        },
+      }),
+    ),
   );
   renderReview();
   await expandReview();
@@ -353,9 +569,13 @@ test("the 'Seen in' videos paginate when a cluster appears in many videos", asyn
   expect(within(seenIn).getByText(/seen in 15 videos/i)).toBeInTheDocument();
   expect(within(seenIn).getByText("clip-1.mp4")).toBeInTheDocument();
   expect(within(seenIn).queryByText("clip-13.mp4")).toBeNull();
-  const pager = within(seenIn).getByRole("navigation", { name: /videos pagination/i });
+  const pager = within(seenIn).getByRole("navigation", {
+    name: /videos pagination/i,
+  });
   fireEvent.click(within(pager).getByRole("button", { name: "2" }));
-  await waitFor(() => expect(within(seenIn).getByText("clip-13.mp4")).toBeInTheDocument());
+  await waitFor(() =>
+    expect(within(seenIn).getByText("clip-13.mp4")).toBeInTheDocument(),
+  );
   expect(within(seenIn).queryByText("clip-1.mp4")).toBeNull();
 });
 
@@ -364,54 +584,97 @@ test("name / skip / not-a-person live in the sticky actions panel", async () => 
   await expandReview();
   const panel = screen.getByTestId("review-actions");
   expect(within(panel).getByRole("combobox")).toBeInTheDocument();
-  expect(within(panel).getByRole("button", { name: /skip/i })).toBeInTheDocument();
-  expect(within(panel).getByRole("button", { name: /not a person/i })).toBeInTheDocument();
+  expect(
+    within(panel).getByRole("button", { name: /skip/i }),
+  ).toBeInTheDocument();
+  expect(
+    within(panel).getByRole("button", { name: /not a person/i }),
+  ).toBeInTheDocument();
 });
 
 test("Merge: matching an existing person posts person_id + face_ids and toasts undo", async () => {
   let named: unknown = null;
-  server.use(http.post("/api/clusters/1/name", async ({ request }) => {
-    named = await request.json();
-    return HttpResponse.json({ ok: true, data: { undo_token: "t1", person_id: 1, cluster_version: 2 } });
-  }));
+  server.use(
+    http.post("/api/clusters/1/name", async ({ request }) => {
+      named = await request.json();
+      return HttpResponse.json({
+        ok: true,
+        data: { undo_token: "t1", person_id: 1, cluster_version: 2 },
+      });
+    }),
+  );
   renderReview();
   await expandReview();
-  await waitFor(() => expect(screen.getByTestId("selection-count")).toHaveTextContent("2 of 2 selected"));
+  await waitFor(() =>
+    expect(screen.getByTestId("selection-count")).toHaveTextContent(
+      "2 of 2 selected",
+    ),
+  );
   fireEvent.change(screen.getByRole("combobox"), { target: { value: "Mom" } });
-  fireEvent.click(await screen.findByRole("button", { name: /merge into mom/i }));
-  await waitFor(() => expect(named).toEqual({ version: 1, person_id: 1, face_ids: [1, 2] }));
-  expect(await screen.findByRole("button", { name: /undo/i })).toBeInTheDocument();
+  fireEvent.click(
+    await screen.findByRole("button", { name: /merge into mom/i }),
+  );
+  await waitFor(() =>
+    expect(named).toEqual({ version: 1, person_id: 1, face_ids: [1, 2] }),
+  );
+  expect(
+    await screen.findByRole("button", { name: /undo/i }),
+  ).toBeInTheDocument();
 });
 
 test("Name new: deselecting a face passes only the selected face_ids on confirm", async () => {
   let named: unknown = null;
-  server.use(http.post("/api/clusters/1/name", async ({ request }) => {
-    named = await request.json();
-    return HttpResponse.json({ ok: true, data: { undo_token: "t1", person_id: 9, cluster_version: 2 } });
-  }));
+  server.use(
+    http.post("/api/clusters/1/name", async ({ request }) => {
+      named = await request.json();
+      return HttpResponse.json({
+        ok: true,
+        data: { undo_token: "t1", person_id: 9, cluster_version: 2 },
+      });
+    }),
+  );
   renderReview();
   const grid = await expandReview();
-  await waitFor(() => expect(screen.getByTestId("selection-count")).toHaveTextContent("2 of 2 selected"));
-  fireEvent.click(within(grid).getAllByRole("button")[1]);   // deselect face 2
-  fireEvent.change(screen.getByRole("combobox"), { target: { value: "Newbie" } });
+  await waitFor(() =>
+    expect(screen.getByTestId("selection-count")).toHaveTextContent(
+      "2 of 2 selected",
+    ),
+  );
+  fireEvent.click(within(grid).getAllByRole("button")[1]); // deselect face 2
+  fireEvent.change(screen.getByRole("combobox"), {
+    target: { value: "Newbie" },
+  });
   fireEvent.click(screen.getByRole("button", { name: /name 1 selected/i }));
-  await waitFor(() => expect(named).toEqual({ version: 1, name: "Newbie", face_ids: [1] }));
+  await waitFor(() =>
+    expect(named).toEqual({ version: 1, name: "Newbie", face_ids: [1] }),
+  );
 });
 
 test("keyboard pick: ArrowDown + Enter merges the highlighted person with face_ids", async () => {
   let named: unknown = null;
-  server.use(http.post("/api/clusters/1/name", async ({ request }) => {
-    named = await request.json();
-    return HttpResponse.json({ ok: true, data: { undo_token: "t1", person_id: 1, cluster_version: 2 } });
-  }));
+  server.use(
+    http.post("/api/clusters/1/name", async ({ request }) => {
+      named = await request.json();
+      return HttpResponse.json({
+        ok: true,
+        data: { undo_token: "t1", person_id: 1, cluster_version: 2 },
+      });
+    }),
+  );
   renderReview();
   await expandReview();
-  await waitFor(() => expect(screen.getByTestId("selection-count")).toHaveTextContent("2 of 2 selected"));
+  await waitFor(() =>
+    expect(screen.getByTestId("selection-count")).toHaveTextContent(
+      "2 of 2 selected",
+    ),
+  );
   const input = screen.getByRole("combobox");
   fireEvent.change(input, { target: { value: "Mom" } });
   fireEvent.keyDown(input, { key: "ArrowDown" });
   fireEvent.keyDown(input, { key: "Enter" });
-  await waitFor(() => expect(named).toEqual({ version: 1, person_id: 1, face_ids: [1, 2] }));
+  await waitFor(() =>
+    expect(named).toEqual({ version: 1, person_id: 1, face_ids: [1, 2] }),
+  );
 });
 
 test("Same as previous: after naming, a one-click quick action re-uses that person", async () => {
@@ -419,7 +682,10 @@ test("Same as previous: after naming, a one-click quick action re-uses that pers
   server.use(
     http.post("/api/clusters/:cid/name", async ({ request }) => {
       bodies.push((await request.json()) as Record<string, unknown>);
-      return HttpResponse.json({ ok: true, data: { undo_token: "t", person_id: 1, cluster_version: 2 } });
+      return HttpResponse.json({
+        ok: true,
+        data: { undo_token: "t", person_id: 1, cluster_version: 2 },
+      });
     }),
     queueOf({ id: 1 }, { id: 2 }),
   );
@@ -427,7 +693,9 @@ test("Same as previous: after naming, a one-click quick action re-uses that pers
   // Open cluster 1 and name it Mom.
   await expandReview();
   fireEvent.change(screen.getByRole("combobox"), { target: { value: "Mom" } });
-  fireEvent.click(await screen.findByRole("button", { name: /merge into mom/i }));
+  fireEvent.click(
+    await screen.findByRole("button", { name: /merge into mom/i }),
+  );
   await waitFor(() => expect(bodies.length).toBe(1));
   // Back on the grid. Open the remaining group and use the "Same as" quick action.
   const grid = await screen.findByTestId("review-grid");
@@ -450,7 +718,11 @@ test("Skip advances to the next group; Skipped menu jumps back", async () => {
   // Skip collapses back to the grid, advancing the pointer to cluster 2.
   await screen.findByTestId("review-grid");
   // Re-open the now-current group and confirm the nav shows group 2 + a skipped entry.
-  fireEvent.click(within(await screen.findByTestId("review-grid")).getAllByTestId("review-tile")[1]);
+  fireEvent.click(
+    within(await screen.findByTestId("review-grid")).getAllByTestId(
+      "review-tile",
+    )[1],
+  );
   await screen.findByTestId("face-grid");
   const nav = screen.getByTestId("review-nav");
   expect(within(nav).getByText(/group 2 of 2/i)).toBeInTheDocument();
@@ -473,8 +745,12 @@ test("prev/next navigation moves the pointer inside the expanded view", async ()
 
 test("Not a person posts, toasts, and returns to the grid", async () => {
   let hit = false;
-  server.use(http.post("/api/clusters/1/not-a-person", () => { hit = true;
-    return HttpResponse.json({ ok: true, data: { undo_token: "t2" } }); }));
+  server.use(
+    http.post("/api/clusters/1/not-a-person", () => {
+      hit = true;
+      return HttpResponse.json({ ok: true, data: { undo_token: "t2" } });
+    }),
+  );
   renderReview();
   await expandReview();
   fireEvent.click(screen.getByRole("button", { name: /not a person/i }));
@@ -483,18 +759,32 @@ test("Not a person posts, toasts, and returns to the grid", async () => {
 });
 
 test("a 409 reloads the queue and toasts without an undo", async () => {
-  server.use(http.post("/api/clusters/1/not-a-person", () =>
-    HttpResponse.json({ ok: false, error: { code: "cluster_superseded", message: "stale" } }, { status: 409 })));
+  server.use(
+    http.post("/api/clusters/1/not-a-person", () =>
+      HttpResponse.json(
+        { ok: false, error: { code: "cluster_superseded", message: "stale" } },
+        { status: 409 },
+      ),
+    ),
+  );
   renderReview();
   await expandReview();
   fireEvent.click(screen.getByRole("button", { name: /not a person/i }));
-  expect(await screen.findByText(/changed|moved on|reload/i)).toBeInTheDocument();
+  expect(
+    await screen.findByText(/changed|moved on|reload/i),
+  ).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: /undo/i })).toBeNull();
 });
 
 test("empty queue shows the all-caught-up state", async () => {
-  server.use(http.get("/api/clusters/review", () =>
-    HttpResponse.json({ ok: true, data: { items: [], next_cursor: null, total: 0 } })));
+  server.use(
+    http.get("/api/clusters/review", () =>
+      HttpResponse.json({
+        ok: true,
+        data: { items: [], next_cursor: null, total: 0 },
+      }),
+    ),
+  );
   renderReview();
   expect(await screen.findByTestId("empty-state")).toBeInTheDocument();
 });
@@ -524,21 +814,48 @@ test("accepting a suggestion names the cluster with that person_id", async () =>
   let body: Record<string, unknown> | null = null;
   server.use(
     http.get("/api/clusters/review", () =>
-      HttpResponse.json({ ok: true, data: {
-        items: [{
-          cluster_id: 1, version: 4, size: 5, status: "unreviewed",
-          sample_crops: ["aa"], hero_sha: SHA, videos: 1,
-          suggestions: [{ person_id: 9, name: "Mom", score: 0.41, confidence: "likely" }],
-        }],
-        next_cursor: null, total: 1,
-      } })),
+      HttpResponse.json({
+        ok: true,
+        data: {
+          items: [
+            {
+              cluster_id: 1,
+              version: 4,
+              size: 5,
+              status: "unreviewed",
+              sample_crops: ["aa"],
+              hero_sha: SHA,
+              videos: 1,
+              suggestions: [
+                {
+                  person_id: 9,
+                  name: "Mom",
+                  score: 0.41,
+                  confidence: "likely",
+                },
+              ],
+            },
+          ],
+          next_cursor: null,
+          total: 1,
+        },
+      }),
+    ),
     http.get("/api/clusters/:cid/faces", () =>
-      HttpResponse.json({ ok: true, data: {
-        faces: [{ id: 100, crop_sha: "aa", det_score: 0.9 }], next_cursor: null,
-      } })),
+      HttpResponse.json({
+        ok: true,
+        data: {
+          faces: [{ id: 100, crop_sha: "aa", det_score: 0.9 }],
+          next_cursor: null,
+        },
+      }),
+    ),
     http.post("/api/clusters/:cid/name", async ({ request }) => {
       body = (await request.json()) as Record<string, unknown>;
-      return HttpResponse.json({ ok: true, data: { undo_token: "t", person_id: 9, cluster_version: 5 } });
+      return HttpResponse.json({
+        ok: true,
+        data: { undo_token: "t", person_id: 9, cluster_version: 5 },
+      });
     }),
   );
   renderReview();
@@ -550,33 +867,65 @@ test("accepting a suggestion names the cluster with that person_id", async () =>
 });
 
 test("grid tile shows a top-1 suggestion hint chip", async () => {
-  server.use(http.get("/api/clusters/review", () =>
-    HttpResponse.json({ ok: true, data: {
-      items: [{
-        cluster_id: 1, version: 1, size: 5, status: "unreviewed",
-        sample_crops: ["aa"], hero_sha: SHA, videos: 1,
-        suggestions: [
-          { person_id: 9, name: "Mom", score: 0.41, confidence: "likely" },
-          { person_id: 8, name: "Aunt", score: 0.33, confidence: "possible" },
-        ],
-      }],
-      next_cursor: null, total: 1,
-    } })));
+  server.use(
+    http.get("/api/clusters/review", () =>
+      HttpResponse.json({
+        ok: true,
+        data: {
+          items: [
+            {
+              cluster_id: 1,
+              version: 1,
+              size: 5,
+              status: "unreviewed",
+              sample_crops: ["aa"],
+              hero_sha: SHA,
+              videos: 1,
+              suggestions: [
+                {
+                  person_id: 9,
+                  name: "Mom",
+                  score: 0.41,
+                  confidence: "likely",
+                },
+                {
+                  person_id: 8,
+                  name: "Aunt",
+                  score: 0.33,
+                  confidence: "possible",
+                },
+              ],
+            },
+          ],
+          next_cursor: null,
+          total: 1,
+        },
+      }),
+    ),
+  );
   renderReview();
   const grid = await screen.findByTestId("review-grid");
-  expect(within(grid).getByTestId("suggestion-hint")).toHaveTextContent("Likely Mom");
+  expect(within(grid).getByTestId("suggestion-hint")).toHaveTextContent(
+    "Likely Mom",
+  );
 });
 
 test("clicking Undo calls the API and clears the toast", async () => {
   let undone = false;
-  server.use(http.post("/api/actions/undo", () => { undone = true;
-    return HttpResponse.json({ ok: true, data: { undone: "name" } }); }));
+  server.use(
+    http.post("/api/actions/undo", () => {
+      undone = true;
+      return HttpResponse.json({ ok: true, data: { undone: "name" } });
+    }),
+  );
   renderReview();
   await expandReview();
   fireEvent.click(screen.getByRole("button", { name: /not a person/i }));
   fireEvent.click(await screen.findByRole("button", { name: /undo/i }));
   await waitFor(() => expect(undone).toBe(true));
-  await waitFor(() => expect(screen.queryByRole("button", { name: /undo/i })).toBeNull());
+  await waitFor(() =>
+    expect(screen.queryByRole("button", { name: /undo/i })).toBeNull(),
+  );
 });
 
 // ---------------------------------------------------------------------------
@@ -585,7 +934,9 @@ test("clicking Undo calls the API and clears the toast", async () => {
 
 function renderReviewWithRouter(initial: string) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const r = createMemoryRouter([{ path: "/review", element: <Review /> }], { initialEntries: [initial] });
+  const r = createMemoryRouter([{ path: "/review", element: <Review /> }], {
+    initialEntries: [initial],
+  });
   return render(
     <ThemeProvider>
       <QueryClientProvider client={qc}>
@@ -600,11 +951,27 @@ test("review page with ?person filters the queue and shows a clearable chip", as
   let seenUrl = "";
   server.use(
     http.get("*/api/people", () =>
-      HttpResponse.json({ ok: true, data: { items: [
-        { id: 3, name: "Mom", cover_face_id: null, cover_crop_sha: null, video_count: 5 }] } })),
+      HttpResponse.json({
+        ok: true,
+        data: {
+          items: [
+            {
+              id: 3,
+              name: "Mom",
+              cover_face_id: null,
+              cover_crop_sha: null,
+              video_count: 5,
+            },
+          ],
+        },
+      }),
+    ),
     http.get("*/api/clusters/review", ({ request }) => {
       seenUrl = request.url;
-      return HttpResponse.json({ ok: true, data: { items: [], next_cursor: null, total: 0 } });
+      return HttpResponse.json({
+        ok: true,
+        data: { items: [], next_cursor: null, total: 0 },
+      });
     }),
   );
   renderReviewWithRouter("/review?person=3");
@@ -612,5 +979,8 @@ test("review page with ?person filters the queue and shows a clearable chip", as
   expect(chip).toHaveTextContent("Mom");
   expect(seenUrl).toContain("suggested_person=3");
   // the clear control returns to the unfiltered review
-  expect(screen.getByRole("link", { name: /clear/i })).toHaveAttribute("href", "/review");
+  expect(screen.getByRole("link", { name: /clear/i })).toHaveAttribute(
+    "href",
+    "/review",
+  );
 });

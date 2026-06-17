@@ -1,7 +1,7 @@
-import type { ReactNode } from "react";
-import { renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { http, HttpResponse } from "msw";
+import { renderHook, waitFor } from "@testing-library/react";
+import { HttpResponse, http } from "msw";
+import type { ReactNode } from "react";
 import { expect, test } from "vitest";
 import { server } from "../../../mocks/server";
 import { useReviewQueue } from "../review";
@@ -13,10 +13,15 @@ function wrapper({ children }: { children: ReactNode }) {
 
 test("useReviewQueue passes suggested_person to the API and returns its total", async () => {
   let seenUrl = "";
-  server.use(http.get("*/api/clusters/review", ({ request }) => {
-    seenUrl = request.url;
-    return HttpResponse.json({ ok: true, data: { items: [], next_cursor: null, total: 4 } });
-  }));
+  server.use(
+    http.get("*/api/clusters/review", ({ request }) => {
+      seenUrl = request.url;
+      return HttpResponse.json({
+        ok: true,
+        data: { items: [], next_cursor: null, total: 4 },
+      });
+    }),
+  );
   const { result } = renderHook(() => useReviewQueue(7), { wrapper });
   await waitFor(() => expect(result.current.total).toBe(4));
   expect(seenUrl).toContain("suggested_person=7");

@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
 import { fetchProgress } from "../../lib/api/client";
 import type { ProgressSnapshot } from "../../lib/api/models";
 import { useJobsSummary } from "./jobs";

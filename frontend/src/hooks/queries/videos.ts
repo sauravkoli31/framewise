@@ -1,10 +1,10 @@
-import { useCallback } from "react";
 import {
   keepPreviousData,
   useMutation,
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
+import { useCallback } from "react";
 import {
   fetchFeed,
   fetchVideo,
@@ -112,7 +112,13 @@ export type UntagSel = { person_id?: number; cluster_id?: number };
 /** Untag a person/group from a video; refreshes the video's people + detail. */
 export function useUntagFromVideo(
   id: number,
-  opts: { onSuccess: (r: { undo_token: string; untagged: number }, sel: UntagSel) => void; onError: (e: unknown) => void },
+  opts: {
+    onSuccess: (
+      r: { undo_token: string; untagged: number },
+      sel: UntagSel,
+    ) => void;
+    onError: (e: unknown) => void;
+  },
 ) {
   const qc = useQueryClient();
   return useMutation({

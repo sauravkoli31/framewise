@@ -16,13 +16,23 @@ describe("pageRange", () => {
   });
 
   test("ellipsis on both sides in the middle", () => {
-    expect(pageRange(10, 20)).toEqual([1, "ellipsis", 9, 10, 11, "ellipsis", 20]);
+    expect(pageRange(10, 20)).toEqual([
+      1,
+      "ellipsis",
+      9,
+      10,
+      11,
+      "ellipsis",
+      20,
+    ]);
   });
 });
 
 describe("Pagination", () => {
   test("renders nothing when there is only one page", () => {
-    const { container } = render(<Pagination page={1} pages={1} onPageChange={() => {}} />);
+    const { container } = render(
+      <Pagination page={1} pages={1} onPageChange={() => {}} />,
+    );
     expect(container).toBeEmptyDOMElement();
   });
 
@@ -51,6 +61,9 @@ describe("Pagination", () => {
 
   test("the current page is marked aria-current", () => {
     render(<Pagination page={2} pages={5} onPageChange={() => {}} />);
-    expect(screen.getByRole("button", { name: "2" })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("button", { name: "2" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
   });
 });

@@ -1,10 +1,10 @@
 import { NavLink, Outlet } from "react-router-dom";
+import { Badge } from "@/components/ui/badge";
+import { Toaster } from "@/components/ui/sonner";
+import { Brandmark } from "../components/Brandmark";
 import { JobsIndicator } from "../components/JobsIndicator";
 import { ThemeToggle } from "../components/ThemeToggle";
-import { Brandmark } from "../components/Brandmark";
 import { useReviewTotal } from "../hooks/queries/review";
-import { Toaster } from "@/components/ui/sonner";
-import { Badge } from "@/components/ui/badge";
 
 // active underline sits on the header's bottom border: py-4 (16px) + 1px border + 2px
 const link = ({ isActive }: { isActive: boolean }) =>
@@ -25,9 +25,15 @@ export function Shell() {
           <Brandmark className="text-primary" /> Framewise
         </span>
         <nav className="flex gap-7">
-          <NavLink to="/" end className={link}>Home</NavLink>
-          <NavLink to="/library" className={link}>Library</NavLink>
-          <NavLink to="/people" className={link}>People</NavLink>
+          <NavLink to="/" end className={link}>
+            Home
+          </NavLink>
+          <NavLink to="/library" className={link}>
+            Library
+          </NavLink>
+          <NavLink to="/people" className={link}>
+            People
+          </NavLink>
           <NavLink to="/review" className={link}>
             <span className="inline-flex items-center gap-1.5">
               Review
@@ -37,14 +43,22 @@ export function Shell() {
                   className="min-w-[1.25rem] bg-primary px-1.5 text-[13px] font-semibold text-primary-foreground"
                 >
                   <span aria-hidden="true">{reviewTotal}</span>
-                  <span className="sr-only">{reviewTotal} groups to review</span>
+                  <span className="sr-only">
+                    {reviewTotal} groups to review
+                  </span>
                 </Badge>
               )}
             </span>
           </NavLink>
-          <NavLink to="/activity" className={link}>Activity</NavLink>
-          <NavLink to="/processing" className={link}>Processing</NavLink>
-          <NavLink to="/settings" className={link}>Settings</NavLink>
+          <NavLink to="/activity" className={link}>
+            Activity
+          </NavLink>
+          <NavLink to="/processing" className={link}>
+            Processing
+          </NavLink>
+          <NavLink to="/settings" className={link}>
+            Settings
+          </NavLink>
         </nav>
         <div className="ml-auto flex items-center gap-4">
           <JobsIndicator />

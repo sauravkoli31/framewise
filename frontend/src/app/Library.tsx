@@ -1,14 +1,14 @@
-import { useSearchParams } from "react-router-dom";
 import { useCallback, useMemo } from "react";
+import { useSearchParams } from "react-router-dom";
+import { PeopleStrip } from "../components/PeopleStrip";
+import { PersonReviewBanner } from "../components/PersonReviewBanner";
 import { SearchBar } from "../components/SearchBar";
-import { TypeFilter } from "../components/TypeFilter";
 import { SizeFilter } from "../components/SizeFilter";
 import { SortMenu } from "../components/SortMenu";
-import { PeopleStrip } from "../components/PeopleStrip";
+import { TypeFilter } from "../components/TypeFilter";
 import { VideoResults } from "../components/VideoResults";
-import { PersonReviewBanner } from "../components/PersonReviewBanner";
 import type { VideoFilters } from "../lib/api/models";
-import { filtersFromParams, DEFAULT_SORT } from "../lib/videoFilters";
+import { DEFAULT_SORT, filtersFromParams } from "../lib/videoFilters";
 
 export function Library() {
   const [params, setParams] = useSearchParams();
@@ -56,11 +56,13 @@ export function Library() {
           if (merged.q) next.set("q", merged.q);
           else next.delete("q");
 
-          if (merged.sort && merged.sort !== DEFAULT_SORT) next.set("sort", merged.sort);
+          if (merged.sort && merged.sort !== DEFAULT_SORT)
+            next.set("sort", merged.sort);
           else next.delete("sort");
 
           // match only matters when 2+ entities are selected.
-          const entityCount = (merged.people?.length ?? 0) + (merged.clusters?.length ?? 0);
+          const entityCount =
+            (merged.people?.length ?? 0) + (merged.clusters?.length ?? 0);
           if (entityCount >= 2 && merged.match) next.set("match", merged.match);
           else next.delete("match");
 
@@ -77,7 +79,9 @@ export function Library() {
       {/* Page header */}
       <div className="space-y-0.5">
         <p className="text-eyebrow">Video library</p>
-        <h1 className="font-display text-3xl font-bold tracking-tight">Library</h1>
+        <h1 className="font-display text-3xl font-bold tracking-tight">
+          Library
+        </h1>
       </div>
 
       {/* Toolbar row: search + filter/sort chips */}
@@ -93,9 +97,14 @@ export function Library() {
           <SizeFilter
             sizeMin={filters.size_min}
             sizeMax={filters.size_max}
-            onChange={({ size_min, size_max }) => update({ size_min, size_max })}
+            onChange={({ size_min, size_max }) =>
+              update({ size_min, size_max })
+            }
           />
-          <SortMenu value={filters.sort ?? DEFAULT_SORT} onChange={(sort) => update({ sort })} />
+          <SortMenu
+            value={filters.sort ?? DEFAULT_SORT}
+            onChange={(sort) => update({ sort })}
+          />
         </div>
       </div>
 
@@ -103,7 +112,9 @@ export function Library() {
         people={filters.people ?? []}
         clusters={filters.clusters ?? []}
         match={filters.match ?? "AND"}
-        onChange={({ people, clusters, match }) => update({ people, clusters, match })}
+        onChange={({ people, clusters, match }) =>
+          update({ people, clusters, match })
+        }
       />
 
       {filters.people?.length === 1 && !filters.clusters?.length && (

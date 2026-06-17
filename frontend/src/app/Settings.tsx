@@ -2,19 +2,35 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { useSources, useAddSource, useRescanSource, useRebuildSource, useDeleteSource } from "../hooks/queries/sources";
+import { ConfirmDialog } from "../components/ConfirmDialog";
 import { HardwareStatus } from "../components/HardwareStatus";
 import { MlProcessingPanel } from "../components/MlProcessingPanel";
 import { ThemeToggle } from "../components/ThemeToggle";
-import { ConfirmDialog } from "../components/ConfirmDialog";
+import {
+  useAddSource,
+  useDeleteSource,
+  useRebuildSource,
+  useRescanSource,
+  useSources,
+} from "../hooks/queries/sources";
 
 // ── Shared panel wrapper ────────────────────────────────────────────────────
-function Panel({ label, title, children }: { label: string; title: string; children: React.ReactNode }) {
+function Panel({
+  label,
+  title,
+  children,
+}: {
+  label: string;
+  title: string;
+  children: React.ReactNode;
+}) {
   return (
     <section className="bg-card border border-border rounded-[10px] p-5 space-y-4">
       <div>
         <p className="text-eyebrow mb-0.5">{label}</p>
-        <h2 className="font-display text-lg font-bold tracking-tight">{title}</h2>
+        <h2 className="font-display text-lg font-bold tracking-tight">
+          {title}
+        </h2>
       </div>
       {children}
     </section>
@@ -28,23 +44,35 @@ export function Settings() {
 
   const { data } = useSources();
   const add = useAddSource({
-    onSuccess: () => { setSubPath(""); setLabel(""); setErr(null); toast.success("Source added"); },
+    onSuccess: () => {
+      setSubPath("");
+      setLabel("");
+      setErr(null);
+      toast.success("Source added");
+    },
     onError: (e: unknown) => setErr((e as Error).message),
   });
   const rescan = useRescanSource({
     onSuccess: () => toast.success("Rescan started"),
-    onError: (e: unknown) => toast.error(`Rescan failed: ${(e as Error).message}`),
+    onError: (e: unknown) =>
+      toast.error(`Rescan failed: ${(e as Error).message}`),
   });
   const rebuild = useRebuildSource({
     onSuccess: () => toast.success("Rebuild started"),
-    onError: (e: unknown) => toast.error(`Rebuild failed: ${(e as Error).message}`),
+    onError: (e: unknown) =>
+      toast.error(`Rebuild failed: ${(e as Error).message}`),
   });
   const del = useDeleteSource({
     onSuccess: () => toast.success("Source deleted"),
-    onError: (e: unknown) => toast.error(`Delete failed: ${(e as Error).message}`),
+    onError: (e: unknown) =>
+      toast.error(`Delete failed: ${(e as Error).message}`),
   });
 
-  const [pending, setPending] = useState<{ kind: "delete" | "rebuild"; id: number; label: string } | null>(null);
+  const [pending, setPending] = useState<{
+    kind: "delete" | "rebuild";
+    id: number;
+    label: string;
+  } | null>(null);
 
   const sources = data?.items ?? [];
 
@@ -53,7 +81,9 @@ export function Settings() {
       {/* Page header */}
       <div>
         <p className="text-eyebrow mb-1">Configuration</p>
-        <h1 className="font-display text-2xl font-bold tracking-tight">Settings</h1>
+        <h1 className="font-display text-2xl font-bold tracking-tight">
+          Settings
+        </h1>
       </div>
 
       {/* ── Appearance ─────────────────────────────────────────────────── */}
@@ -61,7 +91,9 @@ export function Settings() {
         <div className="flex items-center justify-between gap-4">
           <div>
             <p className="text-sm font-medium">Color theme</p>
-            <p className="text-meta mt-0.5">Switch between light and dark mode.</p>
+            <p className="text-meta mt-0.5">
+              Switch between light and dark mode.
+            </p>
           </div>
           <ThemeToggle />
         </div>
@@ -71,24 +103,45 @@ export function Settings() {
       <Panel label="Sources" title="Video libraries">
         <ul className="space-y-2">
           {sources.map((s) => (
-            <li key={s.id} className="flex items-center justify-between rounded-lg border border-border bg-muted/30 px-4 py-3">
+            <li
+              key={s.id}
+              className="flex items-center justify-between rounded-lg border border-border bg-muted/30 px-4 py-3"
+            >
               <div>
                 <p className="text-sm font-medium">{s.label}</p>
-                <p className="text-meta mt-0.5">{s.root_path} · {s.status}</p>
+                <p className="text-meta mt-0.5">
+                  {s.root_path} · {s.status}
+                </p>
               </div>
               <div className="flex gap-2">
-                <Button type="button" variant="outline" size="sm"
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
                   onClick={() => rescan.mutate(s.id)}
-                  title="Pick up newly added or removed files (keeps existing data)">
+                  title="Pick up newly added or removed files (keeps existing data)"
+                >
                   Rescan
                 </Button>
-                <Button type="button" variant="outline" size="sm"
-                  onClick={() => setPending({ kind: "rebuild", id: s.id, label: s.label })}
-                  title="Purge all indexed data and re-process from scratch">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() =>
+                    setPending({ kind: "rebuild", id: s.id, label: s.label })
+                  }
+                  title="Purge all indexed data and re-process from scratch"
+                >
                   Rebuild
                 </Button>
-                <Button type="button" variant="destructive" size="sm"
-                  onClick={() => setPending({ kind: "delete", id: s.id, label: s.label })}>
+                <Button
+                  type="button"
+                  variant="destructive"
+                  size="sm"
+                  onClick={() =>
+                    setPending({ kind: "delete", id: s.id, label: s.label })
+                  }
+                >
                   Delete
                 </Button>
               </div>
@@ -102,19 +155,37 @@ export function Settings() {
 
       {/* ── Add source ─────────────────────────────────────────────────── */}
       <Panel label="Sources" title="Add a source">
-        <form onSubmit={(e) => { e.preventDefault(); add.mutate({ sub_path: subPath, label }); }} className="space-y-3">
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            add.mutate({ sub_path: subPath, label });
+          }}
+          className="space-y-3"
+        >
           <label htmlFor="source-path" className="block text-sm">
             Folder (under the configured media roots)
-            <Input id="source-path" value={subPath} onChange={(e) => setSubPath(e.target.value)}
-              className="mt-1" placeholder="home/2024" />
+            <Input
+              id="source-path"
+              value={subPath}
+              onChange={(e) => setSubPath(e.target.value)}
+              className="mt-1"
+              placeholder="home/2024"
+            />
           </label>
           <label htmlFor="source-label" className="block text-sm">
             Label
-            <Input id="source-label" value={label} onChange={(e) => setLabel(e.target.value)}
-              className="mt-1" placeholder="Home videos" />
+            <Input
+              id="source-label"
+              value={label}
+              onChange={(e) => setLabel(e.target.value)}
+              className="mt-1"
+              placeholder="Home videos"
+            />
           </label>
           {err && <p className="text-sm text-destructive">{err}</p>}
-          <Button type="submit" disabled={add.isPending || !subPath || !label}>Add source</Button>
+          <Button type="submit" disabled={add.isPending || !subPath || !label}>
+            Add source
+          </Button>
         </form>
       </Panel>
 
@@ -128,13 +199,23 @@ export function Settings() {
 
       <ConfirmDialog
         open={pending !== null}
-        onOpenChange={(o) => { if (!o) setPending(null); }}
+        onOpenChange={(o) => {
+          if (!o) setPending(null);
+        }}
         destructive={pending?.kind === "delete"}
-        title={pending?.kind === "delete" ? `Delete "${pending.label}"?` : `Rebuild "${pending?.label ?? ""}"?`}
-        description={pending?.kind === "delete"
-          ? "This removes all indexed data for the source. Your video files are NOT touched."
-          : "This purges all of the source's indexed data and re-processes every file from scratch."}
-        confirmLabel={pending?.kind === "delete" ? "Delete source" : "Rebuild source"}
+        title={
+          pending?.kind === "delete"
+            ? `Delete "${pending.label}"?`
+            : `Rebuild "${pending?.label ?? ""}"?`
+        }
+        description={
+          pending?.kind === "delete"
+            ? "This removes all indexed data for the source. Your video files are NOT touched."
+            : "This purges all of the source's indexed data and re-processes every file from scratch."
+        }
+        confirmLabel={
+          pending?.kind === "delete" ? "Delete source" : "Rebuild source"
+        }
         onConfirm={() => {
           if (pending?.kind === "delete") del.mutate(pending.id);
           else if (pending?.kind === "rebuild") rebuild.mutate(pending.id);

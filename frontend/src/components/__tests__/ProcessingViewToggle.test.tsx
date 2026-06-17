@@ -4,8 +4,14 @@ import { ProcessingViewToggle } from "../ProcessingViewToggle";
 
 test("marks the active view with aria-pressed", () => {
   render(<ProcessingViewToggle value="list" onChange={() => {}} />);
-  expect(screen.getByTestId("view-list")).toHaveAttribute("aria-pressed", "true");
-  expect(screen.getByTestId("view-grid")).toHaveAttribute("aria-pressed", "false");
+  expect(screen.getByTestId("view-list")).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  expect(screen.getByTestId("view-grid")).toHaveAttribute(
+    "aria-pressed",
+    "false",
+  );
 });
 
 test("clicking grid calls onChange with the other view", () => {

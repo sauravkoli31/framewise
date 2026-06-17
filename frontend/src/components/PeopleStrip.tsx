@@ -26,7 +26,11 @@ export function PeopleStrip({
   people: number[];
   clusters: number[];
   match: MatchMode;
-  onChange: (next: { people: number[]; clusters: number[]; match?: MatchMode }) => void;
+  onChange: (next: {
+    people: number[];
+    clusters: number[];
+    match?: MatchMode;
+  }) => void;
 }) {
   const peopleQ = usePeople();
   const review = useReviewSummary();
@@ -45,11 +49,15 @@ export function PeopleStrip({
   const orderOf = (key: string) => selectionOrder.indexOf(key);
 
   function togglePerson(id: number) {
-    const next = people.includes(id) ? people.filter((x) => x !== id) : [...people, id];
+    const next = people.includes(id)
+      ? people.filter((x) => x !== id)
+      : [...people, id];
     onChange({ people: next, clusters, match });
   }
   function toggleCluster(id: number) {
-    const next = clusters.includes(id) ? clusters.filter((x) => x !== id) : [...clusters, id];
+    const next = clusters.includes(id)
+      ? clusters.filter((x) => x !== id)
+      : [...clusters, id];
     onChange({ people, clusters: next, match });
   }
 
@@ -97,10 +105,12 @@ export function PeopleStrip({
             role="group"
             aria-label="Match mode"
           >
-            {([
-              ["AND", "All"],
-              ["OR", "Any"],
-            ] as [MatchMode, string][]).map(([m, label]) => (
+            {(
+              [
+                ["AND", "All"],
+                ["OR", "Any"],
+              ] as [MatchMode, string][]
+            ).map(([m, label]) => (
               <button
                 key={m}
                 type="button"
@@ -127,7 +137,10 @@ export function PeopleStrip({
       >
         <div
           className="relative flex items-center"
-          style={{ width: v.getTotalSize() || chips.length * 150, height: "100%" }}
+          style={{
+            width: v.getTotalSize() || chips.length * 150,
+            height: "100%",
+          }}
         >
           {itemsToRender.map((item) => {
             const chip = chips[item.index];
@@ -142,7 +155,16 @@ export function PeopleStrip({
                   key={`p:${p.id}`}
                   data-index={item.index}
                   ref={v.measureElement}
-                  style={{ position: "absolute", top: 0, left: 0, transform: `translateX(${item.start}px)`, height: "100%", display: "flex", alignItems: "center", paddingRight: 8 }}
+                  style={{
+                    position: "absolute",
+                    top: 0,
+                    left: 0,
+                    transform: `translateX(${item.start}px)`,
+                    height: "100%",
+                    display: "flex",
+                    alignItems: "center",
+                    paddingRight: 8,
+                  }}
                 >
                   <button
                     type="button"
@@ -153,7 +175,9 @@ export function PeopleStrip({
                   >
                     <Avatar src={cover} label={p.name} dashed={false} />
                     <span className="text-sm">{p.name}</span>
-                    <span className="text-[13px] opacity-50">{p.video_count} vid</span>
+                    <span className="text-[13px] opacity-50">
+                      {p.video_count} vid
+                    </span>
                     {on && <OrderBadge n={orderOf(`p:${p.id}`) + 1} />}
                   </button>
                 </div>
@@ -167,7 +191,16 @@ export function PeopleStrip({
                   key={`c:${g.cluster_id}`}
                   data-index={item.index}
                   ref={v.measureElement}
-                  style={{ position: "absolute", top: 0, left: 0, transform: `translateX(${item.start}px)`, height: "100%", display: "flex", alignItems: "center", paddingRight: 8 }}
+                  style={{
+                    position: "absolute",
+                    top: 0,
+                    left: 0,
+                    transform: `translateX(${item.start}px)`,
+                    height: "100%",
+                    display: "flex",
+                    alignItems: "center",
+                    paddingRight: 8,
+                  }}
                 >
                   <button
                     type="button"
@@ -196,7 +229,15 @@ export function PeopleStrip({
   );
 }
 
-function Avatar({ src, label, dashed }: { src: string | null; label: string; dashed: boolean }) {
+function Avatar({
+  src,
+  label,
+  dashed,
+}: {
+  src: string | null;
+  label: string;
+  dashed: boolean;
+}) {
   return src ? (
     <img
       src={src}

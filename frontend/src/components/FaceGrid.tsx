@@ -14,8 +14,15 @@ import { VirtualGrid } from "./VirtualGrid";
  * Layout is delegated to VirtualGrid (windowed rows via page scroll) so only
  * visible rows are mounted even for large clusters.
  */
-export function FaceGrid({ faces, selected, onToggle, tileMin = 72 }: {
-  faces: ClusterFace[]; selected: Set<number>; onToggle: (id: number) => void;
+export function FaceGrid({
+  faces,
+  selected,
+  onToggle,
+  tileMin = 72,
+}: {
+  faces: ClusterFace[];
+  selected: Set<number>;
+  onToggle: (id: number) => void;
   /** Min tile width in px (driven by the image-size slider). */
   tileMin?: number;
 }) {
@@ -29,15 +36,26 @@ export function FaceGrid({ faces, selected, onToggle, tileMin = 72 }: {
         gap={6}
         window
         renderItem={(f) => (
-          <FaceTile key={f.id} f={f} on={selected.has(f.id)} onToggle={onToggle} />
+          <FaceTile
+            key={f.id}
+            f={f}
+            on={selected.has(f.id)}
+            onToggle={onToggle}
+          />
         )}
       />
     </div>
   );
 }
 
-function FaceTile({ f, on, onToggle }: {
-  f: ClusterFace; on: boolean; onToggle: (id: number) => void;
+function FaceTile({
+  f,
+  on,
+  onToggle,
+}: {
+  f: ClusterFace;
+  on: boolean;
+  onToggle: (id: number) => void;
 }) {
   return (
     <button

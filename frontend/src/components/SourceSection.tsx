@@ -1,7 +1,7 @@
-import type { ProgressSource, ProgressVideo } from "../lib/api/models";
 import type { ProcessingView } from "../hooks/useProcessingView";
-import { VideoProgressRow } from "./VideoProgressRow";
+import type { ProgressSource, ProgressVideo } from "../lib/api/models";
 import { VideoProgressPoster } from "./VideoProgressPoster";
+import { VideoProgressRow } from "./VideoProgressRow";
 
 /**
  * One source rendered as a quiet divider (no card border) plus its videos in
@@ -24,7 +24,9 @@ export function SourceSection({
         <h2 className="text-eyebrow shrink-0">{source.label}</h2>
         <div className="h-px flex-1 bg-border" />
         <span className="shrink-0 text-[12px] text-muted-foreground tabular-nums">
-          {c.detected === c.done && c.done > 0 && c.detected + c.invalid + c.pending >= c.discovered
+          {c.detected === c.done &&
+          c.done > 0 &&
+          c.detected + c.invalid + c.pending >= c.discovered
             ? `${c.done}/${c.discovered} done`
             : `${c.detected}/${c.discovered} detected`}
         </span>
@@ -33,18 +35,24 @@ export function SourceSection({
       {source.invalid_files.length > 0 && (
         <ul className="text-[13px] text-warning">
           {source.invalid_files.map((f) => (
-            <li key={f.filename}>⚠ {f.filename} — {f.reason}</li>
+            <li key={f.filename}>
+              ⚠ {f.filename} — {f.reason}
+            </li>
           ))}
         </ul>
       )}
 
       {view === "list" ? (
         <div className="flex flex-col">
-          {videos.map((v) => <VideoProgressRow key={v.id} video={v} />)}
+          {videos.map((v) => (
+            <VideoProgressRow key={v.id} video={v} />
+          ))}
         </div>
       ) : (
         <div className="grid grid-cols-[repeat(auto-fill,minmax(212px,1fr))] gap-4">
-          {videos.map((v) => <VideoProgressPoster key={v.id} video={v} />)}
+          {videos.map((v) => (
+            <VideoProgressPoster key={v.id} video={v} />
+          ))}
         </div>
       )}
     </section>

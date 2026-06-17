@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 
 // Seeded golden path: a pre-processed library (one unreviewed cluster of 2
 // faces, one ready/playable video) is staged by scripts/seed_golden.py, then we
@@ -27,7 +27,9 @@ test("golden path: review -> name -> filter -> play", async ({ page }) => {
   await page.getByRole("option", { name: 'Create new person "Astro"' }).click();
 
   // The undo toast (data-sonner-toast) confirms the name mutation landed.
-  await expect(page.locator("[data-sonner-toast]").getByText("Named.")).toBeVisible({ timeout: 15000 });
+  await expect(
+    page.locator("[data-sonner-toast]").getByText("Named."),
+  ).toBeVisible({ timeout: 15000 });
 
   // ── 2. People: the new person shows up; click through to a filtered Library ──
   // The people query is cached (staleTime 5s) and the Review page already warmed

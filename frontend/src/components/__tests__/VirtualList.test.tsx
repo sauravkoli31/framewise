@@ -8,13 +8,19 @@ const CONTAINER_HEIGHT = 300;
 
 class FakeResizeObserver {
   private cb: ResizeObserverCallback;
-  constructor(cb: ResizeObserverCallback) { this.cb = cb; }
+  constructor(cb: ResizeObserverCallback) {
+    this.cb = cb;
+  }
   observe(target: Element) {
     const entry = {
       target,
       contentRect: { width: 400, height: CONTAINER_HEIGHT } as DOMRectReadOnly,
-      borderBoxSize: [{ inlineSize: 400, blockSize: CONTAINER_HEIGHT }] as ResizeObserverSize[],
-      contentBoxSize: [{ inlineSize: 400, blockSize: CONTAINER_HEIGHT }] as ResizeObserverSize[],
+      borderBoxSize: [
+        { inlineSize: 400, blockSize: CONTAINER_HEIGHT },
+      ] as ResizeObserverSize[],
+      contentBoxSize: [
+        { inlineSize: 400, blockSize: CONTAINER_HEIGHT },
+      ] as ResizeObserverSize[],
       devicePixelContentBoxSize: [] as ResizeObserverSize[],
     } as ResizeObserverEntry;
     this.cb([entry], this as unknown as ResizeObserver);
@@ -25,9 +31,20 @@ class FakeResizeObserver {
 
 const originalResizeObserver = globalThis.ResizeObserver;
 beforeAll(() => {
-  globalThis.ResizeObserver = FakeResizeObserver as unknown as typeof ResizeObserver;
+  globalThis.ResizeObserver =
+    FakeResizeObserver as unknown as typeof ResizeObserver;
   Element.prototype.getBoundingClientRect = () =>
-    ({ width: 400, height: CONTAINER_HEIGHT, top: 0, left: 0, bottom: CONTAINER_HEIGHT, right: 400, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect;
+    ({
+      width: 400,
+      height: CONTAINER_HEIGHT,
+      top: 0,
+      left: 0,
+      bottom: CONTAINER_HEIGHT,
+      right: 400,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    }) as DOMRect;
 });
 
 afterAll(() => {
@@ -43,7 +60,12 @@ test("scrolls to the last item when followOutput is set and items grow", () => {
 
   const initialItems = Array.from({ length: 5 }, (_, i) => i);
   const { rerender } = render(
-    <VirtualList items={initialItems} estimateSize={18} followOutput renderItem={(n) => <div>log-{n}</div>} />,
+    <VirtualList
+      items={initialItems}
+      estimateSize={18}
+      followOutput
+      renderItem={(n) => <div>log-{n}</div>}
+    />,
   );
 
   // Clear calls from initial render before we measure growth
@@ -53,7 +75,12 @@ test("scrolls to the last item when followOutput is set and items grow", () => {
   const grownItems = Array.from({ length: 10 }, (_, i) => i);
   act(() => {
     rerender(
-      <VirtualList items={grownItems} estimateSize={18} followOutput renderItem={(n) => <div>log-{n}</div>} />,
+      <VirtualList
+        items={grownItems}
+        estimateSize={18}
+        followOutput
+        renderItem={(n) => <div>log-{n}</div>}
+      />,
     );
   });
 

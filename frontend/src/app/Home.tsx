@@ -49,8 +49,12 @@ export function Home() {
   const hero = (
     <section className="fw-rise border-b border-border pb-9">
       <p className="text-eyebrow mb-4">Your library</p>
-      <h1 className="font-display text-4xl font-extrabold tracking-tight md:text-5xl">Recently added</h1>
-      <div className="mt-7"><LibraryStats /></div>
+      <h1 className="font-display text-4xl font-extrabold tracking-tight md:text-5xl">
+        Recently added
+      </h1>
+      <div className="mt-7">
+        <LibraryStats />
+      </div>
     </section>
   );
 
@@ -75,7 +79,13 @@ export function Home() {
   return <HomeFeed hero={hero} bar={bar} />;
 }
 
-function HomeFeed({ hero, bar }: { hero: React.ReactNode; bar: React.ReactNode }) {
+function HomeFeed({
+  hero,
+  bar,
+}: {
+  hero: React.ReactNode;
+  bar: React.ReactNode;
+}) {
   const { data, isLoading, isError } = useFeed();
 
   if (isLoading) {
@@ -92,7 +102,10 @@ function HomeFeed({ hero, bar }: { hero: React.ReactNode; bar: React.ReactNode }
       <div data-testid="home" className="space-y-8">
         {hero}
         {bar}
-        <EmptyState title="Couldn't load your library" hint="Is the Framewise server running?" />
+        <EmptyState
+          title="Couldn't load your library"
+          hint="Is the Framewise server running?"
+        />
       </div>
     );
   }
@@ -115,7 +128,9 @@ function HomeFeed({ hero, bar }: { hero: React.ReactNode; bar: React.ReactNode }
       {bar}
       {rows.map((row) => (
         <section key={row.key}>
-          <h2 className="font-display text-2xl font-bold tracking-tight mb-3">{row.title}</h2>
+          <h2 className="font-display text-2xl font-bold tracking-tight mb-3">
+            {row.title}
+          </h2>
           <div className="flex gap-3 overflow-x-auto pb-2">
             {row.videos.map((c) => (
               <div key={c.id} className="w-72 shrink-0">

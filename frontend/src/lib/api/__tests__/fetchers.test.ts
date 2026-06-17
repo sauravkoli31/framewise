@@ -1,17 +1,26 @@
+import { HttpResponse, http } from "msw";
 import { describe, expect, test } from "vitest";
-import { http, HttpResponse } from "msw";
 import { server } from "../../../mocks/server";
-import { fetchVideos, fetchFeed, saveWatch } from "../client";
-import { formatDuration, artifactUrl } from "../../format";
+import { artifactUrl, formatDuration } from "../../format";
+import { fetchFeed, fetchVideos, saveWatch } from "../client";
 
 describe("fetchers", () => {
   test("fetchVideos builds people+match+cursor query and unwraps envelope", async () => {
     let seen = "";
-    server.use(http.get("/api/videos", ({ request }) => {
-      seen = new URL(request.url).search;
-      return HttpResponse.json({ ok: true, data: { items: [{ id: 1 }], next_cursor: "c2" } });
-    }));
-    const page = await fetchVideos({ people: [3, 5], match: "OR", cursor: "c1" });
+    server.use(
+      http.get("/api/videos", ({ request }) => {
+        seen = new URL(request.url).search;
+        return HttpResponse.json({
+          ok: true,
+          data: { items: [{ id: 1 }], next_cursor: "c2" },
+        });
+      }),
+    );
+    const page = await fetchVideos({
+      people: [3, 5],
+      match: "OR",
+      cursor: "c1",
+    });
     expect(seen).toContain("people=3%2C5");
     expect(seen).toContain("match=OR");
     expect(seen).toContain("cursor=c1");
@@ -20,18 +29,26 @@ describe("fetchers", () => {
   });
 
   test("fetchFeed returns rows", async () => {
-    server.use(http.get("/api/discovery/feed", () =>
-      HttpResponse.json({ ok: true, data: { rows: [{ key: "r", title: "Recent", videos: [] }] } })));
+    server.use(
+      http.get("/api/discovery/feed", () =>
+        HttpResponse.json({
+          ok: true,
+          data: { rows: [{ key: "r", title: "Recent", videos: [] }] },
+        }),
+      ),
+    );
     const { rows } = await fetchFeed();
     expect(rows[0].title).toBe("Recent");
   });
 
   test("saveWatch posts body", async () => {
     let body: unknown = null;
-    server.use(http.post("/api/videos/7/watch", async ({ request }) => {
-      body = await request.json();
-      return HttpResponse.json({ ok: true, data: { saved: true } });
-    }));
+    server.use(
+      http.post("/api/videos/7/watch", async ({ request }) => {
+        body = await request.json();
+        return HttpResponse.json({ ok: true, data: { saved: true } });
+      }),
+    );
     await saveWatch(7, 12.5, true);
     expect(body).toEqual({ position_s: 12.5, completed: true });
   });
@@ -45,7 +62,9 @@ describe("format", () => {
     expect(formatDuration(null)).toBe("");
   });
   test("artifactUrl", () => {
-    expect(artifactUrl("thumbnails", "ab")).toBe("/api/artifacts/thumbnails/ab");
+    expect(artifactUrl("thumbnails", "ab")).toBe(
+      "/api/artifacts/thumbnails/ab",
+    );
     expect(artifactUrl("thumbnails", null)).toBeNull();
   });
 });
@@ -53,10 +72,15 @@ describe("format", () => {
 describe("fetchers — edge cases", () => {
   test("fetchVideos with no people omits the match param", async () => {
     let seen = "";
-    server.use(http.get("/api/videos", ({ request }) => {
-      seen = new URL(request.url).search;
-      return HttpResponse.json({ ok: true, data: { items: [], next_cursor: null } });
-    }));
+    server.use(
+      http.get("/api/videos", ({ request }) => {
+        seen = new URL(request.url).search;
+        return HttpResponse.json({
+          ok: true,
+          data: { items: [], next_cursor: null },
+        });
+      }),
+    );
     await fetchVideos({});
     expect(seen).not.toContain("match");
     expect(seen).not.toContain("people");
@@ -64,10 +88,12 @@ describe("fetchers — edge cases", () => {
 
   test("saveWatch defaults completed to false", async () => {
     let body: unknown = null;
-    server.use(http.post("/api/videos/3/watch", async ({ request }) => {
-      body = await request.json();
-      return HttpResponse.json({ ok: true, data: { saved: true } });
-    }));
+    server.use(
+      http.post("/api/videos/3/watch", async ({ request }) => {
+        body = await request.json();
+        return HttpResponse.json({ ok: true, data: { saved: true } });
+      }),
+    );
     await saveWatch(3, 5);
     expect(body).toEqual({ position_s: 5, completed: false });
   });

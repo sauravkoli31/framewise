@@ -1,4 +1,8 @@
-export type CardStatus = "probing" | "detecting_faces" | "ready" | "preview_only";
+export type CardStatus =
+  | "probing"
+  | "detecting_faces"
+  | "ready"
+  | "preview_only";
 
 export interface VideoCard {
   id: number;
@@ -134,7 +138,12 @@ export interface VideoDetail {
 export type MatchMode = "AND" | "OR";
 
 /** Library/Home result ordering. Default is "newest". */
-export type SortMode = "newest" | "oldest" | "longest" | "recent_watch" | "largest";
+export type SortMode =
+  | "newest"
+  | "oldest"
+  | "longest"
+  | "recent_watch"
+  | "largest";
 
 /**
  * Full filter set for the Library/Home results grid. Lives in the URL
@@ -156,17 +165,32 @@ export interface VideoFilters {
 }
 
 export interface JobRow {
-  id: number; type: string; status: string; attempts: number;
-  error: string | null; video_id: number | null; filename: string | null;
-  created_at: string | null; started_at: string | null; finished_at: string | null;
+  id: number;
+  type: string;
+  status: string;
+  attempts: number;
+  error: string | null;
+  video_id: number | null;
+  filename: string | null;
+  created_at: string | null;
+  started_at: string | null;
+  finished_at: string | null;
 }
 export interface LogLine {
-  id: number; job_id: number | null; video_id: number | null;
-  kind: string; level: string; message: string; created_at: string | null;
+  id: number;
+  job_id: number | null;
+  video_id: number | null;
+  kind: string;
+  level: string;
+  message: string;
+  created_at: string | null;
 }
 export interface ActivitySnapshot {
   totals: { queued: number; running: number; done: number; failed: number };
-  running: JobRow[]; recent: JobRow[]; logs: LogLine[]; last_log_id: number;
+  running: JobRow[];
+  recent: JobRow[];
+  logs: LogLine[];
+  last_log_id: number;
 }
 
 /**
@@ -308,8 +332,14 @@ export interface ProgressVideo {
 export interface ProgressSource {
   id: number;
   label: string;
-  counts: { discovered: number; valid: number; invalid: number; pending: number;
-            detected: number; done: number };
+  counts: {
+    discovered: number;
+    valid: number;
+    invalid: number;
+    pending: number;
+    detected: number;
+    done: number;
+  };
   percent_done: number;
   eta_seconds: number;
   invalid_files: { filename: string; reason: string }[];
@@ -317,13 +347,29 @@ export interface ProgressSource {
 }
 export interface ProgressSnapshot {
   updated_at: string;
-  rates: { detect_per_frame_s: number; sample_per_frame_s: number; probe_s: number;
-           thumbnail_s: number; recluster_s: number; calibrated: boolean };
+  rates: {
+    detect_per_frame_s: number;
+    sample_per_frame_s: number;
+    probe_s: number;
+    thumbnail_s: number;
+    recluster_s: number;
+    calibrated: boolean;
+  };
   // Two-phase progress: `detected`/`detect_total` track per-video detection;
   // `done` is the count clustered by the global recluster; `clustering_active`
   // is true while that recluster job is running.
-  totals: { sources: number; videos: number; done: number; in_progress: number;
-            pending: number; invalid: number; detected: number; detect_total: number;
-            clustering_active: boolean; percent_done: number; eta_seconds: number };
+  totals: {
+    sources: number;
+    videos: number;
+    done: number;
+    in_progress: number;
+    pending: number;
+    invalid: number;
+    detected: number;
+    detect_total: number;
+    clustering_active: boolean;
+    percent_done: number;
+    eta_seconds: number;
+  };
   sources: ProgressSource[];
 }

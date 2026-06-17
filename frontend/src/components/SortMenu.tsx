@@ -1,6 +1,6 @@
-import { FilterMenu } from "./FilterMenu";
 import type { SortMode } from "../lib/api/models";
-import { SORT_OPTIONS, DEFAULT_SORT } from "../lib/videoFilters";
+import { DEFAULT_SORT, SORT_OPTIONS } from "../lib/videoFilters";
+import { FilterMenu } from "./FilterMenu";
 
 /**
  * Single-select sort order → `sort`. "Newest" is the default and shows no badge;
@@ -13,7 +13,8 @@ export function SortMenu({
   value: SortMode;
   onChange: (next: SortMode) => void;
 }) {
-  const current = SORT_OPTIONS.find((o) => o.value === value) ?? SORT_OPTIONS[0];
+  const current =
+    SORT_OPTIONS.find((o) => o.value === value) ?? SORT_OPTIONS[0];
   return (
     <FilterMenu
       label={`Sort: ${current.label}`}

@@ -33,16 +33,27 @@ export interface ReviewNavProps {
 }
 
 export function ReviewNav({
-  position, total, canPrev, canNext, onPrev, onNext, skipped, onJump, disabled = false,
+  position,
+  total,
+  canPrev,
+  canNext,
+  onPrev,
+  onNext,
+  skipped,
+  onJump,
+  disabled = false,
 }: ReviewNavProps) {
   const [menuOpen, setMenuOpen] = useState(false);
 
   return (
     <div data-testid="review-nav" className="flex items-center gap-2">
       <Button
-        variant="outline" size="sm"
-        type="button" disabled={disabled || !canPrev}
-        onClick={onPrev} aria-label="Previous group"
+        variant="outline"
+        size="sm"
+        type="button"
+        disabled={disabled || !canPrev}
+        onClick={onPrev}
+        aria-label="Previous group"
       >
         ←
       </Button>
@@ -50,9 +61,12 @@ export function ReviewNav({
         Group {position} of {total}
       </span>
       <Button
-        variant="outline" size="sm"
-        type="button" disabled={disabled || !canNext}
-        onClick={onNext} aria-label="Next group"
+        variant="outline"
+        size="sm"
+        type="button"
+        disabled={disabled || !canNext}
+        onClick={onNext}
+        aria-label="Next group"
       >
         →
       </Button>
@@ -60,7 +74,8 @@ export function ReviewNav({
       {skipped.length > 0 && (
         <div className="relative">
           <Button
-            variant="outline" size="sm"
+            variant="outline"
+            size="sm"
             type="button"
             aria-haspopup="menu"
             aria-expanded={menuOpen}
@@ -80,7 +95,10 @@ export function ReviewNav({
                     type="button"
                     role="menuitem"
                     className="w-full text-left px-3 py-1.5 text-sm hover:bg-accent hover:text-accent-foreground"
-                    onClick={() => { setMenuOpen(false); onJump(s.cluster_id); }}
+                    onClick={() => {
+                      setMenuOpen(false);
+                      onJump(s.cluster_id);
+                    }}
                   >
                     Group {s.position} · {s.size} faces
                   </button>

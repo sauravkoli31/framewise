@@ -39,14 +39,21 @@ export function SizeFilter({
   // externally (URL navigation, clear-all, unit toggle) — render-phase
   // adjustment, not an effect.
   const [prevSync, setPrevSync] = useState({ sizeMin, sizeMax, unit });
-  if (prevSync.sizeMin !== sizeMin || prevSync.sizeMax !== sizeMax || prevSync.unit !== unit) {
+  if (
+    prevSync.sizeMin !== sizeMin ||
+    prevSync.sizeMax !== sizeMax ||
+    prevSync.unit !== unit
+  ) {
     setPrevSync({ sizeMin, sizeMax, unit });
     setMinStr(bytesToUnit(sizeMin, unit));
     setMaxStr(bytesToUnit(sizeMax, unit));
   }
 
   function emit(nextMin: string, nextMax: string) {
-    onChange({ size_min: unitToBytes(nextMin, unit), size_max: unitToBytes(nextMax, unit) });
+    onChange({
+      size_min: unitToBytes(nextMin, unit),
+      size_max: unitToBytes(nextMax, unit),
+    });
   }
 
   const active = sizeMin != null || sizeMax != null;

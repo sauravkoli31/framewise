@@ -1,8 +1,14 @@
 import { useEffect, useRef } from "react";
-import { streamUrl } from "../lib/format";
 import { useSaveWatch } from "../hooks/queries/videos";
+import { streamUrl } from "../lib/format";
 
-export function Player({ videoId, resumeAt }: { videoId: number; resumeAt: number | null }) {
+export function Player({
+  videoId,
+  resumeAt,
+}: {
+  videoId: number;
+  resumeAt: number | null;
+}) {
   const ref = useRef<HTMLVideoElement>(null);
   const lastSaved = useRef(0);
   const completed = useRef(false);
@@ -26,12 +32,15 @@ export function Player({ videoId, resumeAt }: { videoId: number; resumeAt: numbe
   function onLoadedMetadata() {
     if (resumeAt != null && resumeAt > 0 && ref.current) {
       ref.current.currentTime = resumeAt;
-      lastSaved.current = resumeAt;   // don't immediately re-POST the position we just restored
+      lastSaved.current = resumeAt; // don't immediately re-POST the position we just restored
     }
   }
   function onTimeUpdate() {
     const t = ref.current?.currentTime ?? 0;
-    if (t - lastSaved.current >= 5) { lastSaved.current = t; void saveWatch(videoId, t); }
+    if (t - lastSaved.current >= 5) {
+      lastSaved.current = t;
+      void saveWatch(videoId, t);
+    }
   }
   function onPause() {
     const t = ref.current?.currentTime ?? 0;
@@ -44,9 +53,16 @@ export function Player({ videoId, resumeAt }: { videoId: number; resumeAt: numbe
 
   return (
     // biome-ignore lint/a11y/useMediaCaption: user-imported local videos have no caption tracks available
-    <video ref={ref} data-testid="player-video" src={streamUrl(videoId)} controls
+    <video
+      ref={ref}
+      data-testid="player-video"
+      src={streamUrl(videoId)}
+      controls
       className="w-full max-h-[70vh] bg-black rounded-[10px]"
-      onLoadedMetadata={onLoadedMetadata} onTimeUpdate={onTimeUpdate}
-      onPause={onPause} onEnded={onEnded} />
+      onLoadedMetadata={onLoadedMetadata}
+      onTimeUpdate={onTimeUpdate}
+      onPause={onPause}
+      onEnded={onEnded}
+    />
   );
 }

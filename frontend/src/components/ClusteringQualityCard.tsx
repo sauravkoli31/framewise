@@ -1,5 +1,5 @@
-import { useState } from "react";
 import { ChevronDown, RotateCw, Users } from "lucide-react";
+import { useState } from "react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -11,11 +11,23 @@ import type { ClusteringQuality, QualityLevel } from "../lib/api/models";
 /** Verdict-level → badge variant + label. poor=red, fair=amber, good=brand, unknown=muted. */
 const LEVEL_BADGE: Record<
   QualityLevel,
-  { variant: "destructive" | "secondary" | "outline"; className: string; label: string }
+  {
+    variant: "destructive" | "secondary" | "outline";
+    className: string;
+    label: string;
+  }
 > = {
   poor: { variant: "destructive", className: "", label: "Poor" },
-  fair: { variant: "outline", className: "border-amber-500/50 text-amber-400", label: "Fair" },
-  good: { variant: "outline", className: "border-brand/60 text-brand", label: "Good" },
+  fair: {
+    variant: "outline",
+    className: "border-amber-500/50 text-amber-400",
+    label: "Fair",
+  },
+  good: {
+    variant: "outline",
+    className: "border-brand/60 text-brand",
+    label: "Good",
+  },
   unknown: { variant: "secondary", className: "", label: "Unknown" },
 };
 
@@ -25,7 +37,15 @@ function fmt(n: number | null | undefined): string {
 }
 
 /** A small labelled metric tile (value + optional sub-line). */
-function Metric({ label, value, hint }: { label: string; value: string; hint?: string }) {
+function Metric({
+  label,
+  value,
+  hint,
+}: {
+  label: string;
+  value: string;
+  hint?: string;
+}) {
   return (
     <div className="rounded-lg border border-border bg-muted/30 px-3 py-2">
       <p className="text-eyebrow mb-0.5">{label}</p>
@@ -47,7 +67,10 @@ function QualityBody({ q }: { q: ClusteringQuality }) {
       {/* Verdict */}
       <div className="space-y-1">
         <div className="flex items-center gap-2">
-          <Badge variant={badge.variant} className={cn("uppercase", badge.className)}>
+          <Badge
+            variant={badge.variant}
+            className={cn("uppercase", badge.className)}
+          >
             {badge.label}
           </Badge>
           <span className="font-semibold">{q.verdict.headline}</span>
@@ -66,7 +89,9 @@ function QualityBody({ q }: { q: ClusteringQuality }) {
         />
         <Metric
           label="Separation"
-          value={hasCross ? `${genuineMed} vs ${impostorP95}` : `— vs ${impostorP95}`}
+          value={
+            hasCross ? `${genuineMed} vs ${impostorP95}` : `— vs ${impostorP95}`
+          }
           hint={overlap ? "distributions overlap" : "same-person vs others"}
         />
       </div>
@@ -74,7 +99,8 @@ function QualityBody({ q }: { q: ClusteringQuality }) {
       {/* Call to action for poor footage — one line, not preachy. */}
       {q.verdict.level === "poor" && (
         <p className="text-[13px] text-muted-foreground">
-          A stronger embedding model (AdaFace) would separate these faces better.
+          A stronger embedding model (AdaFace) would separate these faces
+          better.
         </p>
       )}
     </div>
@@ -82,11 +108,15 @@ function QualityBody({ q }: { q: ClusteringQuality }) {
 }
 
 export function ClusteringQualityCard() {
-  const { data, isLoading, isError, isFetching, refetch } = useClusteringQuality();
+  const { data, isLoading, isError, isFetching, refetch } =
+    useClusteringQuality();
   const [open, setOpen] = useState(true);
 
   return (
-    <div data-testid="clustering-quality" className="bg-card border border-border rounded-[10px]">
+    <div
+      data-testid="clustering-quality"
+      className="bg-card border border-border rounded-[10px]"
+    >
       {/* Header */}
       <div className="flex items-center justify-between gap-2 px-4 py-3">
         <button
@@ -98,7 +128,10 @@ export function ClusteringQualityCard() {
           <Users className="size-4" aria-hidden="true" />
           <span className="font-display font-semibold">Grouping quality</span>
           <ChevronDown
-            className={cn("size-4 text-muted-foreground transition-transform", open && "rotate-180")}
+            className={cn(
+              "size-4 text-muted-foreground transition-transform",
+              open && "rotate-180",
+            )}
             aria-hidden="true"
           />
         </button>
@@ -110,7 +143,10 @@ export function ClusteringQualityCard() {
           disabled={isFetching}
           aria-label="Refresh grouping quality"
         >
-          <RotateCw className={cn("size-3.5", isFetching && "animate-spin")} aria-hidden="true" />
+          <RotateCw
+            className={cn("size-3.5", isFetching && "animate-spin")}
+            aria-hidden="true"
+          />
           Refresh
         </Button>
       </div>
@@ -129,7 +165,9 @@ export function ClusteringQualityCard() {
             </div>
           )}
           {isError && !data && (
-            <p className="text-sm text-muted-foreground">Grouping quality unavailable.</p>
+            <p className="text-sm text-muted-foreground">
+              Grouping quality unavailable.
+            </p>
           )}
           {data && <QualityBody q={data} />}
         </div>

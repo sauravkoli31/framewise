@@ -1,9 +1,19 @@
 import { useLibraryStats } from "../hooks/queries/library";
 
-function Stat({ n, label, accent = false }: { n?: number; label: string; accent?: boolean }) {
+function Stat({
+  n,
+  label,
+  accent = false,
+}: {
+  n?: number;
+  label: string;
+  accent?: boolean;
+}) {
   return (
     <div>
-      <div className={`font-display text-3xl font-bold tracking-tight tabular-nums ${accent ? "text-primary" : ""}`}>
+      <div
+        className={`font-display text-3xl font-bold tracking-tight tabular-nums ${accent ? "text-primary" : ""}`}
+      >
         {n != null ? n.toLocaleString() : "—"}
       </div>
       <div className="text-eyebrow mt-1">{label}</div>
