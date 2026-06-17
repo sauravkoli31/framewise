@@ -69,13 +69,13 @@ export function ReviewNav({
             Skipped ({skipped.length}) ▾
           </Button>
           {menuOpen && (
-            <ul
+            <div
               role="menu"
               className="absolute right-0 mt-1 z-20 min-w-[12rem] max-h-72 overflow-auto
                          bg-popover text-popover-foreground border rounded-md shadow-md"
             >
               {skipped.map((s) => (
-                <li key={s.cluster_id} role="none">
+                <div key={s.cluster_id} role="none">
                   <button
                     type="button"
                     role="menuitem"
@@ -84,9 +84,9 @@ export function ReviewNav({
                   >
                     Group {s.position} · {s.size} faces
                   </button>
-                </li>
+                </div>
               ))}
-            </ul>
+            </div>
           )}
         </div>
       )}

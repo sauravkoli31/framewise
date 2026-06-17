@@ -121,8 +121,8 @@ export default function Processing() {
       ) : (
         <>
           <div className="space-y-7">
-            {groups.map((g, i) => (
-              <SourceSection key={`${g.source.id}-${i}`} source={g.source} videos={g.videos} view={view} />
+            {groups.map((g) => (
+              <SourceSection key={g.source.id} source={g.source} videos={g.videos} view={view} />
             ))}
           </div>
           {flat.length > 0 && (

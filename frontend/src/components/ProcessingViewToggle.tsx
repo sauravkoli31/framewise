@@ -16,6 +16,7 @@ export function ProcessingViewToggle({
   onChange: (v: ProcessingView) => void;
 }) {
   return (
+    // biome-ignore lint/a11y/useSemanticElements: labeled segmented button group; role=group is correct ARIA here, not a form fieldset
     <div
       role="group"
       aria-label="View"

@@ -91,6 +91,7 @@ export function PeopleStrip({
       {totalSelected >= 2 && (
         <div className="flex items-center gap-2">
           <span className="text-[13px] opacity-60">Match</span>
+          {/* biome-ignore lint/a11y/useSemanticElements: labeled toggle-button group; role=group is correct ARIA here, not a form fieldset */}
           <div
             className="inline-flex rounded-md overflow-hidden ring-1 ring-border text-[13px]"
             role="group"

@@ -45,7 +45,6 @@ export function SearchBar({
     <div className={`relative ${className ?? ""}`} data-testid="search-bar">
       <input
         type="search"
-        role="searchbox"
         aria-label="Search videos and people"
         value={draft}
         placeholder={placeholder}

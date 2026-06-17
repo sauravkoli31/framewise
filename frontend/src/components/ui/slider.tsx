@@ -52,6 +52,7 @@ function Slider({
       {Array.from({ length: _values.length }, (_, index) => (
         <SliderPrimitive.Thumb
           data-slot="slider-thumb"
+          // biome-ignore lint/suspicious/noArrayIndexKey: slider thumbs are positional with a fixed count
           key={index}
           aria-label={ariaLabel}
           aria-labelledby={ariaLabelledby}

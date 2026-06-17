@@ -4,7 +4,11 @@ import { ThemeProvider, useTheme } from "../ThemeProvider";
 
 function Probe() {
   const { theme, toggle } = useTheme();
-  return <button onClick={toggle}>theme:{theme}</button>;
+  return (
+    <button type="button" onClick={toggle}>
+      theme:{theme}
+    </button>
+  );
 }
 
 beforeEach(() => {

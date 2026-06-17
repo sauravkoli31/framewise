@@ -7,14 +7,14 @@
     <title>Framewise</title>
     <script>
       // Set the theme BEFORE React mounts so there is no flash of the wrong theme.
-      (function () {
+      (() => {
         try {
-          var k = "fw-theme", s = localStorage.getItem(k);
-          var t = (s === "dark" || s === "light")
+          const k = "fw-theme", s = localStorage.getItem(k);
+          const t = (s === "dark" || s === "light")
             ? s
-            : (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+            : (window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light");
           document.documentElement.setAttribute("data-theme", t);
-        } catch (e) {
+        } catch {
           document.documentElement.setAttribute("data-theme", "light");
         }
       })();

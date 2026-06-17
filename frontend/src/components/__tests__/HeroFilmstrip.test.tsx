@@ -67,7 +67,9 @@ it("disabled blocks onJump from firing", () => {
   const spy = vi.fn();
   render(<HeroFilmstrip items={items} overflow={0} onJump={spy} disabled />);
   // disabled + pointer-events-none: fireEvent still dispatches but button is disabled
-  screen.getAllByRole("button").forEach((btn) => fireEvent.click(btn));
+  screen.getAllByRole("button").forEach((btn) => {
+    fireEvent.click(btn);
+  });
   expect(spy).not.toHaveBeenCalled();
 });
 

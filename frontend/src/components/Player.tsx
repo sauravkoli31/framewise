@@ -43,6 +43,7 @@ export function Player({ videoId, resumeAt }: { videoId: number; resumeAt: numbe
   }
 
   return (
+    // biome-ignore lint/a11y/useMediaCaption: user-imported local videos have no caption tracks available
     <video ref={ref} data-testid="player-video" src={streamUrl(videoId)} controls
       className="w-full max-h-[70vh] bg-black rounded-[10px]"
       onLoadedMetadata={onLoadedMetadata} onTimeUpdate={onTimeUpdate}

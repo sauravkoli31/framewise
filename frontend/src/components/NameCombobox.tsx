@@ -172,7 +172,7 @@ export const NameCombobox = forwardRef<NameComboboxHandle, NameComboboxProps>(fu
       <div className="relative">
         {/* Dropdown auto-positions above/below based on available room. */}
         {showList && (
-          <ul
+          <div
             id={listId}
             role="listbox"
             aria-label="People"
@@ -186,10 +186,11 @@ export const NameCombobox = forwardRef<NameComboboxHandle, NameComboboxProps>(fu
                 const p = opt.person;
                 const cover = artifactUrl("crops", p.cover_crop_sha);
                 return (
-                  <li
+                  <div
                     key={`p-${p.id}`}
                     id={id}
                     role="option"
+                    tabIndex={-1}
                     aria-selected={isActive}
                     onMouseEnter={() => setActive(i)}
                     onMouseDown={(e) => { e.preventDefault(); commit(opt); }}
@@ -204,14 +205,15 @@ export const NameCombobox = forwardRef<NameComboboxHandle, NameComboboxProps>(fu
                     )}
                     <span className="truncate flex-1">{p.name}</span>
                     <span className={isActive ? "opacity-70" : "text-muted-foreground"}>{p.video_count} videos</span>
-                  </li>
+                  </div>
                 );
               }
               return (
-                <li
+                <div
                   key="create"
                   id={id}
                   role="option"
+                  tabIndex={-1}
                   aria-selected={isActive}
                   onMouseEnter={() => setActive(i)}
                   onMouseDown={(e) => { e.preventDefault(); commit(opt); }}
@@ -220,10 +222,10 @@ export const NameCombobox = forwardRef<NameComboboxHandle, NameComboboxProps>(fu
                   }`}
                 >
                   + Create new person "{opt.name}"
-                </li>
+                </div>
               );
             })}
-          </ul>
+          </div>
         )}
 
         <input

@@ -81,7 +81,10 @@ function GridRows<T>({
             style={{ position: "absolute", top: 0, left: 0, width: "100%",
                      transform: `translateY(${row.start}px)`, display: "grid",
                      gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, gap }}>
-            {cells.map((item, i) => <div key={start + i}>{renderItem(item, start + i)}</div>)}
+            {cells.map((item, i) => {
+              // biome-ignore lint/suspicious/noArrayIndexKey: virtualized cells are keyed by absolute list position
+              return <div key={start + i}>{renderItem(item, start + i)}</div>;
+            })}
           </div>
         );
       })}

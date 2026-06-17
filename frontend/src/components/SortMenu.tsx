@@ -25,6 +25,7 @@ export function SortMenu({
           {SORT_OPTIONS.map((o) => {
             const on = o.value === value;
             return (
+              // biome-ignore lint/a11y/useSemanticElements: styled radio within a role=radiogroup menu; a native input would break the menu design
               <button
                 key={o.value}
                 type="button"
