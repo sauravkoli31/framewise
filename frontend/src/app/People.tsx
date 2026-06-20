@@ -1,4 +1,4 @@
-import { Pencil } from "lucide-react";
+import { Pencil, UserPlus } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { ClusteringQualityCard } from "../components/ClusteringQualityCard";
 import { EmptyState } from "../components/EmptyState";
 import { ImageSizeSlider } from "../components/ImageSizeSlider";
+import { ReferenceUploadDialog } from "../components/ReferenceUploadDialog";
 import { VirtualGrid } from "../components/VirtualGrid";
 import { usePeople, useRenamePerson } from "../hooks/queries/people";
 import { useReviewSummary } from "../hooks/queries/review";
@@ -36,7 +37,12 @@ function ReviewBanner() {
   );
 }
 
-function PersonCard({ p }: { p: Person }) {
+interface PersonCardProps {
+  p: Person;
+  onOpenDialog: (person: { id: number; name: string }) => void;
+}
+
+function PersonCard({ p, onOpenDialog }: PersonCardProps) {
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(p.name);
   const cover = artifactUrl("crops", p.cover_crop_sha);
@@ -44,8 +50,10 @@ function PersonCard({ p }: { p: Person }) {
 
   return (
     <div className="group relative bg-card border border-border rounded-lg overflow-hidden">
+      {/* Primary action: navigate to person detail page */}
       <Link
-        to={`/library?people=${p.id}`}
+        to={`/people/${p.id}`}
+        aria-label={p.name}
         className="block aspect-square bg-black/40"
       >
         {cover ? (
@@ -101,6 +109,7 @@ function PersonCard({ p }: { p: Person }) {
             </Button>
           </form>
         ) : (
+          // Secondary "See in library" link: retained from original
           <Link
             to={`/library?people=${p.id}`}
             className="block truncate text-sm hover:text-primary"
@@ -111,6 +120,19 @@ function PersonCard({ p }: { p: Person }) {
         <p className="text-[13px] opacity-50">
           in {p.video_count} video{p.video_count === 1 ? "" : "s"}
         </p>
+        {/* Per-card action: enrich this person with a reference photo */}
+        {!editing && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="xs"
+            className="mt-1 w-full text-[12px] text-muted-foreground hover:text-foreground"
+            aria-label={`Find more / set photo for ${p.name}`}
+            onClick={() => onOpenDialog({ id: p.id, name: p.name })}
+          >
+            Find more / set photo
+          </Button>
+        )}
       </div>
     </div>
   );
@@ -120,9 +142,26 @@ export function People() {
   const { data, isLoading } = usePeople();
   /** Person-card min width (px), user-adjustable + persisted. */
   const [tile, setTile] = useTileSize("people-tile", 150);
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [dialogPerson, setDialogPerson] = useState<{
+    id?: number;
+    name?: string;
+  }>({});
+
+  const openCreate = () => {
+    setDialogPerson({});
+    setDialogOpen(true);
+  };
+
+  const openEnrich = ({ id, name }: { id: number; name: string }) => {
+    setDialogPerson({ id, name });
+    setDialogOpen(true);
+  };
+
   if (isLoading) return <div className="opacity-60">Loading…</div>;
   const people = data?.items ?? [];
   const count = people.length;
+
   if (people.length === 0) {
     return (
       <>
@@ -140,18 +179,37 @@ export function People() {
           title="No people yet"
           hint="Once videos are scanned, recognized faces are grouped here for naming."
         />
+        <ReferenceUploadDialog
+          open={dialogOpen}
+          onOpenChange={setDialogOpen}
+          personId={dialogPerson.id}
+          personName={dialogPerson.name}
+        />
       </>
     );
   }
+
   return (
     <>
-      <header className="mb-6">
-        <p className="text-eyebrow mb-1">
-          {count} {count === 1 ? "person" : "people"}
-        </p>
-        <h1 className="font-display text-3xl font-bold tracking-tight">
-          People
-        </h1>
+      <header className="mb-6 flex items-start justify-between gap-4">
+        <div>
+          <p className="text-eyebrow mb-1">
+            {count} {count === 1 ? "person" : "people"}
+          </p>
+          <h1 className="font-display text-3xl font-bold tracking-tight">
+            People
+          </h1>
+        </div>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="shrink-0 mt-1"
+          onClick={openCreate}
+        >
+          <UserPlus />
+          Add person from photo
+        </Button>
       </header>
       <ReviewBanner />
       <div className="mb-4">
@@ -176,9 +234,17 @@ export function People() {
           aspect={tile / (tile + 56)}
           gap={12}
           window
-          renderItem={(p) => <PersonCard key={p.id} p={p} />}
+          renderItem={(p) => (
+            <PersonCard key={p.id} p={p} onOpenDialog={openEnrich} />
+          )}
         />
       </div>
+      <ReferenceUploadDialog
+        open={dialogOpen}
+        onOpenChange={setDialogOpen}
+        personId={dialogPerson.id}
+        personName={dialogPerson.name}
+      />
     </>
   );
 }
