@@ -1,5 +1,5 @@
 export function artifactUrl(
-  kind: "thumbnails" | "crops" | "hero_crops",
+  kind: "thumbnails" | "crops" | "hero_crops" | "reference",
   sha: string | null,
 ): string | null {
   return sha ? `/api/artifacts/${kind}/${sha}` : null;

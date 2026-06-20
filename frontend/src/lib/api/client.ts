@@ -96,6 +96,24 @@ export async function apiDelete<T>(path: string): Promise<T> {
   return body.data as T;
 }
 
+/** Multipart upload — no explicit content-type so the browser sets the
+ *  multipart/form-data boundary. Same envelope-unwrap + ApiError path as
+ *  apiPost. */
+export async function apiUpload<T>(path: string, form: FormData): Promise<T> {
+  const res = await fetch(`/api${path}`, {
+    method: "POST",
+    body: form,
+  });
+  const body = await parseJson(res);
+  if (!body.ok)
+    throw new ApiError(
+      body.error?.code ?? "error",
+      body.error?.message ?? "request failed",
+      res.status,
+    );
+  return body.data as T;
+}
+
 export interface VideoPage {
   items: VideoCard[];
   next_cursor: string | null;

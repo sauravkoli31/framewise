@@ -310,6 +310,32 @@ export interface ClusteringQuality {
   verdict: QualityVerdict;
 }
 
+export type ReferenceStatus = "pending" | "ready" | "failed";
+
+export interface ReferenceMatch {
+  cluster_id: number;
+  version: number;
+  score: number;
+  tier: string;
+  size: number;
+  hero_sha: string | null;
+  sample_crops: string[];
+  video_count: number;
+}
+
+export interface PersonDetail {
+  id: number;
+  name: string;
+  cover_crop_sha: string | null;
+  references: {
+    id: number;
+    crop_sha: string | null;
+    image_sha: string | null;
+    status: string;
+  }[];
+  video_count: number;
+}
+
 export interface ProgressStep {
   name: "PROBE" | "THUMBNAIL" | "SAMPLE_FRAMES" | "DETECT_FACES" | "CLUSTER";
   state: "done" | "running" | "pending" | "failed";
