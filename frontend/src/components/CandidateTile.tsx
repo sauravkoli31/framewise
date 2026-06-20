@@ -4,8 +4,13 @@ import { cn } from "@/lib/utils";
 import { artifactUrl } from "../lib/format";
 
 export interface CandidateTileProps {
-  /** SHA of the crop image to display. */
+  /** SHA of the image to display. */
   imgSha: string;
+  /**
+   * Artifact kind the sha belongs to. Cluster heroes live under "hero_crops";
+   * aligned sample crops under "crops". Defaults to "crops".
+   */
+  kind?: "crops" | "hero_crops";
   /** Face / sample count shown in the badge. */
   count: number;
   /** Whether this tile is currently selected. */
@@ -32,6 +37,7 @@ export interface CandidateTileProps {
  */
 export function CandidateTile({
   imgSha,
+  kind = "crops",
   count,
   selected,
   onToggle,
@@ -40,7 +46,7 @@ export function CandidateTile({
   "data-testid": testId,
   disabled,
 }: CandidateTileProps) {
-  const src = artifactUrl("crops", imgSha);
+  const src = artifactUrl(kind, imgSha);
   return (
     <button
       type="button"

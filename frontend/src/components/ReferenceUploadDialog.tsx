@@ -499,6 +499,7 @@ export function ReferenceUploadDialog({
                             <CandidateTile
                               key={key}
                               imgSha={sha}
+                              kind={m.hero_sha ? "hero_crops" : "crops"}
                               count={m.size}
                               selected={selectedKeys.has(key)}
                               onToggle={() => toggleKey(key)}

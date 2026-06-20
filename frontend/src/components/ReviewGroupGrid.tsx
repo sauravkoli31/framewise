@@ -125,6 +125,7 @@ function ReviewGroupTile({
        */}
       <CandidateTile
         imgSha={imgSha}
+        kind={item.hero_sha ? "hero_crops" : "crops"}
         count={item.size}
         selected={false}
         onToggle={() => onOpen(item.cluster_id)}

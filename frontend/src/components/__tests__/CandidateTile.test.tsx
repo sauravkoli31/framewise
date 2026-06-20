@@ -16,6 +16,37 @@ test("renders the crop image with correct src and loading=lazy", () => {
   expect(img).toHaveAttribute("loading", "lazy");
 });
 
+test("uses the hero_crops kind when kind='hero_crops' (cluster hero, regression: was hardcoded crops -> 404)", () => {
+  render(
+    <CandidateTile
+      imgSha="heroaabbcc"
+      kind="hero_crops"
+      count={4}
+      selected={false}
+      onToggle={vi.fn()}
+    />,
+  );
+  expect(screen.getByRole("img")).toHaveAttribute(
+    "src",
+    "/api/artifacts/hero_crops/heroaabbcc",
+  );
+});
+
+test("defaults to the crops kind when kind is omitted", () => {
+  render(
+    <CandidateTile
+      imgSha="cropsha"
+      count={1}
+      selected={false}
+      onToggle={vi.fn()}
+    />,
+  );
+  expect(screen.getByRole("img")).toHaveAttribute(
+    "src",
+    "/api/artifacts/crops/cropsha",
+  );
+});
+
 test("renders the count", () => {
   render(
     <CandidateTile
