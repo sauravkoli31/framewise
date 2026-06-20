@@ -152,3 +152,44 @@ See the `Makefile` for more targets (e2e, golden path, benchmarks). Database
 behavior and the dual SQLite/Postgres setup are covered in
 [docs/postgres.md](docs/postgres.md); ffmpeg hardware decode in
 [docs/hardware-acceleration.md](docs/hardware-acceleration.md).
+
+## Trust model & privacy
+
+Framewise is local-first: no analytics, no cloud sync, and the API image boots
+under `--network none` by default. Nothing is sent off the machine unless you
+opt in to the remote ML service.
+
+### Reference-image feature
+
+Uploading a reference photo of a person introduces **biometric data**:
+Framewise stores the photo (re-encoded JPEG, content-addressed) and a 512-d
+face embedding in the local data directory (`~/.framewise/data`). Neither
+leaves the machine except in remote-ML mode, where they travel the same
+JPEG-over-HTTP path already used for video frames (bearer-token guarded). In
+that case the worker sends a re-encoded JPEG of the decoded image — the raw
+upload bytes are never forwarded.
+
+**Safe deployment requires loopback binding.** The API must be bound to
+`127.0.0.1` (the default). The `HostOriginGuard` middleware blocks
+DNS-rebinding attacks and cross-origin mutations, but it is *not*
+authentication — there is no per-user login. Do not expose the API on a public
+or shared network interface.
+
+**Upload limits.** Only JPEG and PNG are accepted (magic-byte checked, not
+content-type). Uploads are capped at 15 MB; the cap is enforced by streaming,
+not buffering. The worker rejects images exceeding 50 MP or 8192 px on the
+longest side as a decompression-bomb guard.
+
+**Right to be forgotten.** A reference (its stored image, embedding, and DB
+row) can be deleted via `DELETE /api/people/{id}/references/{ref_id}`. The
+stored artifact is removed only when no other record references it. The same
+control is surfaced in the Person detail view.
+
+**No auto-tagging from reference embeddings.** Reference embeddings improve
+face *suggestions* in the review queue; they are deliberately excluded from the
+automatic assign and merge paths. A bad upload cannot silently mis-tag or merge
+people — you always confirm.
+
+**Migration note.** Before using the reference-image feature on an existing
+install, run `alembic upgrade head` from `backend/`. This adds the
+`person_references` table and `people.cover_crop_sha` column.
