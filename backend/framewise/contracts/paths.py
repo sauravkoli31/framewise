@@ -15,6 +15,7 @@ class ArtifactKind(str, Enum):
     PREVIEW = "preview_frames"
     DETECTION = "detection_frames"
     HERO = "hero_crops"
+    REFERENCE = "reference"
 
 
 def is_valid_sha(name: str) -> bool:

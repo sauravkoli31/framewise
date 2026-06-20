@@ -20,3 +20,18 @@ def test_each_kind_has_its_own_dir(tmp_path):
     sha = "b" * 64
     assert artifact_path(tmp_path, ArtifactKind.THUMB, sha).parent.name == "thumbnails"
     assert artifact_path(tmp_path, ArtifactKind.DETECTION, sha).parent.name == "detection_frames"
+
+
+def test_reference_artifact_kind_value():
+    assert ArtifactKind.REFERENCE.value == "reference"
+
+
+def test_reference_artifact_path(tmp_path):
+    sha = "ab" * 32
+    p = artifact_path(tmp_path, ArtifactKind.REFERENCE, sha)
+    assert p == tmp_path / "reference" / f"{sha}.jpg"
+
+
+def test_reference_artifact_path_invalid_sha(tmp_path):
+    with pytest.raises(ValueError):
+        artifact_path(tmp_path, ArtifactKind.REFERENCE, "bad")
