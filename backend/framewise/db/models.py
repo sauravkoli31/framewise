@@ -77,7 +77,27 @@ class Person(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String)
     cover_face_id: Mapped[int | None] = mapped_column(default=None)
+    cover_crop_sha: Mapped[str | None] = mapped_column(String, default=None)
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
+class PersonReference(Base):
+    __tablename__ = "person_references"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    person_id: Mapped[int | None] = mapped_column(ForeignKey("people.id"), default=None, index=True)
+    status: Mapped[str] = mapped_column(String, default="pending")
+    failure_reason: Mapped[str | None] = mapped_column(String, default=None)
+    embedding: Mapped[bytes | None] = mapped_column(LargeBinary, default=None)
+    crop_sha: Mapped[str | None] = mapped_column(String, default=None)
+    image_sha: Mapped[str | None] = mapped_column(String, default=None)
+    det_score: Mapped[float | None] = mapped_column(Float, default=None)
+    quality_flags: Mapped[int | None] = mapped_column(Integer, default=None)
+    faces_detected: Mapped[int | None] = mapped_column(Integer, default=None)
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+    __table_args__ = (
+        Index("ix_person_references_status_created", "status", "created_at"),
+    )
 
 
 class FaceCluster(Base):
