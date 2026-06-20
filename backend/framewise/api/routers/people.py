@@ -33,24 +33,29 @@ def list_people():
     # still includes every non-ignored face (locked + later auto-assigned ones).
     with make_session_factory(get_engine())() as s:
         rows = s.execute(
-            select(Person.id, Person.name, Person.cover_face_id, func.count(Face.id),
-                   func.count(func.distinct(Face.video_id)))
+            select(Person.id, Person.name, Person.cover_face_id, Person.cover_crop_sha,
+                   func.count(Face.id), func.count(func.distinct(Face.video_id)))
             .join(Face, Face.person_id == Person.id)
             .where(Face.ignored == False,  # noqa: E712
                    Person.id.in_(confirmed_person_ids_subq()))
             .group_by(Person.id).order_by(func.count(Face.id).desc())
         ).all()
-        cover_ids = [cover for _, _, cover, _, _ in rows if cover is not None]
+        # Cover resolution: prefer the explicit Person.cover_crop_sha override
+        # (e.g. a reference photo) and ONLY batch-look-up face crops for the rows
+        # that lack one — keeps the lookup single-query (no N+1).
+        fallback_ids = [cover for _, _, cover, override, _, _ in rows
+                        if override is None and cover is not None]
         crops: dict[int, str] = {}
-        if cover_ids:
+        if fallback_ids:
             crops = {fid: sha for fid, sha in s.execute(
-                select(Face.id, Face.crop_sha).where(Face.id.in_(cover_ids))).all()}
+                select(Face.id, Face.crop_sha).where(Face.id.in_(fallback_ids))).all()}
         # video_count = distinct videos the person appears in (shown on the card
         # instead of the raw face/image count); face_count kept for compatibility.
         items = [{"id": pid, "name": name, "cover_face_id": cover,
-                  "cover_crop_sha": crops.get(cover) if cover is not None else None,
+                  "cover_crop_sha": override if override is not None
+                  else (crops.get(cover) if cover is not None else None),
                   "face_count": n, "video_count": vcount}
-                 for pid, name, cover, n, vcount in rows]
+                 for pid, name, cover, override, n, vcount in rows]
     return ok({"items": items})
 
 
@@ -195,6 +200,35 @@ def reference_matches(reference_id: int, person_id: int | None = None,
             "video_count": m.video_count,
         } for m in matches]
     return ok({"items": items})
+
+
+# Defined AFTER the literal-prefix `/people/references/...` routes so the
+# `{person_id}` capture can never shadow them (FastAPI matches in registration
+# order; a literal segment must win over a path param).
+@router.get("/people/{person_id}",
+            responses={200: {"description": "Person metadata (cover, references, video_count)"},
+                       404: {"description": "Person not found"}})
+def person_detail(person_id: int):
+    """Metadata-only person detail (NO bundled video list — the frontend loads
+    videos via the paginated library endpoint). `video_count` is the distinct
+    videos among the person's non-ignored faces (mirrors `list_people`)."""
+    with make_session_factory(get_engine())() as s:
+        try:
+            p = s.get(Person, person_id)
+        except (OverflowError, ValueError):
+            p = None
+        if p is None:
+            return JSONResponse(error("not_found", "person not found"), status_code=404)
+        video_count = s.scalar(
+            select(func.count(func.distinct(Face.video_id)))
+            .where(Face.person_id == person_id, Face.ignored == False)) or 0  # noqa: E712
+        refs = [{"id": r.id, "crop_sha": r.crop_sha, "image_sha": r.image_sha,
+                 "status": r.status}
+                for r in s.scalars(
+                    select(PersonReference).where(PersonReference.person_id == person_id)
+                    .order_by(PersonReference.id))]
+        return ok({"id": p.id, "name": p.name, "cover_crop_sha": p.cover_crop_sha,
+                   "references": refs, "video_count": video_count})
 
 
 @router.post("/people",
