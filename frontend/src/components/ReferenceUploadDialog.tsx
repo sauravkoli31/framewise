@@ -109,15 +109,12 @@ export function ReferenceUploadDialog({
       setStep("idle");
       setRefId(0);
       setValidationError(null);
-      if (previewUrl) {
-        URL.revokeObjectURL(previewUrl);
-        setPreviewUrl(null);
-      }
+      setPreviewUrl(null); // triggers [previewUrl] cleanup to revoke the URL
       setSelectedKeys(new Set());
       setName(personName ?? "");
       setSetCover(true);
     }
-  }, [open, personName, previewUrl]);
+  }, [open, personName]);
 
   // ── Data queries ──────────────────────────────────────────────────────────
   const uploadMut = useUploadReference();
@@ -318,7 +315,13 @@ export function ReferenceUploadDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-3xl">
+      <DialogContent
+        className="max-w-3xl"
+        onOpenAutoFocus={(e) => {
+          e.preventDefault();
+          browseButtonRef.current?.focus();
+        }}
+      >
         <DialogHeader>
           <DialogTitle>{dialogTitle}</DialogTitle>
         </DialogHeader>

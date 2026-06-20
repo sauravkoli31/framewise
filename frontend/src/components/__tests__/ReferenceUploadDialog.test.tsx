@@ -487,7 +487,27 @@ test("shows multi-face note when faces_detected > 1", async () => {
   );
 });
 
-// ── 10. Low-quality warning ──────────────────────────────────────────────
+// ── 10. Confirm in enrich mode calls useAttachReference ─────────────────
+
+test("confirm in enrich mode calls useAttachReference", async () => {
+  const result = renderDialog({ personId: 5, personName: "Bob" }); // ENRICH mode
+  await driveToReady(result);
+
+  // Click the "Attach" button (no clusters selected)
+  fireEvent.click(screen.getByRole("button", { name: /^attach$/i }));
+
+  await waitFor(() => expect(mockAttachMutate).toHaveBeenCalledTimes(1));
+
+  expect(mockAttachMutate).toHaveBeenCalledWith({
+    person_id: 5,
+    ref_id: 42,
+    cluster_ids: [],
+    versions: [],
+    set_cover: true,
+  });
+});
+
+// ── 11. Low-quality warning ──────────────────────────────────────────────
 
 test("shows low-quality warning when quality_flags is non-zero", async () => {
   mockUploadMutate.mockImplementation(
