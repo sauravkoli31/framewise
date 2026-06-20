@@ -112,3 +112,24 @@ async def upload_reference(request: Request):
         ref_id = ref.id
         s.commit()
     return ok({"reference_id": ref_id, "status": "pending"})
+
+
+@router.get("/people/references/{reference_id}",
+            responses={200: {"description": "Reference status + (when ready) artifacts"},
+                       404: {"description": "Reference not found"}})
+def reference_status(reference_id: int):
+    with make_session_factory(get_engine())() as s:
+        try:
+            ref = s.get(PersonReference, reference_id)
+        except (OverflowError, ValueError):
+            ref = None
+        if ref is None:
+            return JSONResponse(error("not_found", "reference not found"), status_code=404)
+        return ok({
+            "status": ref.status,
+            "crop_sha": ref.crop_sha,
+            "det_score": ref.det_score,
+            "quality_flags": ref.quality_flags,
+            "faces_detected": ref.faces_detected,
+            "failure_reason": ref.failure_reason,
+        })
