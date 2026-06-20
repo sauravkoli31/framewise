@@ -172,4 +172,8 @@ test("useDeleteReference mutation triggers correct invalidations", async () => {
   expect(calledKeys).toContainEqual(
     expect.arrayContaining(["clusters", "review"]),
   );
+  // Must invalidate videos/results (library)
+  expect(calledKeys).toContainEqual(expect.arrayContaining(["videos"]));
+  // Must invalidate the specific person-detail key
+  expect(calledKeys).toContainEqual(expect.arrayContaining(["people", 2]));
 });

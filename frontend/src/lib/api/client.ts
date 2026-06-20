@@ -11,6 +11,7 @@ import type {
   MlConfigTestResult,
   Person,
   ProgressSnapshot,
+  ReferenceStatus,
   ReviewQueueResponse,
   SortMode,
   VideoCard,
@@ -292,7 +293,7 @@ export function uploadReference(form: FormData) {
 
 export function fetchReference(id: number) {
   return apiGet<{
-    status: string;
+    status: ReferenceStatus;
     crop_sha?: string | null;
     det_score?: number | null;
     quality_flags?: number | null;

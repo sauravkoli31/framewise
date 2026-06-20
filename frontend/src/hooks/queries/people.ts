@@ -90,8 +90,8 @@ export function useReference(id: number, opts?: { enabled?: boolean }) {
     enabled: (opts?.enabled ?? true) && id > 0,
     refetchInterval: (query) => {
       const status = query.state.data?.status;
-      if (status === "pending") return REFERENCE_POLL_ACTIVE_MS;
-      return false;
+      if (status === "ready" || status === "failed") return false;
+      return REFERENCE_POLL_ACTIVE_MS;
     },
   });
 }

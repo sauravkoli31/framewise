@@ -126,7 +126,7 @@ function ReviewGroupTile({
       <CandidateTile
         imgSha={imgSha}
         count={item.size}
-        selected={selectable ? (selected ?? false) : false}
+        selected={false}
         onToggle={() => onOpen(item.cluster_id)}
         label={countLabel}
         aria-label={`Review group of ${item.size} face${item.size === 1 ? "" : "s"} across ${item.videos} video${item.videos === 1 ? "" : "s"}`}
