@@ -23,3 +23,9 @@ HDBSCAN_MIN_CLUSTER_SIZE = 2
 # noise rather than chaining them. More noise is the right price for fewer false
 # merges in face clustering. Revisit via per-library self-tuning later.
 HDBSCAN_MIN_SAMPLES = None
+
+# Reference-image search thresholds (named separately from ASSIGN_COS/SUGGEST_*
+# so calibration can move them independently of the in-video assignment paths).
+REF_STRONG = 0.45    # score >= this -> "strong" match
+REF_LIKELY = 0.38    # score >= this -> "likely" match
+REF_FLOOR = 0.32     # drop clusters scoring below this
