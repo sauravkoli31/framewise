@@ -20,6 +20,7 @@ from framewise.worker.loop import run_forever
 from framewise.worker import handlers  # noqa: F401 (registers NOOP handler)
 from framewise.media import handlers as media_handlers  # noqa: F401 (media pipeline)
 from framewise.faces import handlers as faces_handlers  # noqa: F401 (DETECT_FACES)
+from framewise.faces import reference_handler  # noqa: F401 (EMBED_REFERENCE)
 
 
 def worker_id() -> str:
