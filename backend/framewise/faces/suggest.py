@@ -49,7 +49,7 @@ def cluster_suggestions(session: Session, cluster_ids: list[int], *,
     confirmed = set(session.scalars(confirmed_person_ids_subq()).all())
     if not confirmed:
         return {cid: [] for cid in cluster_ids}
-    reps = person_representatives(session, person_ids=confirmed)
+    reps = person_representatives(session, person_ids=confirmed, include_references=True)
     if not reps:
         return {cid: [] for cid in cluster_ids}
     pids = list(reps.keys())
