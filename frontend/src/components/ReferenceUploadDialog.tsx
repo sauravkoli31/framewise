@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -16,11 +17,11 @@ import {
   useReferenceMatches,
   useUploadReference,
 } from "../hooks/queries/people";
+import { useUndoAction } from "../hooks/queries/review";
 import type { ReferenceMatch } from "../lib/api/models";
 import { artifactUrl } from "../lib/format";
 import { CandidateTile } from "./CandidateTile";
 import { EmptyState } from "./EmptyState";
-import { Toast } from "./Toast";
 
 const MAX_FILE_BYTES = 15 * 1024 * 1024; // 15 MB
 const ALLOWED_TYPES = ["image/jpeg", "image/png"];
@@ -39,8 +40,12 @@ export interface ReferenceUploadDialogProps {
  * *displayed* phase is derived synchronously each render by checking the live
  * query data — this avoids a lagging useEffect and makes the component
  * directly testable with mocked hooks.
+ *
+ * Note: there is no `confirming` step here. When the user clicks "Attach" /
+ * "Create person" the mutation fires immediately; `isPending` on the mutation
+ * handles the in-flight visual state.
  */
-type UploadStep = "idle" | "uploading" | "embedding" | "confirming" | "done";
+type UploadStep = "idle" | "uploading" | "embedding" | "done";
 
 const TIER_ORDER = ["strong", "likely", "possible"] as const;
 type Tier = (typeof TIER_ORDER)[number];
@@ -85,10 +90,6 @@ export function ReferenceUploadDialog({
   const [selectedKeys, setSelectedKeys] = useState<Set<string>>(new Set());
   const [name, setName] = useState(personName ?? "");
   const [setCover, setSetCover] = useState(true);
-  const [toastState, setToastState] = useState<{
-    message: string;
-    token?: string;
-  } | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const browseButtonRef = useRef<HTMLButtonElement>(null);
@@ -115,7 +116,6 @@ export function ReferenceUploadDialog({
       setSelectedKeys(new Set());
       setName(personName ?? "");
       setSetCover(true);
-      setToastState(null);
     }
   }, [open, personName, previewUrl]);
 
@@ -136,7 +136,6 @@ export function ReferenceUploadDialog({
     | "embedding"
     | "candidates"
     | "error"
-    | "confirming"
     | "done";
   let phase: DisplayPhase = step;
   if (step === "embedding") {
@@ -147,20 +146,33 @@ export function ReferenceUploadDialog({
 
   const matchesQuery = useReferenceMatches(refId, {
     personId,
-    enabled: phase === "candidates" || step === "confirming",
+    enabled: phase === "candidates",
   });
 
   const matches = matchesQuery.data?.items ?? [];
   const byTier = groupByTier(matches);
 
+  // Undo mutation: cid=0 is fine here — the cluster-specific invalidations are
+  // no-ops; the meaningful ones (reviewKeys.queue + peopleKeys.list) fire unconditionally.
+  const undoMut = useUndoAction(0, {
+    onSuccess: () => {
+      // Nothing extra needed: query invalidations are handled inside useUndoAction.
+    },
+    onError: () => {
+      toast.error("Couldn't undo — the action may have already been reversed.");
+    },
+  });
+
   const createMut = useCreatePersonFromReference({
     onSuccess: (r, _vars) => {
-      setToastState({
-        message: `Person "${r.name}" created.`,
-        token: r.undo_token,
-      });
       setStep("done");
       onOpenChange(false);
+      toast.success(`Person "${r.name}" created.`, {
+        action: {
+          label: "Undo",
+          onClick: () => undoMut.mutate(r.undo_token),
+        },
+      });
     },
     onError: (_e) => {
       setStep("idle");
@@ -169,12 +181,17 @@ export function ReferenceUploadDialog({
 
   const attachMut = useAttachReference({
     onSuccess: (r, _vars) => {
-      setToastState({
-        message: `Reference attached${personName ? ` to ${personName}` : ""}.`,
-        token: r.undo_token,
-      });
       setStep("done");
       onOpenChange(false);
+      toast.success(
+        `Reference attached${personName ? ` to ${personName}` : ""}.`,
+        {
+          action: {
+            label: "Undo",
+            onClick: () => undoMut.mutate(r.undo_token),
+          },
+        },
+      );
     },
     onError: (_e) => {
       setStep("idle");
@@ -300,265 +317,245 @@ export function ReferenceUploadDialog({
     : "Add person from photo";
 
   return (
-    <>
-      <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="max-w-3xl">
-          <DialogHeader>
-            <DialogTitle>{dialogTitle}</DialogTitle>
-          </DialogHeader>
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-3xl">
+        <DialogHeader>
+          <DialogTitle>{dialogTitle}</DialogTitle>
+        </DialogHeader>
 
-          {/* Aria-live status */}
-          <span
-            id={statusId}
-            role="status"
-            aria-live="polite"
-            aria-atomic="true"
-            className="sr-only"
+        {/* Aria-live status */}
+        <span
+          id={statusId}
+          role="status"
+          aria-live="polite"
+          aria-atomic="true"
+          className="sr-only"
+        >
+          {liveText}
+        </span>
+
+        {/* Drop zone / file picker — shown in idle, or when a validation error occurs */}
+        {(phase === "idle" || validationError) && (
+          <section
+            aria-label="Photo drop zone"
+            className="flex flex-col items-center gap-3 rounded-lg border-2 border-dashed border-border p-8 text-center"
+            onDrop={handleDrop}
+            onDragOver={(e) => e.preventDefault()}
           >
-            {liveText}
-          </span>
-
-          {/* Drop zone / file picker — shown in idle, or when a validation error occurs */}
-          {(phase === "idle" || validationError) && (
-            <section
-              aria-label="Photo drop zone"
-              className="flex flex-col items-center gap-3 rounded-lg border-2 border-dashed border-border p-8 text-center"
-              onDrop={handleDrop}
-              onDragOver={(e) => e.preventDefault()}
+            <p className="text-sm text-muted-foreground">
+              Drag a photo here, or
+            </p>
+            <Button
+              ref={browseButtonRef}
+              type="button"
+              variant="outline"
+              aria-label="Browse for photo"
+              onClick={() => fileInputRef.current?.click()}
             >
-              <p className="text-sm text-muted-foreground">
-                Drag a photo here, or
+              Browse
+            </Button>
+            {validationError && (
+              <p role="alert" className="text-sm font-medium text-destructive">
+                {validationError}
               </p>
-              <Button
-                ref={browseButtonRef}
-                type="button"
-                variant="outline"
-                aria-label="Browse for photo"
-                onClick={() => fileInputRef.current?.click()}
-              >
-                Browse
-              </Button>
-              {validationError && (
-                <p
-                  role="alert"
-                  className="text-sm font-medium text-destructive"
-                >
-                  {validationError}
-                </p>
-              )}
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="image/jpeg,image/png"
-                className="sr-only"
-                tabIndex={-1}
-                aria-hidden="true"
-                onChange={handleFileInputChange}
-              />
-            </section>
-          )}
-
-          {/* Uploading / embedding skeleton */}
-          {(phase === "uploading" || phase === "embedding") && (
-            <div className="space-y-3" data-testid="embedding-skeleton">
-              <Skeleton className="h-4 w-1/3" />
-              <Skeleton className="h-32 w-full" />
-              <Skeleton className="h-4 w-1/2" />
-            </div>
-          )}
-
-          {/* Error: no face */}
-          {phase === "error" && refStatus === "failed" && (
-            <EmptyState
-              title="No face found — try a clearer, front-facing photo."
-              hint="The photo must contain at least one clearly visible face."
+            )}
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/jpeg,image/png"
+              className="sr-only"
+              tabIndex={-1}
+              aria-hidden="true"
+              onChange={handleFileInputChange}
             />
-          )}
+          </section>
+        )}
 
-          {/* Error: other */}
-          {phase === "error" && refStatus !== "failed" && (
-            <EmptyState title="Something went wrong. Please try again." />
-          )}
+        {/* Uploading / embedding skeleton */}
+        {(phase === "uploading" || phase === "embedding") && (
+          <div className="space-y-3" data-testid="embedding-skeleton">
+            <Skeleton className="h-4 w-1/3" />
+            <Skeleton className="h-32 w-full" />
+            <Skeleton className="h-4 w-1/2" />
+          </div>
+        )}
 
-          {/* Candidates phase */}
-          {(phase === "candidates" || phase === "confirming") && (
-            <div className="space-y-4">
-              {/* Detected face preview */}
-              {refData?.crop_sha && (
-                <div className="flex items-start gap-4">
-                  <img
-                    src={
-                      artifactUrl("reference", refData.crop_sha as string) ??
-                      undefined
-                    }
-                    alt="Detected face crop"
-                    className="size-20 rounded-md object-cover ring-2 ring-border"
-                  />
-                  <div className="space-y-1 text-sm">
-                    {((refData.faces_detected as number) ?? 1) > 1 && (
-                      <p className="text-muted-foreground">
-                        {refData.faces_detected} faces found, using the clearest
-                      </p>
-                    )}
-                    {((refData.quality_flags as number) ?? 0) !== 0 && (
-                      <p className="text-yellow-600 dark:text-yellow-400">
-                        Low-quality detection — results may be less accurate.
-                      </p>
-                    )}
-                  </div>
-                </div>
-              )}
+        {/* Error: no face */}
+        {phase === "error" && refStatus === "failed" && (
+          <EmptyState
+            title="No face found — try a clearer, front-facing photo."
+            hint="The photo must contain at least one clearly visible face."
+          />
+        )}
 
-              {/* Controls row */}
-              <div className="flex items-center justify-between gap-2">
-                <p className="text-sm text-muted-foreground">
-                  Select clusters to assign to this person.
-                </p>
-                {byTier.strong.length > 0 && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={selectAllStrong}
-                    aria-label="Select all strong matches"
-                  >
-                    Select all strong
-                  </Button>
-                )}
-              </div>
+        {/* Error: other */}
+        {phase === "error" && refStatus !== "failed" && (
+          <EmptyState title="Something went wrong. Please try again." />
+        )}
 
-              {/* Selected count live region */}
-              <span
-                id={selectedCountId}
-                role="status"
-                aria-live="polite"
-                aria-atomic="true"
-                className="sr-only"
-              >
-                {selectedKeys.size > 0
-                  ? `${selectedKeys.size} cluster${selectedKeys.size === 1 ? "" : "s"} selected`
-                  : "No clusters selected"}
-              </span>
-
-              {/* Scrollable candidate list */}
-              {matches.length === 0 ? (
-                <EmptyState title="No matches found yet." />
-              ) : (
-                <div className="max-h-96 overflow-y-auto space-y-4 pr-1">
-                  {TIER_ORDER.map((tier) => {
-                    const tierItems = byTier[tier];
-                    if (tierItems.length === 0) return null;
-                    return (
-                      <section
-                        key={tier}
-                        aria-label={`${TIER_LABEL[tier]} matches`}
-                      >
-                        <h3 className="mb-2 text-sm font-semibold capitalize text-muted-foreground">
-                          {TIER_LABEL[tier]}
-                        </h3>
-                        <div className="grid grid-cols-4 gap-2 sm:grid-cols-6">
-                          {tierItems.map((m) => {
-                            const key = selKey(m);
-                            const sha = m.hero_sha ?? m.sample_crops[0] ?? null;
-                            return sha ? (
-                              <CandidateTile
-                                key={key}
-                                imgSha={sha}
-                                count={m.size}
-                                selected={selectedKeys.has(key)}
-                                onToggle={() => toggleKey(key)}
-                                aria-label={
-                                  selectedKeys.has(key)
-                                    ? "Deselect candidate"
-                                    : "Select candidate"
-                                }
-                                data-testid={`candidate-${m.cluster_id}`}
-                              />
-                            ) : null;
-                          })}
-                        </div>
-                      </section>
-                    );
-                  })}
-                </div>
-              )}
-
-              {/* Name input (create mode only) */}
-              {!isEnrich && (
-                <div className="space-y-1">
-                  <label
-                    htmlFor="person-name"
-                    className="text-sm font-medium leading-none"
-                  >
-                    Person name
-                  </label>
-                  <Input
-                    id="person-name"
-                    aria-label="Person name"
-                    placeholder="Enter a name…"
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                  />
-                </div>
-              )}
-
-              {/* Set cover checkbox */}
-              <label className="flex items-center gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  checked={setCover}
-                  onChange={(e) => setSetCover(e.target.checked)}
-                  className="rounded border-input"
+        {/* Candidates phase */}
+        {phase === "candidates" && (
+          <div className="space-y-4">
+            {/* Detected face preview */}
+            {refData?.crop_sha && (
+              <div className="flex items-start gap-4">
+                <img
+                  src={
+                    artifactUrl("reference", refData.crop_sha as string) ??
+                    undefined
+                  }
+                  alt="Detected face crop"
+                  className="size-20 rounded-md object-cover ring-2 ring-border"
                 />
-                Set as cover photo
-              </label>
+                <div className="space-y-1 text-sm">
+                  {((refData.faces_detected as number) ?? 1) > 1 && (
+                    <p className="text-muted-foreground">
+                      {refData.faces_detected} faces found, using the clearest
+                    </p>
+                  )}
+                  {((refData.quality_flags as number) ?? 0) !== 0 && (
+                    <p className="text-yellow-600 dark:text-yellow-400">
+                      Low-quality detection — results may be less accurate.
+                    </p>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* Controls row */}
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-sm text-muted-foreground">
+                Select clusters to assign to this person.
+              </p>
+              {byTier.strong.length > 0 && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={selectAllStrong}
+                  aria-label="Select all strong matches"
+                >
+                  Select all strong
+                </Button>
+              )}
             </div>
-          )}
 
-          {/* Footer: confirm or try-again */}
-          {(phase === "candidates" || phase === "confirming") && (
-            <DialogFooter showCloseButton>
-              <Button
-                type="button"
-                disabled={isPending || (!isEnrich && name.trim().length === 0)}
-                onClick={handleConfirm}
-              >
-                {isEnrich ? "Attach" : "Create person"}
-              </Button>
-            </DialogFooter>
-          )}
+            {/* Selected count live region */}
+            <span
+              id={selectedCountId}
+              role="status"
+              aria-live="polite"
+              aria-atomic="true"
+              className="sr-only"
+            >
+              {selectedKeys.size > 0
+                ? `${selectedKeys.size} cluster${selectedKeys.size === 1 ? "" : "s"} selected`
+                : "No clusters selected"}
+            </span>
 
-          {phase === "error" && (
-            <DialogFooter showCloseButton>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => {
-                  setStep("idle");
-                  setRefId(0);
-                }}
-              >
-                Try another photo
-              </Button>
-            </DialogFooter>
-          )}
-        </DialogContent>
-      </Dialog>
+            {/* Scrollable candidate list */}
+            {matches.length === 0 ? (
+              <EmptyState title="No matches found yet." />
+            ) : (
+              <div className="max-h-96 overflow-y-auto space-y-4 pr-1">
+                {TIER_ORDER.map((tier) => {
+                  const tierItems = byTier[tier];
+                  if (tierItems.length === 0) return null;
+                  return (
+                    <section
+                      key={tier}
+                      aria-label={`${TIER_LABEL[tier]} matches`}
+                    >
+                      <h3 className="mb-2 text-sm font-semibold capitalize text-muted-foreground">
+                        {TIER_LABEL[tier]}
+                      </h3>
+                      <div className="grid grid-cols-4 gap-2 sm:grid-cols-6">
+                        {tierItems.map((m) => {
+                          const key = selKey(m);
+                          const sha = m.hero_sha ?? m.sample_crops[0] ?? null;
+                          return sha ? (
+                            <CandidateTile
+                              key={key}
+                              imgSha={sha}
+                              count={m.size}
+                              selected={selectedKeys.has(key)}
+                              onToggle={() => toggleKey(key)}
+                              aria-label={
+                                selectedKeys.has(key)
+                                  ? "Deselect candidate"
+                                  : "Select candidate"
+                              }
+                              data-testid={`candidate-${m.cluster_id}`}
+                            />
+                          ) : null;
+                        })}
+                      </div>
+                    </section>
+                  );
+                })}
+              </div>
+            )}
 
-      {/* Toast lives outside Dialog so it survives dialog close */}
-      {toastState && (
-        <Toast
-          message={toastState.message}
-          onUndo={
-            toastState.token
-              ? () => {
-                  // callers wire undo via useUndoAction on the parent
-                }
-              : undefined
-          }
-          onDismiss={() => setToastState(null)}
-        />
-      )}
-    </>
+            {/* Name input (create mode only) */}
+            {!isEnrich && (
+              <div className="space-y-1">
+                <label
+                  htmlFor="person-name"
+                  className="text-sm font-medium leading-none"
+                >
+                  Person name
+                </label>
+                <Input
+                  id="person-name"
+                  aria-label="Person name"
+                  placeholder="Enter a name…"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                />
+              </div>
+            )}
+
+            {/* Set cover checkbox */}
+            <label className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={setCover}
+                onChange={(e) => setSetCover(e.target.checked)}
+                className="rounded border-input"
+              />
+              Set as cover photo
+            </label>
+          </div>
+        )}
+
+        {/* Footer: confirm or try-again */}
+        {phase === "candidates" && (
+          <DialogFooter showCloseButton>
+            <Button
+              type="button"
+              disabled={isPending || (!isEnrich && name.trim().length === 0)}
+              onClick={handleConfirm}
+            >
+              {isEnrich ? "Attach" : "Create person"}
+            </Button>
+          </DialogFooter>
+        )}
+
+        {phase === "error" && (
+          <DialogFooter showCloseButton>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                setStep("idle");
+                setRefId(0);
+              }}
+            >
+              Try another photo
+            </Button>
+          </DialogFooter>
+        )}
+      </DialogContent>
+    </Dialog>
   );
 }

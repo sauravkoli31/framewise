@@ -24,12 +24,20 @@ import { ReferenceUploadDialog } from "../ReferenceUploadDialog";
 const mockUploadMutate = vi.fn();
 const mockCreateMutate = vi.fn();
 const mockAttachMutate = vi.fn();
+const mockUndoMutate = vi.fn();
 
 // Module-level state; mocked hooks read these on every call so they always
 // return the latest values. Change them and trigger a rerender to simulate
 // poll results arriving.
 let mockReferenceData: Record<string, unknown> | null = null;
 let mockMatchesData: { items: unknown[] } | null = null;
+
+vi.mock("../../hooks/queries/review", () => ({
+  useUndoAction: (_cid: number, _opts: unknown) => ({
+    mutate: mockUndoMutate,
+    isPending: false,
+  }),
+}));
 
 vi.mock("../../hooks/queries/people", () => ({
   useUploadReference: () => ({
@@ -66,9 +74,13 @@ vi.mock("../../hooks/queries/people", () => ({
   }),
 }));
 
-// Silence sonner in jsdom
+// Silence sonner in jsdom; expose .success/.error so callers don't throw
 vi.mock("sonner", () => ({
-  toast: Object.assign(vi.fn(), { dismiss: vi.fn() }),
+  toast: Object.assign(vi.fn(), {
+    success: vi.fn(),
+    error: vi.fn(),
+    dismiss: vi.fn(),
+  }),
   Toaster: () => null,
 }));
 
@@ -415,4 +427,89 @@ test("rejects a file with wrong MIME type before upload", async () => {
 test("an aria-live=polite region is present in the dialog", () => {
   renderDialog();
   expect(document.querySelector("[aria-live='polite']")).toBeInTheDocument();
+});
+
+// ── 8. Undo action is called when undo is invoked ────────────────────────
+
+test("undo token flows to useUndoAction — undo is callable on confirm success", async () => {
+  const { toast: mockToast } = await import("sonner");
+  const result = renderDialog(); // CREATE mode
+  await driveToReady(result);
+
+  // Fill name and confirm
+  fireEvent.change(screen.getByRole("textbox", { name: /person name/i }), {
+    target: { value: "Alice" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: /create person/i }));
+
+  await waitFor(() => expect(mockCreateMutate).toHaveBeenCalledTimes(1));
+
+  // toast.success should have been called with an action containing an onClick
+  expect(mockToast.success).toHaveBeenCalledWith(
+    expect.any(String),
+    expect.objectContaining({
+      action: expect.objectContaining({ onClick: expect.any(Function) }),
+    }),
+  );
+
+  // Invoke the undo onClick — it should call undoMut.mutate with the token
+  const [[, opts]] = (mockToast.success as ReturnType<typeof vi.fn>).mock.calls;
+  opts.action.onClick();
+  expect(mockUndoMutate).toHaveBeenCalledWith("tok-abc");
+});
+
+// ── 9. Multi-face note ───────────────────────────────────────────────────
+
+test("shows multi-face note when faces_detected > 1", async () => {
+  mockUploadMutate.mockImplementation(
+    (_form: FormData, opts: { onSuccess: (r: unknown) => void }) => {
+      opts?.onSuccess({ reference_id: 42, status: "pending" });
+    },
+  );
+  mockReferenceData = {
+    ...READY_REF,
+    faces_detected: 3,
+  };
+  mockMatchesData = { items: [] };
+
+  const result = renderDialog();
+  await act(async () => {
+    pickFile(makeFile());
+  });
+  await act(async () => {
+    result.rerender();
+  });
+
+  await waitFor(() =>
+    expect(
+      screen.getByText(/3 faces found, using the clearest/i),
+    ).toBeInTheDocument(),
+  );
+});
+
+// ── 10. Low-quality warning ──────────────────────────────────────────────
+
+test("shows low-quality warning when quality_flags is non-zero", async () => {
+  mockUploadMutate.mockImplementation(
+    (_form: FormData, opts: { onSuccess: (r: unknown) => void }) => {
+      opts?.onSuccess({ reference_id: 42, status: "pending" });
+    },
+  );
+  mockReferenceData = {
+    ...READY_REF,
+    quality_flags: 2,
+  };
+  mockMatchesData = { items: [] };
+
+  const result = renderDialog();
+  await act(async () => {
+    pickFile(makeFile());
+  });
+  await act(async () => {
+    result.rerender();
+  });
+
+  await waitFor(() =>
+    expect(screen.getByText(/low.quality detection/i)).toBeInTheDocument(),
+  );
 });
