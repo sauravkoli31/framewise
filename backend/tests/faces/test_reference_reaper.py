@@ -1,10 +1,10 @@
 """Reaper for abandoned (unattached) reference rows + their temp files/artifacts."""
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 
 from framewise.contracts.paths import ArtifactKind, artifact_path
-from framewise.db.models import Base, Face, Person, PersonReference, Video
+from framewise.db.models import Base, Person, PersonReference
 from framewise.db.session import make_engine, make_session_factory
 from framewise.faces.reference_reaper import reap_unattached_references
 from framewise.media import reference_store
