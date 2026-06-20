@@ -133,3 +133,52 @@ def reference_status(reference_id: int):
             "faces_detected": ref.faces_detected,
             "failure_reason": ref.failure_reason,
         })
+
+
+# Server-side cap on the number of ranked matches a single request may return.
+_MATCHES_TOP_K_CAP = 100
+
+
+@router.get("/people/references/{reference_id}/matches",
+            responses={200: {"description": "Ranked cluster matches (medoid-max, tiered)"},
+                       404: {"description": "Reference not found"},
+                       409: {"description": "Reference is not ready yet (not_ready)"}})
+def reference_matches(reference_id: int, person_id: int | None = None,
+                      top_k: int = 50):
+    # Reference cores are ML-free; importing them keeps the API boot ml-free.
+    from framewise.contracts.embeddings import unpack_embedding
+    from framewise.faces.reference_candidates import load_candidates
+    from framewise.faces.reference_match import rank_clusters_for_reference
+
+    # Clamp top_k into [1, cap] server-side (defends against huge client values).
+    top_k = max(1, min(top_k, _MATCHES_TOP_K_CAP))
+
+    with make_session_factory(get_engine())() as s:
+        try:
+            ref = s.get(PersonReference, reference_id)
+        except (OverflowError, ValueError):
+            ref = None
+        if ref is None:
+            return JSONResponse(error("not_found", "reference not found"), status_code=404)
+        if ref.status != "ready" or ref.embedding is None:
+            return JSONResponse(error("not_ready", "reference is not ready"), status_code=409)
+
+        try:
+            candidates = load_candidates(s, exclude_person_id=person_id)
+        except (OverflowError, ValueError):
+            # A huge person_id that can't map to a row excludes nothing.
+            candidates = load_candidates(s, exclude_person_id=None)
+
+        ref_vec = unpack_embedding(ref.embedding)
+        matches = rank_clusters_for_reference(ref_vec, candidates, top_k)
+        items = [{
+            "cluster_id": m.cluster_id,
+            "version": m.version,
+            "score": m.score,
+            "tier": m.tier,
+            "size": m.size,
+            "hero_sha": m.hero_sha,
+            "sample_crops": m.sample_crops,
+            "video_count": m.video_count,
+        } for m in matches]
+    return ok({"items": items})
