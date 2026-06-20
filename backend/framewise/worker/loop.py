@@ -69,7 +69,11 @@ def worker_tick(engine, worker_id: str, health,
 
 
 def run_forever(engine, worker_id: str, idle_sleep: float = 0.5,
-                reclaim_interval: float = 60.0) -> None:
+                reclaim_interval: float = 60.0,
+                reap_interval: float = 3600.0) -> None:
+    from sqlalchemy.orm import Session
+
+    from framewise.faces.reference_reaper import reap_unattached_references
     from framewise.worker.health import RemoteHealth
 
     # On startup, reclaim genuine orphans AND any job still 'running' under this
@@ -77,7 +81,9 @@ def run_forever(engine, worker_id: str, idle_sleep: float = 0.5,
     with engine.connect() as conn:
         q.reclaim_orphans(conn, worker_id=worker_id)
     health = RemoteHealth()
-    last_reclaim = time.monotonic()
+    now = time.monotonic()
+    last_reclaim = now
+    last_reap = now
     while True:
         # Periodically free expired-lease orphans (e.g. a crashed worker that
         # never restarts). Expired-only, so a live long job is never touched.
@@ -85,5 +91,15 @@ def run_forever(engine, worker_id: str, idle_sleep: float = 0.5,
             with engine.connect() as conn:
                 q.reclaim_orphans(conn)
             last_reclaim = time.monotonic()
+        # Periodically prune abandoned (unconfirmed) reference uploads + their
+        # artifacts. Short-lived session; best-effort (never crash the loop).
+        if time.monotonic() - last_reap >= reap_interval:
+            try:
+                with engine.connect() as conn, Session(bind=conn) as s:
+                    reap_unattached_references(s)
+                    s.commit()
+            except Exception:  # noqa: BLE001 - reaping must not stop the worker
+                pass
+            last_reap = time.monotonic()
         if not worker_tick(engine, worker_id, health):
             time.sleep(idle_sleep)
