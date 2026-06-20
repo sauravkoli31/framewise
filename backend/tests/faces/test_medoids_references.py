@@ -190,6 +190,46 @@ def test_person_ids_filter_respected_with_include_references(tmp_path):
             assert float(np.dot(row, ref_b)) < 0.1
 
 
+def test_reference_only_person_gets_rep_seeded(tmp_path):
+    """FIX 3d: a person with a ready reference but NO quality faces still gets a
+    rep entry, seeded from the reference embedding. This makes reference-only
+    persons eligible suggestion targets (the 'future suggestions' benefit)."""
+    Session = _make_session(tmp_path)
+    with Session() as s:
+        _v, _fr = _scaffold(s)
+        p = Person(name="RefOnly"); s.add(p); s.flush()
+        ref_vec = _axis(7)
+        # NO faces for this person — reference is the only signal.
+        ref = PersonReference(
+            person_id=p.id, status="ready",
+            embedding=pack_embedding(ref_vec),
+        )
+        s.add(ref); s.flush(); s.commit()
+
+        reps = person_representatives(s, include_references=True)
+        assert p.id in reps, (
+            "a faceless ready-reference person must get a seeded rep entry"
+        )
+        mat = reps[p.id]
+        assert mat.shape[0] >= 1
+        sims = [float(np.dot(row, ref_vec)) for row in mat]
+        assert max(sims) > 0.99
+
+
+def test_reference_only_person_absent_without_flag(tmp_path):
+    """Without include_references, a faceless reference-only person has no rep."""
+    Session = _make_session(tmp_path)
+    with Session() as s:
+        _v, _fr = _scaffold(s)
+        p = Person(name="RefOnly"); s.add(p); s.flush()
+        s.add(PersonReference(person_id=p.id, status="ready",
+                              embedding=pack_embedding(_axis(8))))
+        s.flush(); s.commit()
+
+        reps = person_representatives(s)  # default include_references=False
+        assert p.id not in reps
+
+
 def test_reference_bypasses_min_support(tmp_path):
     """A reference is included even if min_support is very high (refs bypass it)."""
     Session = _make_session(tmp_path)

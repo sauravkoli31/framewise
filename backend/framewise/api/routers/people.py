@@ -28,17 +28,25 @@ def _review_err(exc):
 @router.get("/people",
             responses={200: {"description": "Confirmed people with non-ignored faces, by face count"}})
 def list_people():
-    # Only USER-CONFIRMED people (named/merged) are listed — provisional persons
-    # auto-created by clustering are internal plumbing and stay hidden. Face count
-    # still includes every non-ignored face (locked + later auto-assigned ones).
+    # Only USER-CONFIRMED people (named/merged, or created from a reference photo)
+    # are listed — provisional persons auto-created by clustering are internal
+    # plumbing and stay hidden. Face count still includes every non-ignored face
+    # (locked + later auto-assigned ones).
+    #
+    # OUTER join (Person LEFT JOIN Face) so a reference-only confirmed person —
+    # who has zero faces — still appears with face_count=0 / video_count=0 and
+    # their reference cover. The join predicate carries the ignored==False filter
+    # (it must NOT live in WHERE, or the outer join would degrade to an inner one
+    # and drop the 0-face rows). func.count(Face.id) is 0 when no face matches.
     with make_session_factory(get_engine())() as s:
         rows = s.execute(
             select(Person.id, Person.name, Person.cover_face_id, Person.cover_crop_sha,
                    func.count(Face.id), func.count(func.distinct(Face.video_id)))
-            .join(Face, Face.person_id == Person.id)
-            .where(Face.ignored == False,  # noqa: E712
-                   Person.id.in_(confirmed_person_ids_subq()))
-            .group_by(Person.id).order_by(func.count(Face.id).desc())
+            .outerjoin(Face, (Face.person_id == Person.id) & (Face.ignored == False))  # noqa: E712
+            .where(Person.id.in_(confirmed_person_ids_subq()))
+            # Person.id.desc() is a stable tiebreaker so equal-face-count persons
+            # (incl. all reference-only ones, face_count=0) have a deterministic order.
+            .group_by(Person.id).order_by(func.count(Face.id).desc(), Person.id.desc())
         ).all()
         # Cover resolution: prefer the explicit Person.cover_crop_sha override
         # (e.g. a reference photo) and ONLY batch-look-up face crops for the rows

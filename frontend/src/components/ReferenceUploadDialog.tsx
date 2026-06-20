@@ -1,5 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
@@ -83,6 +84,7 @@ export function ReferenceUploadDialog({
   personName,
 }: ReferenceUploadDialogProps) {
   const isEnrich = personId != null;
+  const navigate = useNavigate();
 
   // ── State ────────────────────────────────────────────────────────────────
   const [step, setStep] = useState<UploadStep>("idle");
@@ -174,6 +176,9 @@ export function ReferenceUploadDialog({
     onSuccess: (r, _vars) => {
       setStep("done");
       onOpenChange(false);
+      // Navigate to the new person's detail page. A reference-only person (no
+      // selected clusters) would otherwise be unreachable from the dialog.
+      navigate(`/people/${r.id}`);
       toast.success(`Person "${r.name}" created.`, {
         action: {
           label: "Undo",

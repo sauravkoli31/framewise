@@ -62,9 +62,13 @@ def person_representatives(session: Session, k: int = cfg.REP_K,
             ref_vec = unpack_embedding(ref_blob).reshape(1, -1).astype(np.float32)
             if ref_pid in result:
                 result[ref_pid] = np.concatenate([result[ref_pid], ref_vec], axis=0)
-            # Note: if a person has ONLY a reference and no quality faces, they
-            # won't appear in `result` at all (no face-based reps to append to).
-            # This is intentional: the reference alone doesn't create a person entry
-            # in the auto paths. Suggestion ranking handles this separately if needed.
+            else:
+                # A person with ONLY a reference and no quality faces gets a rep
+                # entry SEEDED from the reference embedding(s). This makes the
+                # "future suggestions" benefit real for reference-only persons —
+                # they become eligible suggestion targets even before any face is
+                # assigned. include_references is the explicit opt-in for this; the
+                # auto-assign / auto-merge paths keep it False and never see refs.
+                result[ref_pid] = ref_vec
 
     return result

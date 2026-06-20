@@ -108,3 +108,42 @@ def test_list_cover_override_and_fallback(monkeypatch, tmp_path):
         assert items[b_id]["cover_crop_sha"] == "fb" * 32
     finally:
         _clear()
+
+
+def test_list_includes_reference_only_person(monkeypatch, tmp_path):
+    """FIX 3c: a person created from a reference with ZERO faces still appears in
+    /people — face_count=0, video_count=0, and the reference cover. The list query
+    must OUTER-join Face (an inner join would drop the 0-face person)."""
+    client, eng = make_client(monkeypatch, tmp_path)
+    try:
+        with make_session_factory(eng)() as s:
+            v1, v2, fr1, fr2 = _setup(s)
+            # Reference-only person: NO faces, but a ready attached reference +
+            # cover sourced from the reference crop.
+            ro = Person(name="RefOnly", cover_crop_sha="rc" * 32); s.add(ro); s.flush()
+            s.add(PersonReference(person_id=ro.id, status="ready",
+                                  crop_sha="rc" * 32, image_sha="ri" * 32))
+            # A normal faced person, to prove the outer join didn't break them.
+            faced = Person(name="Faced"); s.add(faced); s.flush()
+            ff = Face(video_id=v1.id, frame_id=fr1.id, det_index=0, bbox="[]",
+                      det_score=0.9, crop_sha="ff" * 32, person_id=faced.id, locked=True)
+            s.add(ff); s.flush()
+            faced.cover_face_id = ff.id
+            s.commit()
+            ro_id, faced_id = ro.id, faced.id
+
+        r = client.get("/api/people")
+        assert r.status_code == 200, r.text
+        items = {it["id"]: it for it in r.json()["data"]["items"]}
+        # reference-only person present with zero counts + reference cover
+        assert ro_id in items
+        assert items[ro_id]["face_count"] == 0
+        assert items[ro_id]["video_count"] == 0
+        assert items[ro_id]["cover_crop_sha"] == "rc" * 32
+        # the faced person is unaffected by the outer join
+        assert faced_id in items
+        assert items[faced_id]["face_count"] == 1
+        assert items[faced_id]["video_count"] == 1
+        assert items[faced_id]["cover_crop_sha"] == "ff" * 32
+    finally:
+        _clear()

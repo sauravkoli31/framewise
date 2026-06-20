@@ -26,6 +26,7 @@ const mockCreateMutate = vi.fn();
 const mockAttachMutate = vi.fn();
 const mockUndoMutate = vi.fn();
 const mockInvalidateQueries = vi.fn();
+const mockNavigate = vi.fn();
 
 // Capture the undo opts so tests can invoke onSuccess directly.
 let capturedUndoOpts: {
@@ -46,6 +47,10 @@ vi.mock("@tanstack/react-query", async (importOriginal) => {
     useQueryClient: () => ({ invalidateQueries: mockInvalidateQueries }),
   };
 });
+
+vi.mock("react-router-dom", () => ({
+  useNavigate: () => mockNavigate,
+}));
 
 vi.mock("../../hooks/queries/review", () => ({
   useUndoAction: (
@@ -276,6 +281,7 @@ beforeEach(() => {
   mockCreateMutate.mockReset();
   mockAttachMutate.mockReset();
   mockInvalidateQueries.mockReset();
+  mockNavigate.mockReset();
 });
 
 // ── 1. Upload → embedding skeleton → ready shows tier sections ────────────
@@ -648,4 +654,20 @@ test("detected-face preview img src uses the crops/ path for crop_sha", async ()
     "src",
     `/api/artifacts/crops/${READY_REF.crop_sha}`,
   );
+});
+
+// ── 16. Create navigates to the new person's detail page ───────────────────
+
+test("create navigates to /people/:id on success", async () => {
+  const result = renderDialog(); // CREATE mode
+  await driveToReady(result);
+
+  fireEvent.change(screen.getByRole("textbox", { name: /person name/i }), {
+    target: { value: "Alice" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: /create person/i }));
+
+  await waitFor(() => expect(mockCreateMutate).toHaveBeenCalledTimes(1));
+  // The create response returns id=99 (see useCreatePersonFromReference mock).
+  expect(mockNavigate).toHaveBeenCalledWith("/people/99");
 });
