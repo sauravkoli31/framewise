@@ -165,11 +165,23 @@ export function People() {
   if (people.length === 0) {
     return (
       <>
-        <header className="mb-6">
-          <p className="text-eyebrow mb-1">People</p>
-          <h1 className="font-display text-3xl font-bold tracking-tight">
-            No people yet
-          </h1>
+        <header className="mb-6 flex items-start justify-between gap-4">
+          <div>
+            <p className="text-eyebrow mb-1">People</p>
+            <h1 className="font-display text-3xl font-bold tracking-tight">
+              No people yet
+            </h1>
+          </div>
+          <Button
+            type="button"
+            onClick={() => {
+              setDialogPerson({ id: undefined, name: undefined });
+              setDialogOpen(true);
+            }}
+          >
+            <UserPlus className="mr-2 size-4" />
+            Add person from photo
+          </Button>
         </header>
         <ReviewBanner />
         <div className="mb-4">
