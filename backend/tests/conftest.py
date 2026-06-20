@@ -1,4 +1,73 @@
+import os
+import sys
+import tempfile
+
 import pytest
+
+
+def _db_name(url: str) -> str:
+    """Last path segment of a DB URL (the database name), minus any query."""
+    return url.strip().rsplit("/", 1)[-1].split("?")[0]
+
+
+def _is_safe_test_db(url: str) -> bool:
+    """True if `url` is a throwaway/test database the suite may freely write to.
+
+    SQLite (file or :memory:) is always a throwaway in tests. For server DBs
+    (Postgres etc.) only obvious test databases are allowed — the database name
+    must end in `_test` or contain `test`. Anything else (e.g. the live
+    `framewise` DB) is treated as unsafe."""
+    u = (url or "").strip().lower()
+    if not u or u.startswith("sqlite"):
+        return True
+    return _db_name(u).endswith("_test") or "test" in _db_name(u)
+
+
+def pytest_configure(config):
+    """Safety net: never let the test suite write to a non-test database.
+
+    `backend/.env` points FRAMEWISE_DATABASE_URL at the live Postgres `framewise`
+    DB, so any test that doesn't pin its own SQLite would write into real data
+    (this happened once — the legacy API tests seeded hundreds of junk Source
+    rows into the live DB). Here we resolve the effective DB URL the app would
+    use; if it's a non-test, non-SQLite database we redirect the WHOLE session to
+    a throwaway SQLite (default) or hard-abort when FRAMEWISE_TEST_DB_STRICT=1.
+
+    Tests that pin their own per-test SQLite still override this; the redirect
+    only governs the default engine that unpinned tests would otherwise share."""
+    from framewise.config import get_settings
+
+    url = get_settings().database_url or ""
+    if _is_safe_test_db(url):
+        return
+
+    name = _db_name(url)
+    if os.environ.get("FRAMEWISE_TEST_DB_STRICT") == "1":
+        pytest.exit(
+            f"ABORTING: FRAMEWISE_DATABASE_URL points at non-test database "
+            f"'{name}'. Point it at a *_test database or a sqlite:/// URL to run "
+            f"tests.",
+            returncode=3,
+        )
+
+    safe = os.path.join(tempfile.mkdtemp(prefix="framewise-test-db-"), "test.db")
+    os.environ["FRAMEWISE_DATABASE_URL"] = f"sqlite:///{safe}"
+    # Drop any engine cached against the unsafe URL (get_settings is uncached and
+    # re-reads the env var, which takes precedence over .env in pydantic-settings).
+    try:
+        from framewise.api.deps import get_engine
+
+        get_engine.cache_clear()
+    except Exception:  # pragma: no cover - defensive
+        pass
+    sys.stderr.write(
+        "\n" + "=" * 78 + "\n"
+        f"  DB SAFETY: blocked the test suite from using non-test database '{name}'.\n"
+        f"  Redirected this session to a throwaway SQLite:\n    {safe}\n"
+        "  (set FRAMEWISE_TEST_DB_STRICT=1 to hard-abort instead; point\n"
+        "   FRAMEWISE_DATABASE_URL at a *_test DB or sqlite to choose your own.)\n"
+        + "=" * 78 + "\n"
+    )
 
 
 @pytest.fixture()
