@@ -21,3 +21,12 @@ def test_validate_payload_dispatches_by_type():
     assert p.echo == "hi"
     with pytest.raises(ValidationError):
         validate_payload(JobType.PROBE, {})  # video_id required
+
+
+def test_embed_reference_payload_validates():
+    p = validate_payload(JobType.EMBED_REFERENCE, {"reference_id": 7})
+    assert p.reference_id == 7
+    with pytest.raises(ValidationError):
+        validate_payload(JobType.EMBED_REFERENCE, {})  # reference_id required
+    with pytest.raises(ValidationError):
+        validate_payload(JobType.EMBED_REFERENCE, {"reference_id": "x"})  # wrong type

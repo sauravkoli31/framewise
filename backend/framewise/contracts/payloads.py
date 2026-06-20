@@ -18,6 +18,10 @@ class NoopPayload(BaseModel):
     echo: str = "ok"
 
 
+class EmbedReferencePayload(BaseModel):
+    reference_id: int
+
+
 PAYLOAD_MODELS: dict[JobType, type[BaseModel]] = {
     JobType.SCAN_SOURCE: ScanSourcePayload,
     JobType.PROBE: VideoJobPayload,
@@ -25,6 +29,7 @@ PAYLOAD_MODELS: dict[JobType, type[BaseModel]] = {
     JobType.SAMPLE_FRAMES: VideoJobPayload,
     JobType.DETECT_FACES: VideoJobPayload,
     JobType.EMBED_FACES: VideoJobPayload,
+    JobType.EMBED_REFERENCE: EmbedReferencePayload,
     JobType.RECLUSTER: ReclusterPayload,
     JobType.NOOP: NoopPayload,
 }
