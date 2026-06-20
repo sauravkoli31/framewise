@@ -1,242 +1,324 @@
-# Reference-Image Person Search & Tagging — Design
+# Reference-Image Person Search & Tagging — Design (v2)
 
 **Date:** 2026-06-20
-**Status:** Draft (pending multi-persona design review + user review)
+**Status:** Draft v2 — revised after multi-persona senior design review (ML/CV, backend/API, frontend/UX, security/privacy). Pending user review.
 **Branch:** `feat/people-reference-image`
+**Supersedes:** v1 (commit 99f4627). v1's synchronous-embed + reuse-bulk-assign design was unsafe; see §3.
 
 ## 1. Summary
 
-Add the ability to **upload a reference photo of a person** and use it to (a) discover
-which videos in the library contain that person, (b) confirm/tag those appearances onto a
-person, and (c) keep the photo as both the person's **cover thumbnail** and a **stored
-reference embedding** that improves future auto-matching.
+Upload a reference photo of a person to (a) discover which videos contain that person, (b)
+confirm/tag those appearances onto a person, and (c) keep the photo as the person's **cover
+thumbnail** plus a **stored reference embedding**. Unified across three intents — **search**,
+**enrich** an existing person, **create** a new person — all served by one pipeline. Matches
+are always **suggested, never auto-applied**; the user confirms, reusing the existing
+review/lock/undo machinery. Phase 1 ships Approach A (rank existing face-clusters by
+similarity); a face-level "loose matches" sweep is Phase 2.
 
-The upload flow is **unified** across three intents, all served by the same pipeline:
-
-1. **Search** — upload any photo, find matching videos/clusters (person may or may not exist yet).
-2. **Enrich** — upload a clear photo for an *existing* tagged person to set their thumbnail and improve matching.
-3. **Create** — upload a photo to create a *new* named person, then find + tag their videos.
-
-Matches are always **suggested, never auto-applied** — the user confirms, reusing the
-existing review/lock/undo machinery. Phase 1 ships **Approach A** (rank existing
-face-clusters by similarity); a face-level "loose matches" sweep is deferred to Phase 2.
-
-## 2. Goals / Non-Goals
-
-### Goals
-- Upload an image (PNG/JPEG) from the **People page** and a **Person detail view**.
-- Embed the uploaded face through the existing inference seam (local or remote backend).
-- Rank existing **unreviewed face-clusters** by cosine similarity to the uploaded face, bucketed into confidence tiers.
-- Present ranked matches **grouped by cluster**; user confirms whole groups.
-- On confirm, reuse existing `name_cluster` / `bulk-assign` ops so faces are locked, undoable, and feed auto-assign.
-- Persist the uploaded photo as: an aligned **crop** (small cover), the **original image** (detail view), and a **reference embedding** folded into the person's representatives.
-- Set the uploaded crop as the person's **cover thumbnail** (override of the in-video crop).
-
-### Non-Goals (this phase)
-- Face-level nearest-neighbor sweep over ungrouped/noise faces (Phase 2, "loose matches").
-- Player right-side panel or a global "search by face" bar (not selected).
-- Suggesting that an upload matches a *different already-confirmed person* (merge-people flow). Out of scope; revisit later.
-- Multi-face disambiguation UI (if the upload has several faces we auto-pick the best; see §7).
-- Re-running detection/embedding on already-processed videos.
-
-## 3. Decisions (from brainstorming)
+## 2. Decisions (from brainstorming)
 
 | Question | Decision |
 |---|---|
 | Primary goal | All three (search / enrich / create), unified, phased |
 | Match handling | Suggest; user confirms (reuse review + lock + undo) |
-| Reference photo | Keep **thumbnail + reference embedding** |
-| Entry points | **People page** + **Person detail view** |
-| Result granularity | **Grouped by cluster** |
-| Approach | **A** (rank existing clusters); Phase 2 adds B-style loose-match sweep |
+| Reference photo | Keep thumbnail + reference embedding |
+| Entry points | People page + Person detail view |
+| Result granularity | Grouped by cluster |
+| Approach | A (rank existing clusters); Phase 2 adds loose-match sweep |
 
-## 4. Architecture Overview
+## 3. What changed from v1 (design-review blockers)
+
+The review found v1 **incorrect as written**. v2 resolves every blocker:
+
+1. **ml-free API boot invariant.** The API/Docker image ships *without* cv2/insightface/onnxruntime
+   (they live in the `[ml]` extra; deferred imports keep the API bootable ml-free — see
+   `api/routers/faces.py:88`). v1 embedded synchronously in the request handler → impossible in
+   local-ML mode. **v2: embedding runs as a worker job** (`EMBED_REFERENCE`); the API only
+   streams bytes + enqueues; the client polls reference status.
+2. **Atomic confirm + correct undo.** v1 "reuse `bulk_assign`" left orphan Person/reference/cover
+   on undo (`bulk_assign` never sets `created_person_id`; `name_cluster` does — `review.py:80`).
+   **v2: two new single-transaction review ops** modeled on `name_cluster`, with the undo snapshot
+   extended for reference + prior-cover.
+3. **Version guard.** Confirm payloads now carry `versions[]` parallel to `cluster_ids[]`, so the
+   existing `_check_version` stale-recluster guard (`review.py:13`) actually fires.
+4. **No reference-embedding poisoning.** References are **excluded from the auto paths**
+   (`assign_online` and `auto_merge`, both `max`-operator with no support gate). In Phase 1 they
+   feed only the user-initiated reference search and the **suggestion** ranking (user still
+   confirms). Auto-assign integration is deferred to Phase 2 behind a ≥2-reference gate +
+   calibration.
+5. **Untrusted-image safety.** Streamed byte cap + magic-byte sniff at the API; decode +
+   decompression-bomb/pixel-dimension caps in the worker (where cv2 is). JPEG/PNG only for Phase 1
+   (drop WebP — extra native-decoder CVE surface).
+6. **Biometric erase path.** A reference's bytes + embedding are biometric PII; v2 ships
+   `DELETE …/references/{id}` that removes the row, embedding, artifacts (content-addressed unlink
+   only if unreferenced), and clears the cover if it pointed there. (Full person-delete is a
+   pre-existing gap noted in `docs/ux-review.md`; tracked as a follow-up, §13.)
+7. **Ranking quality.** Rank against **medoid-max** (per-cluster medoid faces, already stored in
+   `FaceCluster.medoid_face_ids`), not the diluted centroid; use **reference-specific thresholds**
+   (conservative defaults now; calibration task via `benchmarks/`, §13).
+8. **Frontend gaps.** Add a multipart client helper (none exists); model the async-embed state
+   machine with polling; `ReferenceMatch` carries `version`; extract a shared `CandidateTile`
+   (don't fork the review tile); **no pre-selection** of matches (opt-in + "select all strong").
+
+## 4. Architecture (async, three persisted objects)
 
 ```
-                      ┌─────────────────────────────────────────┐
-  Upload image        │  POST /people/references (multipart)     │
-  ───────────────────▶│  detect → align → embed (inference seam) │
-                      │  pick best face → store crop+image+embed  │
-                      │  → PersonReference(person_id=NULL)         │
-                      └──────────────────┬──────────────────────┘
-                                         │ reference_id
-                                         ▼
-                      ┌─────────────────────────────────────────┐
-  Find matches        │  GET /people/references/{id}/matches      │
-  ───────────────────▶│  cosine(ref.embedding, cluster.centroid)  │
-                      │  → tier (strong/likely/possible) + samples │
-                      └──────────────────┬──────────────────────┘
-                                         │ ranked candidate clusters
-                                         ▼
-                      ┌─────────────────────────────────────────┐
-  Confirm             │  New:   POST /people {name, ref_id, clusters[]}
-  ───────────────────▶│  Exist: POST /people/{id}/references/{ref_id}/attach {clusters[], set_cover}
-                      │  → attach ref (+cover), bulk-assign clusters (lock, undoable)
-                      └─────────────────────────────────────────┘
+ Upload (multipart)         POST /people/references
+ ────────────────────────▶  • stream bytes, cap at MAX_REFERENCE_BYTES (→413)
+                            • magic-byte sniff JPEG/PNG (→415)        [no cv2 needed]
+                            • write raw bytes to pending temp (data_dir/pending_refs/{id})
+                            • PersonReference(status='pending', person_id=NULL)
+                            • enqueue EMBED_REFERENCE                  → {reference_id, status}
+
+ Embed (worker, has [ml])   EMBED_REFERENCE handler
+ ────────────────────────▶  • read temp, decode, reject >MAX_PIXELS / >MAX_SIDE (bomb guard)
+                            • backend.process_frames([img])  (local or remote seam, reused)
+                            • pick best face; if none → status='failed', reason='no_face'
+                            • re-encode original→REFERENCE artifact; aligned crop→CROP artifact
+                            • store embedding (l2_normalized, pack_embedding), det_score, flags
+                            • status='ready'; delete temp
+
+ Poll                       GET /people/references/{id}
+ ────────────────────────▶  {status, crop_sha?, det_score?, quality_flags?, faces_detected?, reason?}
+
+ Match                      GET /people/references/{id}/matches?person_id=&top_k=
+ ────────────────────────▶  medoid-max cosine vs unreviewed clusters → tiers → top-K
+                            {items:[{cluster_id, version, score, tier, size, hero_sha, sample_crops, video_count}]}
+
+ Confirm                    New:    POST /people {name, reference_id, cluster_ids[], versions[], set_cover}
+ ────────────────────────▶  Enrich: POST /people/{id}/references/{ref_id}/attach {cluster_ids[], versions[], set_cover}
+                            → one txn, one action_log entry, version-guarded, undoable
+
+ Delete                     DELETE /people/{id}/references/{ref_id}
+ ────────────────────────▶  detach + delete embedding + unlink artifacts (if unreferenced) + clear cover
 ```
 
-The three steps are deliberately separate, persisted objects so each is independently
-testable and the embedding is computed **once** (at upload) and reused at confirm time.
+Three separate persisted objects (reference → matches → confirm) so the embedding is computed
+once and each step is independently testable.
 
 ## 5. Data Model Changes
 
-### 5.1 New table: `person_references`
-A first-class record of an uploaded reference photo. May be **unattached** (`person_id`
-NULL) between upload and confirm.
-
+### 5.1 New table `person_references`
 | Column | Type | Notes |
 |---|---|---|
 | `id` | int PK | |
-| `person_id` | int FK → people.id, **nullable** | NULL = uploaded but not yet attached |
-| `embedding` | LargeBinary | 512-d float32, L2-normalized (same format as `faces.embedding`) |
-| `crop_sha` | str | SHA-256 of the aligned 112×112 crop artifact (CROP kind) — used for cover |
-| `image_sha` | str, nullable | SHA-256 of the original uploaded image artifact (REFERENCE kind) |
-| `det_score` | float | detector confidence on the chosen face |
-| `quality_flags` | int | `QualityFlag` bitmask of the chosen face |
-| `created_at` | datetime | for TTL cleanup of abandoned unattached refs |
+| `person_id` | int FK→people.id, **nullable** | NULL = uploaded, not yet attached |
+| `status` | str | `pending` / `ready` / `failed` |
+| `failure_reason` | str, nullable | e.g. `no_face`, `decode_failed`, `too_large_pixels` |
+| `embedding` | LargeBinary, nullable | 512-d float32, L2-normalized via `pack_embedding`; NULL until ready |
+| `crop_sha` | str, nullable | aligned 112×112 crop (CROP artifact) — cover + detected-face preview |
+| `image_sha` | str, nullable | re-encoded original (REFERENCE artifact) — detail-view display |
+| `det_score` | float, nullable | |
+| `quality_flags` | int, nullable | `QualityFlag` bitmask of chosen face |
+| `faces_detected` | int, nullable | how many faces were in the upload (UI "N faces found") |
+| `created_at` | datetime | TTL reaping of abandoned unattached refs |
 
-Index: `(person_id)`. Reference embeddings are included in a person's representatives
-(see §6.3), so an attached reference improves future auto-assign and suggestions.
+Indexes: `(person_id)`, `(status, created_at)` (reaper scan).
 
-### 5.2 `people` table: cover override
-Add `cover_crop_sha` (str, **nullable**). When set, it overrides the
-`cover_face_id → faces.crop_sha` lookup. The `/people` response already exposes
-`cover_crop_sha`, so the frontend needs no shape change — only the backend resolution
-order changes: **`Person.cover_crop_sha` if set, else cover-face crop**.
+### 5.2 `people.cover_crop_sha` (str, nullable)
+Cover override. Resolution order in the people API: **`Person.cover_crop_sha` if set, else
+`cover_face_id → faces.crop_sha`**. The `/people` response already exposes `cover_crop_sha`, so
+the frontend shape is unchanged. Implemented as a **batched** read (no N+1): select the column on
+the Person row; only batch-lookup face crops for rows where the override is NULL.
 
-> Rationale for not reusing `cover_face_id`: a `Face` row requires a real
-> `video_id`/`frame_id`; an uploaded photo has neither. A direct SHA override is the
-> smallest clean change.
-
-### 5.3 New artifact kind: `REFERENCE`
-Add `REFERENCE` to `ArtifactKind` (stored at `artifacts/reference/{sha}.jpg`). Holds the
-**original uploaded image** for the detail view. The small aligned crop reuses the
-existing `CROP` kind (so the existing `/api/artifacts/crops/{sha}` cover path works
-unchanged). The `/artifacts/{kind}/{sha}` route validates against the enum, so it picks
-up the new kind automatically.
+### 5.3 New artifact kind `REFERENCE = "reference"`
+Add to `ArtifactKind` (`contracts/paths.py`). Stored at `artifacts/reference/{sha}.jpg`, JPEG
+re-encoded by the worker (original transparency not preserved — acceptable for photos). The
+aligned crop reuses the existing `CROP` kind so the cover path (`/api/artifacts/crops/{sha}`)
+works unchanged. The `/artifacts/{kind}/{sha}` route validates against the enum, so it picks up the
+new kind. Add `REFERENCE` to the source-purge `_purge`/`still_referenced` tables
+(`sources/service.py`) so library purges unlink reference originals.
 
 ### 5.4 Migration
-One Alembic revision, `down_revision = 'a2b3c4d5e6f7'` (current head):
-- `create_table('person_references', ...)`
-- `add_column('people', cover_crop_sha)`
-
-`upgrade()` and `downgrade()` both implemented; covered by `test_alembic_upgrade.py`
-round-trip.
+One Alembic revision, `down_revision = 'a2b3c4d5e6f7'` (current single head):
+`create_table('person_references')` + `add_column('people','cover_crop_sha')`. `downgrade()` uses
+batch-alter for the SQLite `drop_column`. Covered by `test_alembic_upgrade.py` round-trip.
 
 ## 6. Backend Components
 
-### 6.1 Reference embedding (`faces/reference.py` — new, pure-ish seam)
-`embed_reference(image: np.ndarray, backend: InferenceBackend) -> ReferenceResult`
-- Calls `backend.process_frames([image])` (reuses local/remote seam + factory in `faces/backends.py`).
-- Picks the **best face**: prefer `quality_flags == 0`, then max `det_score`; tie-break larger bbox.
-- Returns embedding (512-d), aligned crop bytes, det_score, quality_flags.
-- Raises a typed error when **no face** is detected (→ 422) and reports **multiple faces** detected (chosen = best; surfaced to UI as info, not an error).
+### 6.1 `EMBED_REFERENCE` job (`worker/handlers/…` + register in registry)
+- Add `JobType.EMBED_REFERENCE = "embed_reference"`; payload `{reference_id}` validated in
+  `contracts/payloads.py`.
+- Handler reads the pending temp file, decodes (cv2/PIL) with **pixel caps**
+  (`MAX_REFERENCE_PIXELS` e.g. 50 MP, `MAX_REFERENCE_SIDE` e.g. 8192) → `failed/too_large_pixels`
+  if exceeded; `failed/decode_failed` on undecodable.
+- Embeds via the existing inference seam `backend.process_frames([img])` (reuses local/remote
+  factory in `faces/backends.py`; remote re-encodes to JPEG, never forwards raw bytes).
+- Best-face selection (`faces/reference.py`, pure): prefer `quality_flags == 0`; among those (or,
+  if none pass, among all) pick **largest bbox area** then `det_score` (a reference photo is
+  *of* a subject → area is the stronger prior — per review m7/m2). No face → `failed/no_face`.
+- Writes REFERENCE + CROP artifacts (content-addressed); updates the row to `ready` with embedding
+  (`l2_normalize`+`pack_embedding`), shas, det_score, flags, faces_detected; deletes temp.
+- `RemoteUnavailable` propagates (existing loop releases the job unpenalized).
+- Logs **SHA + counts only** — never image bytes, embeddings, or absolute paths.
 
-The crop/image bytes are written to the artifact store (content-addressed SHA) by the
-router/service layer, not by this pure function.
+### 6.2 Reference match ranking (`faces/reference_match.py`, pure)
+`rank_clusters_for_reference(ref_vec, clusters_with_medoid_vecs, top_k, thresholds) -> list[Match]`
+- Per candidate cluster: cosine = **max over the cluster's medoid face vectors** (`dot`, all unit)
+  — robust to centroid dilution and the studio-vs-video domain gap.
+- Candidate set: clusters with `status == 'unreviewed'`, excluding the target person's clusters
+  (enrich) and `ignored`/`named`. (Note `recluster` gives every cluster a provisional `person_id`;
+  exclusion filters on the *target* id only.)
+- Tiers from reference-specific thresholds (`cluster_config.py`): `REF_STRONG` / `REF_LIKELY` /
+  `REF_FLOOR`. **Conservative initial values** (start at the existing 0.45 / 0.38 / 0.32 but named
+  separately so calibration can move them without touching the in-video paths). Below floor →
+  dropped.
+- Returns top-K desc: `cluster_id`, `version`, `score`, `tier`, `size`, `hero_sha`, `sample_crops`
+  (from quality-passing faces), `video_count`. `top_k` is **server-capped**.
 
-### 6.2 Cluster ranking (`faces/reference_match.py` — new, pure)
-`rank_clusters_for_reference(ref_vec, cluster_rows, top_k, floor) -> list[ClusterMatch]`
-- For each candidate cluster, cosine = `dot(ref_vec, cluster.centroid)` (both L2-normalized) via existing `similarity.cosine_to_refs`.
-- **Candidate set:** unreviewed clusters (`status == unreviewed`) — the same pool the review queue draws from. Excludes clusters already belonging to the target person (enrich case) and clusters marked not-a-person/noise.
-- Tier from existing thresholds: `>= ASSIGN_COS (0.45)` → **strong**; `>= SUGGEST_LIKELY_COS (0.38)` → **likely**; `>= SUGGEST_COS (0.32)` → **possible**; below floor → dropped.
-- Returns top-K sorted desc with `cluster_id`, `score`, `tier`, `size`, `hero_sha`, sample crop SHAs, and the distinct video count for that cluster.
+### 6.3 New review ops (`faces/review.py`) — atomic, version-guarded, undoable
+- `create_person_from_reference(session, name, reference_id, cluster_ids, versions, set_cover)` —
+  modeled on `name_cluster`/`merge_clusters`: in **one transaction**, creates the Person (records
+  `created_person_id` in the snapshot), attaches the reference (`person_id` set), sets
+  `cover_crop_sha` from the reference crop when `set_cover`, assigns+locks every face of each
+  version-checked cluster, marks clusters `named` + bumps versions, writes **one** action_log
+  entry, returns `undo_token`.
+- `attach_reference(session, person_id, reference_id, cluster_ids, versions, set_cover)` — enrich:
+  attaches the reference, snapshots prior `cover_crop_sha` and optionally overwrites it,
+  bulk-assigns+locks the version-checked clusters, one action_log entry.
+- **`undo()` extension** (`review.py:258`): the snapshot gains `reference_id` (→ on undo set its
+  `person_id=NULL`, status stays `ready`) and `prev_cover_crop_sha` + `cover_changed` (→ restore
+  the prior cover). The existing `created_person_id` path already deletes the person on undo of the
+  create flow. `cluster_ids[]` length is capped to bound the op.
 
-> Centroid ranking (not per-medoid max) for Phase 1: cheap, symmetric with the existing
-> person-suggestion logic, and good enough at cluster granularity. Documented as a tuning
-> lever (medoid-max) if recall proves low.
+### 6.4 Representatives policy (`faces/medoids.py`)
+- `person_representatives(...)` gains `include_references: bool = False`. When True, it appends each
+  attached reference embedding (`person_id IS NOT NULL`, `status='ready'`) to that person's rep
+  matrix.
+- **Suggestion** path (cluster→person ranking in the review queue) calls with
+  `include_references=True` — references improve future suggestions (user still confirms).
+- **`assign_online` (auto-lock) and `auto_merge` keep `include_references=False`** — references
+  never trigger irreversible auto-tagging or person merges in Phase 1. This is the poisoning
+  guard. A dedicated test asserts references are absent from the auto paths.
 
-### 6.3 Representatives integration
-Extend the function that builds a person's representative vectors (the
-`person_representatives()` path used by online auto-assign and cluster suggestions) to
-**append attached reference embeddings** for that person. This is what makes the stored
-reference "improve future auto-matching." Reference vectors are unit-norm already and join
-the rep matrix directly (no KMeans needed for the handful of references).
+### 6.5 API endpoints (`api/routers/people.py`, extended; envelope `ok`/`error`)
+All id lookups wrapped in the existing `(OverflowError, ValueError) → 404` discipline; no
+stack-trace/path leaks; `cluster_ids[]` length-capped.
+- `POST /people/references` — multipart; stream-cap (`413 too_large`), magic-byte sniff
+  (`415 bad_type`), write temp, create pending row, enqueue. → `{reference_id, status:"pending"}`.
+- `GET /people/references/{id}` — poll status (+ ready fields / failure reason).
+- `GET /people/references/{id}/matches?person_id=&top_k=` — ranked candidates; `409`/empty if not
+  ready; lazy ML import (deferred, like `faces.py:88`); `top_k` capped.
+- `POST /people` — create-from-reference (calls `create_person_from_reference`). Returns
+  `{id, name, undo_token}`.
+- `POST /people/{id}/references/{ref_id}/attach` — enrich (calls `attach_reference`).
+- `DELETE /people/{id}/references/{ref_id}` — biometric erase (§3.6).
+- `GET /people/{id}` — person detail **metadata only**: name, cover, reference SHAs, video_count.
+  The detail view's video grid reuses the existing paginated `videos?people={id}` path — no
+  bundled, un-paginated video list.
+- `RemoteUnavailable` on matches → `503`.
 
-### 6.4 API endpoints (`api/routers/people.py`, extended)
-- `POST /people/references` — multipart image upload. Embeds, stores artifacts, creates unattached `PersonReference`. Returns `{reference_id, crop_sha, det_score, quality_flags, faces_detected}`. Errors: `422 no_face`.
-- `GET /people/references/{ref_id}/matches?person_id=&top_k=` — ranked candidate clusters with tiers + samples. `person_id` (optional) excludes that person's existing clusters.
-- `POST /people` — create a new person from a reference: `{name, reference_id, cluster_ids[], set_cover=true}`. Creates Person, attaches reference, optionally sets cover, bulk-assigns the chosen clusters (locks faces; returns undo token).
-- `POST /people/{id}/references/{ref_id}/attach` — enrich existing person: `{cluster_ids[], set_cover}`. Attaches reference, optionally sets cover, bulk-assigns clusters.
-- `GET /people/{id}` — person detail: name, cover, reference image SHAs, video count, and that person's videos (reuses existing per-person video query). Backs the Person detail view.
+### 6.6 Reaper (non-optional)
+- **Prune-on-write**: each upload first deletes `person_references WHERE person_id IS NULL AND
+  created_at < now-TTL` (e.g. 24h) + their pending temp files + orphan artifacts (unlink only if
+  no other row references the SHA). Self-limiting growth without a scheduler.
+- **Periodic**: also reaped in `worker/loop.py:run_forever` alongside `reclaim_orphans` (every
+  `reclaim_interval`). Originals can be up to ~15 MB, so this is not optional.
 
-Confirm operations reuse the existing **bulk-assign** review op (one `action_log` entry,
-undoable) rather than introducing a parallel locking path. Upload size/type limits and
-validation per §9.
+## 7. Security / Privacy (see §3.5–3.6)
+- Streamed byte cap (don't trust `Content-Length`; reject early if it already exceeds, abort past
+  the limit while reading) → `413`. Magic-byte sniff (not content-type, which is spoofable) → `415`.
+- Decompression-bomb / pixel-dimension caps at decode, in **both** the worker and the `mlservice`
+  boundary (the GPU box must not trust the orchestrator). Set `PIL.Image.MAX_IMAGE_PIXELS`.
+- Artifacts content-addressed (SHA-256), served by the validated route (path-traversal safe).
+  Add `Cache-Control: private, no-store` to artifact responses (esp. REFERENCE — a full-res
+  biometric original). Add REFERENCE to purge logic.
+- Egress unchanged: reference embedding goes through the **existing** `process_frames` seam (lazy
+  `httpx` import preserves the phase-0 `--network none` invariant); a test asserts
+  `import framewise.faces.reference` pulls in no network module. Remote sends a **re-encoded JPEG**,
+  never raw upload bytes.
+- Trust model unchanged (local-first, loopback, Host/Origin anti-rebinding guard — *not* authn).
+  README documents: safe only bound to 127.0.0.1; reference photos are biometric data in the local
+  data dir; deletion path provided.
 
-### 6.5 Cleanup
-Unattached `PersonReference` rows (and their orphan artifacts) older than a TTL (e.g. 24h)
-are eligible for cleanup. Phase 1: a small reaper invoked opportunistically (or a worker
-job if one exists); if neither is cheap, leave a documented TODO and a manual prune — not
-a blocker, since orphans are tiny and content-addressed.
+## 8. Frontend (React + React Query + shadcn)
+- **API client**: add `apiUpload(path, formData)` (FormData, no explicit content-type; reuse the
+  envelope/`ApiError` unwrap). Extend `artifactUrl` kind union with `"reference"`.
+- **Models**: `ReferenceStatus`, `ReferenceMatch` (incl. `version`), `PersonDetail`.
+- **Hooks** (`hooks/queries/people.ts`, with a `referenceKeys` factory): `useUploadReference`,
+  `useReference(id)` **polling** via `refetchInterval` while `status==="pending"` (copy the
+  `jobs.ts` adaptive-interval pattern), `useReferenceMatches(id,{personId,enabled})` gated on
+  `ready`, `useCreatePersonFromReference`, `useAttachReference`, `useDeleteReference`,
+  `usePerson(id)`. Invalidate on confirm: `people`, review `queue`+`summary`, `videos`/library,
+  and `personKeys.detail(id)`. No optimistic updates — invalidate-on-success + toast-with-undo
+  (matches `useBulkAssign`).
+- **`ReferenceUploadDialog`** — shared, with an explicit state machine:
+  `idle → uploading → embedding(poll) → candidates → confirming → done|error`. Client-side
+  pre-validation (type/size) + object-URL preview (`revokeObjectURL` on cleanup). Skeletons during
+  embed; `EmptyState` for no-face / no-matches. Candidate clusters in **tier sections**
+  (strong/likely/possible), **none pre-selected**, with a "Select all strong" button. Wider layout
+  (`max-w-3xl`) with an internal scroll region for the candidate list. Full a11y: keyboard file
+  input + visible browse button, focus management across the async content swap, `aria-live` for
+  embed/result status, real alt text on the detected-face preview, selected-count live region.
+- **`CandidateTile`** — small presentational tile (image + count + selectable check) **extracted**
+  so both the review grid and the dialog compose it (don't fork `ReviewGroupTile`).
+- **People page** — header **"Add person from photo"** (create) + per-card **"Find more / set
+  photo"** (enrich), both mounting the dialog. PersonCard primary click re-points to `/people/:id`;
+  keep a secondary **"See in library"** → `/library?people=` (don't drop existing nav).
+- **Person detail view** (`/people/:id`, new route) — reference photo + cover, the person's videos
+  grid (reuse `VideoResults`/`useVideosPage({people:[id]})`), upload/find-more button, delete-
+  reference control. Three-state empty handling.
 
-## 7. Edge Cases & Error Handling
-
+## 9. Edge Cases
 | Case | Behavior |
 |---|---|
-| No detectable face in upload | `422 no_face`; UI shows "No face found — try a clearer, front-facing photo." |
-| Multiple faces in upload | Auto-pick best (quality→det_score→bbox); UI notes "N faces found, using the clearest." Manual pick = Phase 2. |
-| Low-quality chosen face (flags ≠ 0) | Still usable; UI warns it may match poorly. Not blocked. |
-| No clusters above floor | "No matches found yet." Person can still be created with just the reference (cover + future matching). |
-| Upload too large / wrong type | `413` / `415` with clear message; enforce max bytes + content-type allowlist. |
-| Reference for an existing person already has cover | `set_cover` defaults true on explicit upload; user can keep existing cover by unticking. |
-| Remote ML backend unavailable | Surface `503`-style "matching service unavailable, try again" (maps `RemoteUnavailable`). |
-| Confirming a cluster that was reclustered (stale version) | Reuse existing version-guard in the review op; return the same conflict response the review queue uses. |
+| No face in upload | job → `failed/no_face`; dialog: "No face found — try a clearer, front-facing photo." |
+| Multiple faces | best-face auto-pick; dialog notes "N faces found, using the clearest." |
+| Low-quality chosen face (flags≠0) | usable; dialog warns it may match poorly; suggest a better photo. |
+| Oversize bytes / pixels / bad type | `413` / job-`failed/too_large_pixels` / `415` with clear messages. |
+| No clusters above floor | "No matches found yet." Person can still be created from the reference alone (cover + future suggestions). |
+| Stale cluster at confirm | version guard → `409 cluster_superseded` (existing conflict response). |
+| Remote ML down during embed | job released unpenalized; reference stays `pending`; UI keeps polling. |
+| Abandoned unattached reference | reaped after TTL (prune-on-write + periodic). |
+| Delete a reference used as cover | cover cleared (falls back to face crop). |
 
-## 8. Frontend Components (React + React Query + shadcn)
+## 10. Testing (TDD)
+- **Pure** (`reference.py`, `reference_match.py`): best-face selection (incl. all-flagged →
+  not-treated-as-no-face), medoid-max scoring, tier boundaries, candidate exclusion (own
+  person/ignored/named), top-K order, empty inputs. License-clean fixtures only.
+- **Representatives**: references appear in suggestion reps; **absent** from auto-assign/auto-merge
+  reps (explicit poisoning-guard test).
+- **Worker job**: decode caps (bomb/oversize), no-face → failed, happy path writes artifacts +
+  ready, temp cleanup, remote-unavailable handling. No-network import test for `faces.reference`.
+- **Review ops**: create + attach atomicity, version guard (`409`), undo restores
+  faces/cluster/cover and deletes created person + detaches reference.
+- **Migration**: `test_alembic_upgrade.py` round-trip.
+- **API**: upload (happy/too-large/bad-type via stream cap + sniff), poll, matches (tiering, person
+  exclusion, top_k cap, not-ready), create, attach (cover + lock + undo token), delete-reference
+  (artifact unlink only if unreferenced), person-detail, id-guard 404s.
+- **Cover resolution**: `/people` returns override else face crop, batched.
+- **Frontend**: dialog state machine (upload→poll→candidates→confirm), no-face/no-match states,
+  client validation, detail route + video-grid reuse, a11y (focus/aria-live/keyboard upload).
 
-- **`ReferenceUploadDialog`** — shared dialog: drag/drop or file-pick, preview, calls `POST /people/references`, shows detected-face crop + tier-bucketed candidate clusters (reusing the existing review tile/sample-crop components), lets the user select clusters and (for new) enter a name, then confirms. Strong matches pre-selected; likely/possible unchecked by default.
-- **People page** — add two actions: a header **"Add person from photo"** (create flow) and a per-card **"Find more / set photo"** affordance (enrich flow) opening the same dialog seeded with the person.
-- **Person detail view** (`/people/:id`, new route) — shows reference photo + cover, that person's videos grid (reuses library tile), and an **"Upload reference / find more videos"** button. Replaces today's "card links straight to `/library?people=`" with a real detail page (the library-filter link stays available as "see in library").
-- **Hooks** (`hooks/queries/people.ts`) — `useUploadReference`, `useReferenceMatches`, `useCreatePersonFromReference`, `useAttachReference`, `usePerson(id)`. Invalidate `people`, `review`, and person-detail queries on confirm.
+## 11. Implementation Phasing (build order)
+1. Migration + models + REFERENCE kind + purge wiring.
+2. Pure cores: `faces/reference.py` (best-face), `faces/reference_match.py` (medoid-max + tiers) + thresholds in `cluster_config.py`.
+3. `EMBED_REFERENCE` job (payload, handler, registry) + image validation + reaper hook.
+4. Review ops (`create_person_from_reference`, `attach_reference`) + `undo()` extension.
+5. Representatives `include_references` (suggestion-only) + poisoning-guard test.
+6. API endpoints (upload/poll/matches/create/attach/delete/detail) + envelope/id-guards + `no-store`.
+7. Frontend client+models+hooks → `CandidateTile` → `ReferenceUploadDialog` → People entry points → Person detail route.
+8. Docs (README trust-model + privacy note).
 
-The dialog is the single source of truth for the match-review UX; both entry points mount it.
+Each step is TDD (failing test → implement → green) and small enough to review independently.
 
-## 9. Security / Privacy / Limits
+## 12. Non-Goals (Phase 1)
+Face-level loose-match sweep over ungrouped/noise faces; references feeding the auto-assign-lock
+path; multi-face manual disambiguation; cross-person "might be the same as X" suggestions;
+Player-panel and global face-search entry points.
 
-- **Local-first**: uploaded images never leave the box except, in remote-ML mode, the
-  same JPEG-over-HTTPS path already used for frames (bearer-token guarded). No new
-  external egress.
-- **Upload validation**: content-type allowlist (`image/jpeg`, `image/png`, `image/webp`),
-  max size (e.g. 15 MB), decode with the existing image stack; reject undecodable input.
-- **Artifacts are content-addressed** (SHA-256) and served by the existing validated route
-  (kind enum + hex SHA), so the new REFERENCE kind inherits path-traversal safety.
-- **PII note**: a reference photo is biometric data; it stays in the local artifact store
-  under the user's data dir, same trust boundary as existing crops. Document in README.
+## 13. Follow-ups (tracked, not blocking Phase 1)
+- **Threshold calibration** via `benchmarks/` (`verification.py`/`diagnostics.py`): score
+  reference-vs-medoid genuine/impostor pairs, set `REF_*` thresholds from data.
+- **Phase 2 auto-assign integration** of references behind a ≥2-reference, mutually-consistent gate.
+- **Full person-delete** endpoint (pre-existing gap per `docs/ux-review.md`) — broader than this
+  feature; `DELETE …/references` covers the new biometric data now.
+- **Loose-match sweep** (Approach B) as a secondary "loose matches" section.
 
-## 10. Testing Strategy (TDD)
-
-- **Pure functions** (`reference.py`, `reference_match.py`): unit tests with synthetic
-  embeddings — best-face selection, tier bucketing at threshold boundaries, exclusion of
-  noise/own-person clusters, top-K ordering, empty/edge inputs. License-clean fixtures
-  only (per project constraint).
-- **Representatives**: test that an attached reference vector participates in auto-assign /
-  suggestion ranking.
-- **Migration**: `test_alembic_upgrade.py` round-trip (upgrade + downgrade).
-- **API**: FastAPI TestClient — upload (happy/no-face/too-large/bad-type), matches
-  (tiering, person exclusion), create-from-reference, attach-to-existing (cover + lock +
-  undo token), person-detail.
-- **Cover resolution**: `/people` returns the override SHA when set, falls back otherwise.
-- **Frontend**: component tests for the dialog (upload → candidates → select → confirm),
-  no-face and no-matches states, and the detail view route.
-
-## 11. Phasing
-
-- **Phase 1 (this spec):** everything above — Approach A, cluster-grouped suggestions,
-  reference storage + cover + representatives, People-page + detail-view entry points.
-- **Phase 2 (deferred):** face-level "loose matches" sweep over ungrouped/noise faces;
-  multi-face manual disambiguation; "this might be the same as person X" cross-person
-  suggestions; Player-panel and global face-search entry points.
-
-## 12. Open Questions / Assumptions (defaulted for autonomous build)
-
-1. **Multiple references per person** — supported (additive list). Latest explicitly-set
-   upload becomes cover; all attached references feed representatives. *Assumption.*
-2. **Candidate pool = unreviewed clusters only** for Phase 1 (not other people's clusters).
-   *Assumption; documented as the conservative choice.*
-3. **Cover default** — explicit upload sets cover unless the user unticks. *Assumption.*
-4. **Unattached-reference cleanup** — TTL reaper if cheap, else documented TODO + manual
-   prune. *Assumption.*
-
-These are defaulted so the overnight build can proceed; all are called out for the user's
-spec review and easy to revisit.
+## 14. Open Assumptions (defaulted for the autonomous build; flagged for user review)
+1. Multiple references per person supported (additive); the latest explicit upload becomes cover.
+2. Candidate pool = unreviewed clusters only (conservative; loose-match is Phase 2).
+3. Explicit upload sets cover unless the user unticks `set_cover`.
+4. JPEG/PNG only in Phase 1 (WebP dropped for decoder-surface reasons).
+5. References improve **suggestions** now; auto-assign integration deferred (safety).
+6. `DELETE …/references` ships now; full person-delete tracked as a follow-up.
