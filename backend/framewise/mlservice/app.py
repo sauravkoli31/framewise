@@ -48,14 +48,20 @@ def create_app() -> FastAPI:
     async def process_frames_ep(frames: list[UploadFile] = File(...)) -> list:
         global _MODEL_READY
         from framewise.faces.pipeline import process_frames
-        # Decompression-bomb guard (defense in depth): cap each DECODED frame's
-        # dimensions before it ever reaches the model. Shares the caps with the
-        # upload API (faces.reference) so the limits stay in one place.
-        from framewise.faces.reference import (MAX_REFERENCE_PIXELS,
+        # Decompression-bomb guard (defense in depth): cap each frame's raw byte
+        # length BEFORE decode, then its DECODED dimensions, before it ever reaches
+        # the model. Shares the caps with the upload API (faces.reference) so the
+        # limits stay in one place; the byte-before-decode ordering mirrors the API.
+        from framewise.faces.reference import (MAX_REFERENCE_BYTES,
+                                               MAX_REFERENCE_PIXELS,
                                                MAX_REFERENCE_SIDE)
         images = []
         for f in frames:
             data = await f.read()
+            # Byte cap first (cheapest, before any decode allocation).
+            if len(data) > MAX_REFERENCE_BYTES:
+                raise HTTPException(status_code=413,
+                                    detail="frame exceeds the byte-size limit")
             img = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR)
             # Only enforce the caps on a successfully-decoded frame; a None decode
             # is left to the pipeline (unchanged behavior).

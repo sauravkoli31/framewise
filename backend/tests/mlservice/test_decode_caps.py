@@ -76,6 +76,43 @@ def test_oversize_pixels_frame_rejected(monkeypatch):
     assert r.status_code in (400, 413), r.text
 
 
+def test_oversize_bytes_frame_rejected_before_decode(monkeypatch):
+    """FIX 4: a raw part whose byte length exceeds MAX_REFERENCE_BYTES is rejected
+    BEFORE cv2.imdecode runs (byte-before-decode ordering, mirroring the API).
+    cv2.imdecode must never be called for the oversize part."""
+    # imdecode must NOT be invoked on the oversize part — fail loudly if it is.
+    monkeypatch.setattr(
+        mlapp.cv2, "imdecode",
+        lambda *a, **k: (_ for _ in ()).throw(
+            AssertionError("imdecode must not run on an oversize raw part")))
+    monkeypatch.setattr(P, "process_frames",
+                        lambda images: (_ for _ in ()).throw(
+                            AssertionError("must not embed an oversize frame")))
+
+    c = _client(monkeypatch)
+    big = b"\xff\xd8" + b"\x00" * (reference.MAX_REFERENCE_BYTES + 1)
+    files = [("frames", ("big.jpg", big, "image/jpeg"))]
+    r = c.post("/v1/process-frames", files=files,
+               headers={"Authorization": f"Bearer {TOKEN}"})
+    assert r.status_code in (400, 413), r.text
+    blob = str(r.json())
+    assert "/Users/" not in blob and "Traceback" not in blob
+
+
+def test_within_byte_cap_frame_still_processed(monkeypatch):
+    """A small raw part under the byte cap is decoded + embedded as before."""
+    fake_img = np.zeros((8, 8, 3), np.uint8)
+    monkeypatch.setattr(mlapp.cv2, "imdecode", lambda *a, **k: fake_img)
+    monkeypatch.setattr(P, "process_frames", lambda images: [[_ok_face()]])
+
+    c = _client(monkeypatch)
+    files = [("frames", ("ok.jpg", b"\xff\xd8fake", "image/jpeg"))]
+    r = c.post("/v1/process-frames", files=files,
+               headers={"Authorization": f"Bearer {TOKEN}"})
+    assert r.status_code == 200, r.text
+    assert len(r.json()[0]["faces"]) == 1
+
+
 def test_within_bounds_frame_still_processed(monkeypatch):
     """A small in-bounds frame is decoded + embedded as before (cap doesn't fire)."""
     fake_img = np.zeros((8, 8, 3), np.uint8)
