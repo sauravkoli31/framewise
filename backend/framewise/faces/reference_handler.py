@@ -91,6 +91,12 @@ def embed_reference(payload: dict, ctx: dict) -> None:
                       level="warning", job_id=ctx.get("job_id"))
             return
 
+        # NOTE: cv2.imdecode allocates the full decoded array before any size
+        # check, so it is NOT a decompression-bomb guard by itself.  The
+        # load-bearing mitigation for this path is the MAX_REFERENCE_BYTES byte
+        # cap enforced at the API upload endpoint (Stage 6); the pixel/side caps
+        # below are a secondary guard against over-large but byte-budget-safe
+        # images.
         img = cv2.imdecode(np.frombuffer(raw, np.uint8), cv2.IMREAD_COLOR)
         if img is None:
             _fail(s, ref, "decode_failed")
@@ -129,10 +135,11 @@ def embed_reference(payload: dict, ctx: dict) -> None:
         ok_img, img_buf = cv2.imencode(".jpg", img)
         ok_crop, crop_buf = cv2.imencode(".jpg", best.aligned)
         if not (ok_img and ok_crop):
-            _fail(s, ref, "decode_failed")
+            _fail(s, ref, "encode_failed")
             s.commit()
             log_event(conn, "embed_reference", f"ref {reference_id}: jpeg re-encode failed",
                       level="error", job_id=ctx.get("job_id"))
+            reference_store.delete_pending(DATA_DIR, reference_id)
             return
 
         image_sha = save_image_bytes(DATA_DIR, ArtifactKind.REFERENCE, img_buf.tobytes())

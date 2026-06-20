@@ -206,6 +206,36 @@ def test_embed_reference_remote_unavailable_propagates(tmp_path, monkeypatch):
         assert ref.status == "pending"
 
 
+def test_embed_reference_encode_failed(tmp_path, monkeypatch):
+    """imencode failure sets failure_reason='encode_failed' and deletes the pending temp."""
+    import cv2
+
+    data, eng, Session = _setup(tmp_path)
+    monkeypatch.setattr(RH, "DATA_DIR", data)
+    monkeypatch.setattr(RH, "_resolve_backend",
+                        lambda conn: _FakeBackend([_face_result()]))
+
+    with Session() as s:
+        ref = PersonReference(status="pending")
+        s.add(ref); s.commit()
+        ref_id = ref.id
+    # Write the pending image BEFORE patching imencode so the fixture write succeeds.
+    pending = _write_pending_image(data, ref_id)
+
+    # Now patch cv2.imencode to always fail (the handler imports cv2 lazily, same object).
+    monkeypatch.setattr(cv2, "imencode", lambda *args, **kwargs: (False, None))
+
+    _run(eng, ref_id)
+
+    with Session() as s:
+        ref = s.get(PersonReference, ref_id)
+        assert ref.status == "failed"
+        assert ref.failure_reason == "encode_failed"
+        assert ref.embedding is None
+    # pending temp must be deleted on this terminal-failure path
+    assert not pending.exists()
+
+
 def test_embed_reference_registered():
     from framewise.worker.registry import HANDLERS
     import framewise.faces.reference_handler  # noqa: F401 (ensures registration ran)
