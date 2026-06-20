@@ -270,11 +270,12 @@ def _load_ready_reference(session: Session, reference_id: int) -> PersonReferenc
 
 
 def _confirm_clusters(session: Session, cluster_ids: list[int], versions: list[int],
-                      person_id: int) -> tuple[list[Face], list[FaceCluster]]:
+                      person_id: int) -> tuple[list[dict], list[dict]]:
     """Version-check every cluster, then assign+lock ALL their faces to `person_id`,
     mark each cluster 'named', bump its version, and point it at the person.
-    Mirrors `bulk_assign`'s cluster-locking. Returns (assigned_faces, clusters) so
-    the caller can snapshot them in a single undo entry."""
+    Mirrors `bulk_assign`'s cluster-locking. Snapshots faces+clusters BEFORE
+    mutating them and returns those pre-mutation snapshots so the caller can store
+    a single undo entry that restores the prior state."""
     clusters: list[FaceCluster] = []
     for cid, ver in zip(cluster_ids, versions):
         c = session.get(FaceCluster, cid)
@@ -285,6 +286,9 @@ def _confirm_clusters(session: Session, cluster_ids: list[int], versions: list[i
     faces: list[Face] = []
     if cluster_ids:
         faces = list(session.scalars(select(Face).where(Face.cluster_id.in_(cluster_ids))))
+    # snapshot BEFORE mutation so undo restores prior person/cluster/locked state
+    faces_snap = _snapshot_faces(faces)
+    clusters_snap = _snapshot_clusters(clusters)
     for f in faces:
         f.person_id = person_id
         f.locked = True
@@ -292,7 +296,7 @@ def _confirm_clusters(session: Session, cluster_ids: list[int], versions: list[i
         c.status = "named"
         c.version += 1
         c.person_id = person_id
-    return faces, clusters
+    return faces_snap, clusters_snap
 
 
 def create_person_from_reference(session: Session, name: str, reference_id: int,
@@ -317,10 +321,10 @@ def create_person_from_reference(session: Session, name: str, reference_id: int,
     ref.person_id = person.id
     if set_cover:
         person.cover_crop_sha = ref.crop_sha
-    faces, clusters = _confirm_clusters(session, cluster_ids, versions, person.id)
+    faces_snap, clusters_snap = _confirm_clusters(session, cluster_ids, versions, person.id)
     snap = {"kind": "create_from_reference",
-            "faces": _snapshot_faces(faces),
-            "clusters": _snapshot_clusters(clusters),
+            "faces": faces_snap,
+            "clusters": clusters_snap,
             "created_person_id": person.id,
             "reference_id": reference_id,
             "prev_cover_crop_sha": None,
@@ -350,11 +354,12 @@ def attach_reference(session: Session, person_id: int, reference_id: int,
     prev_cover = person.cover_crop_sha
     if set_cover:
         person.cover_crop_sha = ref.crop_sha
-    faces, clusters = _confirm_clusters(session, cluster_ids, versions, person.id)
+    faces_snap, clusters_snap = _confirm_clusters(session, cluster_ids, versions, person.id)
     snap = {"kind": "attach_reference",
-            "faces": _snapshot_faces(faces),
-            "clusters": _snapshot_clusters(clusters),
+            "faces": faces_snap,
+            "clusters": clusters_snap,
             "reference_id": reference_id,
+            "cover_person_id": person.id,
             "prev_cover_crop_sha": prev_cover,
             "cover_changed": set_cover}
     token = _log(session, "attach_reference", snap)
@@ -413,10 +418,25 @@ def undo(session: Session, token: str) -> dict:
                                          FaceConstraint.face_b == b,
                                          FaceConstraint.type == "CANNOT")):
             session.delete(con)
+    created = snap.get("created_person_id")
+    # detach a reference this action attached: clear its person_id (the row stays
+    # 'ready'). MUST precede the created_person_id deletion below — with
+    # foreign_keys=ON the reference's FK to a created person has to be cleared
+    # before that person row is removed.
+    ref_id = snap.get("reference_id")
+    if ref_id is not None:
+        ref = session.get(PersonReference, ref_id)
+        if ref is not None:
+            ref.person_id = None
+    # restore the owning person's prior cover, but skip when that person is the
+    # one about to be deleted (created_person_id) — don't touch a doomed row.
+    if snap.get("cover_changed") and created is None:
+        owner = session.get(Person, snap.get("cover_person_id"))
+        if owner is not None:
+            owner.cover_crop_sha = snap.get("prev_cover_crop_sha")
     # drop the auto-created (now orphaned) person, if this action created one.
     # Faces + clusters were restored above to their pre-action person, so nothing
     # references it anymore.
-    created = snap.get("created_person_id")
     if created is not None:
         p = session.get(Person, created)
         if p is not None:
