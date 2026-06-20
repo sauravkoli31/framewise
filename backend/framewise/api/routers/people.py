@@ -1,10 +1,11 @@
-from fastapi import APIRouter, Body
+from fastapi import APIRouter, Body, Request
 from fastapi.responses import JSONResponse
 from sqlalchemy import select, func
 
 from framewise.api.deps import get_engine
+from framewise.config import get_settings
 from framewise.contracts.envelope import error, ok
-from framewise.db.models import Person, Face
+from framewise.db.models import Person, Face, PersonReference
 from framewise.db.session import make_session_factory
 from framewise.faces.identity import confirmed_person_ids_subq
 
@@ -58,3 +59,56 @@ def rename_person(person_id: int, name: str = Body(..., embed=True)):
         p.name = cleaned
         s.commit()
         return ok({"id": p.id, "name": p.name})
+
+
+@router.post("/people/references",
+             responses={200: {"description": "Reference accepted; embed job enqueued"},
+                        413: {"description": "Upload exceeds the size cap"},
+                        415: {"description": "Not a JPEG/PNG image"}})
+async def upload_reference(request: Request):
+    """Accept a multipart ``file`` reference image: stream-cap the body, sniff
+    its magic bytes, persist a pending temp + ``PersonReference`` row, and
+    enqueue an EMBED_REFERENCE job. Validation happens BEFORE any DB row is
+    created, so a rejection never leaves an orphan row or temp file."""
+    # ML imports are deferred: reference cores + upload helpers are ML-free.
+    from framewise.faces import reference
+    from framewise.faces.reference_reaper import reap_unattached_references
+    from framewise.api.upload_limits import (UploadMalformed, UploadTooLarge,
+                                             read_capped_upload)
+    from framewise.media import reference_store
+    from framewise.jobs.queue import enqueue
+    from framewise.contracts.enums import JobType
+
+    data_dir = get_settings().data_dir
+
+    # Prune-on-write: drop stale unattached references before adding a new one.
+    with make_session_factory(get_engine())() as s:
+        reap_unattached_references(s, data_dir=data_dir)
+        s.commit()
+
+    # Stream the body with a hard byte cap (read the constant at call time so the
+    # cap is monkeypatchable in tests). Rejections happen before any row exists.
+    try:
+        up = await read_capped_upload(request, "file", reference.MAX_REFERENCE_BYTES)
+    except UploadTooLarge:
+        return JSONResponse(error("too_large", "reference image exceeds the size limit"),
+                            status_code=413)
+    except UploadMalformed:
+        return JSONResponse(error("bad_request", "expected a multipart 'file' field"),
+                            status_code=400)
+
+    kind = reference.sniff_image_kind(up.content[:16])
+    if kind is None:
+        return JSONResponse(error("bad_type", "only JPEG or PNG images are accepted"),
+                            status_code=415)
+
+    raw = up.content
+    with make_session_factory(get_engine())() as s:
+        ref = PersonReference(status="pending")
+        s.add(ref)
+        s.flush()                     # assign id for the pending temp path
+        reference_store.write_pending(data_dir, ref.id, raw)
+        enqueue(s, JobType.EMBED_REFERENCE, {"reference_id": ref.id})
+        ref_id = ref.id
+        s.commit()
+    return ok({"reference_id": ref_id, "status": "pending"})
