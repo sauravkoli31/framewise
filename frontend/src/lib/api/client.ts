@@ -281,6 +281,73 @@ export function bulkAssignClusters(
   });
 }
 
+// ─── Reference-image API ─────────────────────────────────────────────────────
+
+export function uploadReference(form: FormData) {
+  return apiUpload<{ reference_id: number; status: string }>(
+    "/people/references",
+    form,
+  );
+}
+
+export function fetchReference(id: number) {
+  return apiGet<{
+    status: string;
+    crop_sha?: string | null;
+    det_score?: number | null;
+    quality_flags?: number | null;
+    faces_detected?: number | null;
+    failure_reason?: string | null;
+  }>(`/people/references/${id}`);
+}
+
+export function fetchReferenceMatches(id: number, personId?: number) {
+  const p = new URLSearchParams();
+  if (personId != null) p.set("person_id", String(personId));
+  const q = p.toString();
+  return apiGet<{ items: import("./models").ReferenceMatch[] }>(
+    `/people/references/${id}/matches${q ? `?${q}` : ""}`,
+  );
+}
+
+export function createPersonFromReference(payload: {
+  name: string;
+  reference_id: number;
+  cluster_ids: number[];
+  versions: number[];
+  set_cover: boolean;
+}) {
+  return apiPost<{ id: number; name: string; undo_token: string }>(
+    "/people",
+    payload,
+  );
+}
+
+export function attachReference(
+  person_id: number,
+  ref_id: number,
+  payload: {
+    cluster_ids: number[];
+    versions: number[];
+    set_cover: boolean;
+  },
+) {
+  return apiPost<{ undo_token: string }>(
+    `/people/${person_id}/references/${ref_id}/attach`,
+    payload,
+  );
+}
+
+export function deleteReference(person_id: number, ref_id: number) {
+  return apiDelete<{ deleted: boolean }>(
+    `/people/${person_id}/references/${ref_id}`,
+  );
+}
+
+export function fetchPerson(id: number) {
+  return apiGet<import("./models").PersonDetail>(`/people/${id}`);
+}
+
 /** All face groups (confirmed people + unnamed groups) present in a video. */
 export function fetchVideoPeople(videoId: number) {
   return apiGet<{ items: VideoGroup[] }>(`/videos/${videoId}/people`);

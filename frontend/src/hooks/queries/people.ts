@@ -1,13 +1,59 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { fetchPeople, renamePerson } from "../../lib/api/client";
+import {
+  attachReference,
+  createPersonFromReference,
+  deleteReference,
+  fetchPeople,
+  fetchPerson,
+  fetchReference,
+  fetchReferenceMatches,
+  renamePerson,
+  uploadReference,
+} from "../../lib/api/client";
+import type { PersonDetail, ReferenceMatch } from "../../lib/api/models";
+import { reviewKeys } from "./review";
+import { videoKeys } from "./videos";
 
 /** Canonical people query key — moved verbatim from client.ts `qk.people`. */
 export const peopleKeys = {
   list: ["people"] as const,
+  detail: (id: number) => ["people", id] as const,
 };
+
+/** Reference query key factory. */
+export const referenceKeys = {
+  detail: (id: number) => ["references", id] as const,
+  matches: (id: number, personId?: number) =>
+    ["references", id, "matches", { personId }] as const,
+};
+
+/** Fast poll interval while a reference is still embedding. */
+const REFERENCE_POLL_ACTIVE_MS = 2000;
+
+/** Shared post-confirm invalidations for all reference confirm mutations. */
+function useInvalidateAfterConfirm() {
+  const qc = useQueryClient();
+  return (personId?: number) => {
+    void qc.invalidateQueries({ queryKey: peopleKeys.list });
+    void qc.invalidateQueries({ queryKey: reviewKeys.queue });
+    void qc.invalidateQueries({ queryKey: reviewKeys.summary });
+    void qc.invalidateQueries({ queryKey: ["videos"] });
+    if (personId != null) {
+      void qc.invalidateQueries({ queryKey: peopleKeys.detail(personId) });
+    }
+  };
+}
 
 export function usePeople() {
   return useQuery({ queryKey: peopleKeys.list, queryFn: fetchPeople });
+}
+
+export function usePerson(id: number) {
+  return useQuery<PersonDetail>({
+    queryKey: peopleKeys.detail(id),
+    queryFn: () => fetchPerson(id),
+    enabled: id > 0,
+  });
 }
 
 export function useRenamePerson(opts?: {
@@ -25,3 +71,132 @@ export function useRenamePerson(opts?: {
     onError: opts?.onError,
   });
 }
+
+/** Upload a reference photo. Returns { reference_id, status }. */
+export function useUploadReference() {
+  return useMutation({
+    mutationFn: (form: FormData) => uploadReference(form),
+  });
+}
+
+/**
+ * Poll a reference's embed status. Polls at REFERENCE_POLL_ACTIVE_MS while
+ * status === "pending"; stops (refetchInterval: false) once ready or failed.
+ */
+export function useReference(id: number, opts?: { enabled?: boolean }) {
+  return useQuery({
+    queryKey: referenceKeys.detail(id),
+    queryFn: () => fetchReference(id),
+    enabled: (opts?.enabled ?? true) && id > 0,
+    refetchInterval: (query) => {
+      const status = query.state.data?.status;
+      if (status === "pending") return REFERENCE_POLL_ACTIVE_MS;
+      return false;
+    },
+  });
+}
+
+/**
+ * Ranked cluster matches for a ready reference. Gated on `enabled` (should be
+ * true only when the reference status === "ready").
+ */
+export function useReferenceMatches(
+  id: number,
+  opts: { personId?: number; enabled?: boolean },
+) {
+  return useQuery<{ items: ReferenceMatch[] }>({
+    queryKey: referenceKeys.matches(id, opts.personId),
+    queryFn: () => fetchReferenceMatches(id, opts.personId),
+    enabled: (opts.enabled ?? true) && id > 0,
+  });
+}
+
+/** Create a new person from a reference + confirm clusters. */
+export function useCreatePersonFromReference(opts: {
+  onSuccess: (
+    r: { id: number; name: string; undo_token: string },
+    vars: {
+      name: string;
+      reference_id: number;
+      cluster_ids: number[];
+      versions: number[];
+      set_cover: boolean;
+    },
+  ) => void;
+  onError: (e: unknown) => void;
+}) {
+  const invalidate = useInvalidateAfterConfirm();
+  return useMutation({
+    mutationFn: (vars: {
+      name: string;
+      reference_id: number;
+      cluster_ids: number[];
+      versions: number[];
+      set_cover: boolean;
+    }) => createPersonFromReference(vars),
+    onSuccess: (r, vars) => {
+      invalidate(r.id);
+      opts.onSuccess(r, vars);
+    },
+    onError: opts.onError,
+  });
+}
+
+/** Attach a reference to an existing person + confirm clusters. */
+export function useAttachReference(opts: {
+  onSuccess: (
+    r: { undo_token: string },
+    vars: {
+      person_id: number;
+      ref_id: number;
+      cluster_ids: number[];
+      versions: number[];
+      set_cover: boolean;
+    },
+  ) => void;
+  onError: (e: unknown) => void;
+}) {
+  const invalidate = useInvalidateAfterConfirm();
+  return useMutation({
+    mutationFn: (vars: {
+      person_id: number;
+      ref_id: number;
+      cluster_ids: number[];
+      versions: number[];
+      set_cover: boolean;
+    }) =>
+      attachReference(vars.person_id, vars.ref_id, {
+        cluster_ids: vars.cluster_ids,
+        versions: vars.versions,
+        set_cover: vars.set_cover,
+      }),
+    onSuccess: (r, vars) => {
+      invalidate(vars.person_id);
+      opts.onSuccess(r, vars);
+    },
+    onError: opts.onError,
+  });
+}
+
+/** Delete a reference from a person. */
+export function useDeleteReference(opts: {
+  onSuccess: (
+    r: { deleted: boolean },
+    vars: { person_id: number; ref_id: number },
+  ) => void;
+  onError: (e: unknown) => void;
+}) {
+  const invalidate = useInvalidateAfterConfirm();
+  return useMutation({
+    mutationFn: (vars: { person_id: number; ref_id: number }) =>
+      deleteReference(vars.person_id, vars.ref_id),
+    onSuccess: (r, vars) => {
+      invalidate(vars.person_id);
+      opts.onSuccess(r, vars);
+    },
+    onError: opts.onError,
+  });
+}
+
+// Re-export videoKeys so tests can reference it without importing videos
+export { videoKeys };
