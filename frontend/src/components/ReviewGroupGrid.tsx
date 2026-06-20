@@ -2,7 +2,7 @@ import { Check } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import type { ClusterReviewItem } from "../lib/api/models";
-import { artifactUrl } from "../lib/format";
+import { CandidateTile } from "./CandidateTile";
 
 const HINT_LABEL: Record<"strong" | "likely" | "possible", string> = {
   strong: "Likely",
@@ -74,11 +74,26 @@ function ReviewGroupTile({
   selected,
   onToggleSelect,
 }: ReviewGroupTileProps) {
-  const src =
-    artifactUrl("hero_crops", item.hero_sha) ??
-    artifactUrl("crops", item.sample_crops[0] ?? null);
+  // Prefer the hero sha (full-face hero) over the first sample crop.
+  const imgSha = item.hero_sha ?? item.sample_crops[0] ?? "";
+  // The count badge shows both face count and video count for the review grid.
+  const countLabel = `${item.size} face${item.size === 1 ? "" : "s"} · ${item.videos} video${item.videos === 1 ? "" : "s"}`;
+
   return (
     <div className="relative">
+      {/* Suggestion badge — review-grid-only, not part of CandidateTile */}
+      {item.suggestions && item.suggestions.length > 0 && (
+        <Badge
+          variant="secondary"
+          data-testid="suggestion-hint"
+          className="pointer-events-none absolute left-1 top-1 z-20 text-[13px]"
+        >
+          {HINT_LABEL[item.suggestions[0].confidence]}{" "}
+          {item.suggestions[0].name}
+        </Badge>
+      )}
+
+      {/* Separate selection button overlay (bulk-name flow) */}
       {selectable && (
         <button
           type="button"
@@ -88,7 +103,7 @@ function ReviewGroupTile({
           disabled={disabled}
           onClick={() => onToggleSelect?.(item.cluster_id)}
           className={cn(
-            "absolute right-1.5 top-1.5 z-10 flex size-6 items-center justify-center rounded-md border shadow-sm transition",
+            "absolute right-1.5 top-1.5 z-20 flex size-6 items-center justify-center rounded-md border shadow-sm transition",
             "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50",
             selected
               ? "border-primary bg-primary text-primary-foreground"
@@ -98,39 +113,26 @@ function ReviewGroupTile({
           {selected && <Check className="size-4" />}
         </button>
       )}
-      <button
-        type="button"
-        data-testid="review-tile"
-        onClick={() => onOpen(item.cluster_id)}
-        disabled={disabled}
+
+      {/*
+       * CandidateTile provides the shared image + count + corner-check shell.
+       * In the review grid, clicking the tile opens the review flow (not a
+       * select-toggle), so onToggle = onOpen. The selectable check above is a
+       * separate overlay for bulk-name — CandidateTile's own corner check is
+       * hidden via selected=false when not in selectable mode.
+       *
+       * data-testid="review-tile" is forwarded so existing tests keep working.
+       */}
+      <CandidateTile
+        imgSha={imgSha}
+        count={item.size}
+        selected={selectable ? (selected ?? false) : false}
+        onToggle={() => onOpen(item.cluster_id)}
+        label={countLabel}
         aria-label={`Review group of ${item.size} face${item.size === 1 ? "" : "s"} across ${item.videos} video${item.videos === 1 ? "" : "s"}`}
-        className={cn(
-          "group relative block w-full overflow-hidden rounded-lg border bg-card shadow-sm transition hover:-translate-y-1 hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 disabled:pointer-events-none",
-          selected && "ring-2 ring-primary",
-        )}
-      >
-        {src ? (
-          <img src={src} alt="" className="aspect-[3/4] w-full object-cover" />
-        ) : (
-          <div className="aspect-[3/4] w-full bg-muted" />
-        )}
-        {item.suggestions && item.suggestions.length > 0 && (
-          <Badge
-            variant="secondary"
-            data-testid="suggestion-hint"
-            className="pointer-events-none absolute left-1 top-1 text-[13px]"
-          >
-            {HINT_LABEL[item.suggestions[0].confidence]}{" "}
-            {item.suggestions[0].name}
-          </Badge>
-        )}
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent p-2 pt-6">
-          <Badge variant="secondary" className="text-[13px]">
-            {item.size} face{item.size === 1 ? "" : "s"} · {item.videos} video
-            {item.videos === 1 ? "" : "s"}
-          </Badge>
-        </div>
-      </button>
+        data-testid="review-tile"
+        disabled={disabled}
+      />
     </div>
   );
 }
