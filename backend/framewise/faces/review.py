@@ -3,7 +3,12 @@ import secrets
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from framewise.db.models import ActionLog, Face, FaceCluster, FaceConstraint, Person
+from framewise.db.models import (
+    ActionLog, Face, FaceCluster, FaceConstraint, Person, PersonReference,
+)
+
+# cap on how many clusters a single confirm op may touch (UI safety bound)
+MAX_CONFIRM_CLUSTERS = 500
 
 
 class ReviewError(Exception):
@@ -251,6 +256,108 @@ def bulk_assign(session: Session, cluster_ids: list[int], versions: list[int],
         c.version += 1
         c.person_id = person_id             # point each cluster at the target person
     token = _log(session, "bulk_assign", snap)
+    session.flush()
+    return {"undo_token": token}
+
+
+def _load_ready_reference(session: Session, reference_id: int) -> PersonReference:
+    ref = session.get(PersonReference, reference_id)
+    if ref is None:
+        raise ReviewError("reference not found")
+    if ref.status != "ready":
+        raise ReviewError("reference not ready")
+    return ref
+
+
+def _confirm_clusters(session: Session, cluster_ids: list[int], versions: list[int],
+                      person_id: int) -> tuple[list[Face], list[FaceCluster]]:
+    """Version-check every cluster, then assign+lock ALL their faces to `person_id`,
+    mark each cluster 'named', bump its version, and point it at the person.
+    Mirrors `bulk_assign`'s cluster-locking. Returns (assigned_faces, clusters) so
+    the caller can snapshot them in a single undo entry."""
+    clusters: list[FaceCluster] = []
+    for cid, ver in zip(cluster_ids, versions):
+        c = session.get(FaceCluster, cid)
+        if c is None:
+            raise ReviewError(f"cluster {cid} not found")
+        _check_version(c, ver)
+        clusters.append(c)
+    faces: list[Face] = []
+    if cluster_ids:
+        faces = list(session.scalars(select(Face).where(Face.cluster_id.in_(cluster_ids))))
+    for f in faces:
+        f.person_id = person_id
+        f.locked = True
+    for c in clusters:
+        c.status = "named"
+        c.version += 1
+        c.person_id = person_id
+    return faces, clusters
+
+
+def create_person_from_reference(session: Session, name: str, reference_id: int,
+                                 cluster_ids: list[int], versions: list[int],
+                                 set_cover: bool = True) -> dict:
+    """Create a NEW person from a ready reference photo and confirm matching
+    clusters onto it, in ONE transaction. Mirrors `name_cluster`'s create flow
+    (new Person, lock faces, set cover, bump versions, mark 'named', one undo
+    snapshot) but seeds the cover from the reference crop and attaches the
+    reference row. Fully reversed by `undo` (which deletes the created person,
+    restores faces/clusters, and detaches the reference)."""
+    if len(cluster_ids) != len(versions):
+        raise ReviewError("cluster_ids and versions length mismatch")
+    if len(cluster_ids) > MAX_CONFIRM_CLUSTERS:
+        raise ReviewError("too many clusters")
+    if not name or not name.strip():
+        raise ReviewError("name required")
+    ref = _load_ready_reference(session, reference_id)
+    person = Person(name=name)
+    session.add(person)
+    session.flush()
+    ref.person_id = person.id
+    if set_cover:
+        person.cover_crop_sha = ref.crop_sha
+    faces, clusters = _confirm_clusters(session, cluster_ids, versions, person.id)
+    snap = {"kind": "create_from_reference",
+            "faces": _snapshot_faces(faces),
+            "clusters": _snapshot_clusters(clusters),
+            "created_person_id": person.id,
+            "reference_id": reference_id,
+            "prev_cover_crop_sha": None,
+            "cover_changed": set_cover}
+    token = _log(session, "create_from_reference", snap)
+    session.flush()
+    return {"undo_token": token, "person_id": person.id}
+
+
+def attach_reference(session: Session, person_id: int, reference_id: int,
+                     cluster_ids: list[int], versions: list[int],
+                     set_cover: bool) -> dict:
+    """Attach a ready reference to an EXISTING person, optionally adopt it as the
+    cover, and confirm matching clusters onto the person — all in ONE transaction.
+    `cluster_ids` MAY be empty (attach + cover only). Mirrors `bulk_assign`'s
+    cluster-locking. Fully reversed by `undo` (restores the prior cover, restores
+    faces/clusters, and detaches the reference; the person itself is kept)."""
+    if len(cluster_ids) != len(versions):
+        raise ReviewError("cluster_ids and versions length mismatch")
+    if len(cluster_ids) > MAX_CONFIRM_CLUSTERS:
+        raise ReviewError("too many clusters")
+    person = session.get(Person, person_id)
+    if person is None:
+        raise ReviewError("person not found")
+    ref = _load_ready_reference(session, reference_id)
+    ref.person_id = person.id
+    prev_cover = person.cover_crop_sha
+    if set_cover:
+        person.cover_crop_sha = ref.crop_sha
+    faces, clusters = _confirm_clusters(session, cluster_ids, versions, person.id)
+    snap = {"kind": "attach_reference",
+            "faces": _snapshot_faces(faces),
+            "clusters": _snapshot_clusters(clusters),
+            "reference_id": reference_id,
+            "prev_cover_crop_sha": prev_cover,
+            "cover_changed": set_cover}
+    token = _log(session, "attach_reference", snap)
     session.flush()
     return {"undo_token": token}
 
