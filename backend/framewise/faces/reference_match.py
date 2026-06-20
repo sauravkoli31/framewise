@@ -8,7 +8,7 @@ Since all embeddings are L2-normalised, cosine == dot product.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 import numpy as np
 

@@ -6,7 +6,6 @@ Pure SQLAlchemy + numpy + stdlib.
 from __future__ import annotations
 
 import json
-from collections import defaultdict
 
 import numpy as np
 from sqlalchemy import select, func

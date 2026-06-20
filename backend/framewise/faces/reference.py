@@ -7,8 +7,6 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-import numpy as np
-
 from framewise.contracts.enums import QualityFlag
 from framewise.faces.cluster_config import REF_FLOOR, REF_LIKELY, REF_STRONG
 

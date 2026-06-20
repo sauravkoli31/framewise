@@ -230,9 +230,8 @@ class TestLoadCandidates:
             cluster = FaceCluster(size=4, status="unreviewed", version=1)
             s.add(cluster); s.flush()
 
-            medoid_ids = []
             emb = _rng_vec(20)
-            # Two faces from v1, one from v2 (in cluster but not medoid)
+            # Two faces from v1, one from v2 — all three are medoids
             f1 = _add_face(s, v1.id, fr1.id, 0, emb=emb, quality_flags=0, cluster_id=cluster.id)
             f2 = _add_face(s, v1.id, fr1.id, 1, emb=_rng_vec(21), quality_flags=0, cluster_id=cluster.id)
             f3 = _add_face(s, v2.id, fr2.id, 0, emb=_rng_vec(22), quality_flags=0, cluster_id=cluster.id)

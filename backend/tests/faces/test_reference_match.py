@@ -72,10 +72,8 @@ class TestRankClusters:
         # Candidate A: single medoid = e1 → score 1.0 (strong)
         self.cand_a = _make_cand(1, 1, e1.reshape(1, 512), size=5)
 
-        # Candidate B: single medoid = mix of e1 and e2, normalized → ~0.4-ish
+        # Candidate B: single medoid = mix of e1 and e2, normalized → score 0.5
         mix = _unit([0.5, 0.866, 0] + [0] * 509)
-        # dot with e1 = 0.5
-        self.cand_b_score = float(mix @ self.ref_vec)  # should be 0.5
         self.cand_b = _make_cand(2, 3, mix.reshape(1, 512), size=8)
 
         # Candidate C: orthogonal to e1, score = 0.0 (below floor)
