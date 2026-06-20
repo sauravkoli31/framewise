@@ -42,7 +42,10 @@ def artifact(kind: str, sha: str):
     path = artifact_path(get_settings().data_dir, ak, sha)
     if not path.exists():
         return JSONResponse(error("not_found", "artifact not found"), status_code=404)
-    return FileResponse(str(path), media_type="image/jpeg")
+    # Artifacts (esp. REFERENCE face photos) are biometric data — never let a
+    # shared/proxy/browser cache persist the bytes. private + no-store.
+    return FileResponse(str(path), media_type="image/jpeg",
+                        headers={"Cache-Control": "private, no-store"})
 
 
 def _apply_watch(s, video_id: int, position_s: float, completed: bool) -> None:
