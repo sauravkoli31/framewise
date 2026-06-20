@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -11,6 +12,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
+  peopleKeys,
   useAttachReference,
   useCreatePersonFromReference,
   useReference,
@@ -149,11 +151,19 @@ export function ReferenceUploadDialog({
   const matches = matchesQuery.data?.items ?? [];
   const byTier = groupByTier(matches);
 
-  // Undo mutation: cid=0 is fine here — the cluster-specific invalidations are
-  // no-ops; the meaningful ones (reviewKeys.queue + peopleKeys.list) fire unconditionally.
+  const qc = useQueryClient();
+
+  // Undo mutation: cid=0 — cluster-specific invalidations inside useUndoAction
+  // are no-ops, but reviewKeys.queue is covered. We add people + videos here so
+  // the People list and person detail reflect the reverted state immediately.
   const undoMut = useUndoAction(0, {
     onSuccess: () => {
-      // Nothing extra needed: query invalidations are handled inside useUndoAction.
+      void qc.invalidateQueries({ queryKey: peopleKeys.list });
+      void qc.invalidateQueries({
+        queryKey:
+          personId != null ? peopleKeys.detail(personId) : peopleKeys.list,
+      });
+      void qc.invalidateQueries({ queryKey: ["videos"] });
     },
     onError: () => {
       toast.error("Couldn't undo — the action may have already been reversed.");
@@ -377,6 +387,13 @@ export function ReferenceUploadDialog({
         {/* Uploading / embedding skeleton */}
         {(phase === "uploading" || phase === "embedding") && (
           <div className="space-y-3" data-testid="embedding-skeleton">
+            {previewUrl && (
+              <img
+                src={previewUrl}
+                alt="Preview of your upload"
+                className="size-20 rounded-md object-cover ring-2 ring-border"
+              />
+            )}
             <Skeleton className="h-4 w-1/3" />
             <Skeleton className="h-32 w-full" />
             <Skeleton className="h-4 w-1/2" />
@@ -403,20 +420,17 @@ export function ReferenceUploadDialog({
             {refData?.crop_sha && (
               <div className="flex items-start gap-4">
                 <img
-                  src={
-                    artifactUrl("reference", refData.crop_sha as string) ??
-                    undefined
-                  }
+                  src={artifactUrl("reference", refData.crop_sha) ?? undefined}
                   alt="Detected face crop"
                   className="size-20 rounded-md object-cover ring-2 ring-border"
                 />
                 <div className="space-y-1 text-sm">
-                  {((refData.faces_detected as number) ?? 1) > 1 && (
+                  {(refData.faces_detected ?? 1) > 1 && (
                     <p className="text-muted-foreground">
                       {refData.faces_detected} faces found, using the clearest
                     </p>
                   )}
-                  {((refData.quality_flags as number) ?? 0) !== 0 && (
+                  {(refData.quality_flags ?? 0) !== 0 && (
                     <p className="text-yellow-600 dark:text-yellow-400">
                       Low-quality detection — results may be less accurate.
                     </p>

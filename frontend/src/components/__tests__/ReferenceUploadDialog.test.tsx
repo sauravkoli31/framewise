@@ -25,6 +25,13 @@ const mockUploadMutate = vi.fn();
 const mockCreateMutate = vi.fn();
 const mockAttachMutate = vi.fn();
 const mockUndoMutate = vi.fn();
+const mockInvalidateQueries = vi.fn();
+
+// Capture the undo opts so tests can invoke onSuccess directly.
+let capturedUndoOpts: {
+  onSuccess: () => void;
+  onError: (e: unknown) => void;
+} | null = null;
 
 // Module-level state; mocked hooks read these on every call so they always
 // return the latest values. Change them and trigger a rerender to simulate
@@ -32,14 +39,29 @@ const mockUndoMutate = vi.fn();
 let mockReferenceData: Record<string, unknown> | null = null;
 let mockMatchesData: { items: unknown[] } | null = null;
 
+vi.mock("@tanstack/react-query", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@tanstack/react-query")>();
+  return {
+    ...actual,
+    useQueryClient: () => ({ invalidateQueries: mockInvalidateQueries }),
+  };
+});
+
 vi.mock("../../hooks/queries/review", () => ({
-  useUndoAction: (_cid: number, _opts: unknown) => ({
-    mutate: mockUndoMutate,
-    isPending: false,
-  }),
+  useUndoAction: (
+    _cid: number,
+    opts: { onSuccess: () => void; onError: (e: unknown) => void },
+  ) => {
+    capturedUndoOpts = opts;
+    return { mutate: mockUndoMutate, isPending: false };
+  },
 }));
 
 vi.mock("../../hooks/queries/people", () => ({
+  peopleKeys: {
+    list: ["people"] as const,
+    detail: (id: number) => ["people", id] as const,
+  },
   useUploadReference: () => ({
     mutate: mockUploadMutate,
     isPending: false,
@@ -249,9 +271,11 @@ afterEach(cleanup);
 beforeEach(() => {
   mockReferenceData = null;
   mockMatchesData = null;
+  capturedUndoOpts = null;
   mockUploadMutate.mockReset();
   mockCreateMutate.mockReset();
   mockAttachMutate.mockReset();
+  mockInvalidateQueries.mockReset();
 });
 
 // ── 1. Upload → embedding skeleton → ready shows tier sections ────────────
@@ -531,5 +555,61 @@ test("shows low-quality warning when quality_flags is non-zero", async () => {
 
   await waitFor(() =>
     expect(screen.getByText(/low.quality detection/i)).toBeInTheDocument(),
+  );
+});
+
+// ── 12. Preview img shown during embedding phase ─────────────────────────
+
+test("shows upload preview img during the embedding skeleton phase", async () => {
+  // Wire upload to succeed but leave ref data null → stays in "embedding"
+  mockUploadMutate.mockImplementation(
+    (_form: FormData, opts: { onSuccess: (r: unknown) => void }) => {
+      opts?.onSuccess({ reference_id: 42, status: "pending" });
+    },
+  );
+
+  // Stub URL.createObjectURL so it returns a predictable value in jsdom
+  const originalCreate = URL.createObjectURL;
+  URL.createObjectURL = vi.fn(() => "blob:preview-url");
+
+  renderDialog();
+
+  await act(async () => {
+    pickFile(makeFile());
+  });
+
+  // Skeleton must be visible (still embedding)
+  expect(screen.getByTestId("embedding-skeleton")).toBeInTheDocument();
+
+  // Preview img must be rendered inside the skeleton section
+  const previewImg = screen.getByAltText(/preview of your upload/i);
+  expect(previewImg).toBeInTheDocument();
+  expect(previewImg).toHaveAttribute("src", "blob:preview-url");
+
+  URL.createObjectURL = originalCreate;
+});
+
+// ── 13. Undo invalidates peopleKeys.list ─────────────────────────────────
+
+test("undo onSuccess invalidates peopleKeys.list", async () => {
+  const result = renderDialog(); // CREATE mode — no personId
+  await driveToReady(result);
+
+  // Confirm to trigger createMut onSuccess and wire up undoMut
+  fireEvent.change(screen.getByRole("textbox", { name: /person name/i }), {
+    target: { value: "Alice" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: /create person/i }));
+  await waitFor(() => expect(mockCreateMutate).toHaveBeenCalledTimes(1));
+
+  // capturedUndoOpts is set when useUndoAction is called during render
+  expect(capturedUndoOpts).not.toBeNull();
+
+  mockInvalidateQueries.mockReset();
+  capturedUndoOpts?.onSuccess();
+
+  // peopleKeys.list === ["people"] must have been invalidated
+  expect(mockInvalidateQueries).toHaveBeenCalledWith(
+    expect.objectContaining({ queryKey: ["people"] }),
   );
 });
