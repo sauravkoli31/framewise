@@ -48,10 +48,23 @@ def create_app() -> FastAPI:
     async def process_frames_ep(frames: list[UploadFile] = File(...)) -> list:
         global _MODEL_READY
         from framewise.faces.pipeline import process_frames
+        # Decompression-bomb guard (defense in depth): cap each DECODED frame's
+        # dimensions before it ever reaches the model. Shares the caps with the
+        # upload API (faces.reference) so the limits stay in one place.
+        from framewise.faces.reference import (MAX_REFERENCE_PIXELS,
+                                               MAX_REFERENCE_SIDE)
         images = []
         for f in frames:
             data = await f.read()
-            images.append(cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR))
+            img = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR)
+            # Only enforce the caps on a successfully-decoded frame; a None decode
+            # is left to the pipeline (unchanged behavior).
+            if img is not None:
+                h, w = int(img.shape[0]), int(img.shape[1])
+                if max(h, w) > MAX_REFERENCE_SIDE or h * w > MAX_REFERENCE_PIXELS:
+                    raise HTTPException(status_code=413,
+                                        detail="frame exceeds dimension limits")
+            images.append(img)
         results = process_frames(images)
         _MODEL_READY = True
         return [{"frame_index": i, "faces": [_face_json(r) for r in faces]}

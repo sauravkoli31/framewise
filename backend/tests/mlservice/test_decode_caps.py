@@ -1,0 +1,91 @@
+"""Task 22 — mlservice rejects oversize frames before embedding (bomb guard).
+
+Defense-in-depth: even though the upload API caps bytes + sniffs type, the
+stateless mlservice must reject a decoded frame that exceeds MAX_REFERENCE_PIXELS
+/ MAX_REFERENCE_SIDE rather than feeding a giant array into the model (OOM). The
+caps are SHARED with `faces.reference`. We monkeypatch `cv2.imdecode` so no real
+image bytes are needed — the returned ndarray shape drives the check.
+"""
+import numpy as np
+from fastapi.testclient import TestClient
+
+import framewise.faces.pipeline as P
+import framewise.mlservice.app as mlapp
+from framewise.faces import reference
+from framewise.mlservice import create_app
+
+TOKEN = "test-token"
+
+
+def _client(monkeypatch):
+    monkeypatch.setenv("FRAMEWISE_ML_REMOTE_TOKEN", TOKEN)
+    return TestClient(create_app(), raise_server_exceptions=False)
+
+
+def _ok_face():
+    from framewise.contracts.enums import QualityFlag
+    from framewise.faces.pipeline import FaceResult
+    return FaceResult(
+        bbox=np.array([1, 2, 3, 4], np.float32), det_score=0.9,
+        landmarks=np.zeros((5, 2), np.float32),
+        aligned=np.zeros((112, 112, 3), np.uint8),
+        embedding=(np.arange(512, dtype=np.float32) / 100.0),
+        flags=QualityFlag(0))
+
+
+def test_oversize_side_frame_rejected(monkeypatch):
+    """A decoded frame wider than MAX_REFERENCE_SIDE is rejected, not embedded."""
+    too_wide = reference.MAX_REFERENCE_SIDE + 1
+    fake_img = np.zeros((2, too_wide, 3), np.uint8)
+    monkeypatch.setattr(mlapp.cv2, "imdecode", lambda *a, **k: fake_img)
+
+    # if the cap fails open, process_frames would be invoked — fail loudly here.
+    def _boom(images):
+        raise AssertionError("process_frames must not run on an oversize frame")
+    monkeypatch.setattr(P, "process_frames", _boom)
+
+    c = _client(monkeypatch)
+    files = [("frames", ("big.jpg", b"\xff\xd8fake", "image/jpeg"))]
+    r = c.post("/v1/process-frames", files=files,
+               headers={"Authorization": f"Bearer {TOKEN}"})
+    assert r.status_code in (400, 413), r.text
+    blob = str(r.json())
+    assert "/Users/" not in blob and "Traceback" not in blob
+
+
+def test_oversize_pixels_frame_rejected(monkeypatch):
+    """A frame within side bounds but exceeding MAX_REFERENCE_PIXELS is rejected."""
+    # side under the per-dimension cap, but H*W over the pixel cap.
+    side = reference.MAX_REFERENCE_SIDE
+    h = reference.MAX_REFERENCE_PIXELS // side + 1
+    # keep h under the side cap so only the pixel-area check can trip
+    if h >= side:
+        h = side - 1
+        side = reference.MAX_REFERENCE_PIXELS // h + 1  # force area over the cap
+    fake_img = np.zeros((h, side, 3), np.uint8)
+    assert h * side > reference.MAX_REFERENCE_PIXELS
+    monkeypatch.setattr(mlapp.cv2, "imdecode", lambda *a, **k: fake_img)
+    monkeypatch.setattr(P, "process_frames",
+                        lambda images: (_ for _ in ()).throw(
+                            AssertionError("must not embed an oversize frame")))
+
+    c = _client(monkeypatch)
+    files = [("frames", ("big.jpg", b"\xff\xd8fake", "image/jpeg"))]
+    r = c.post("/v1/process-frames", files=files,
+               headers={"Authorization": f"Bearer {TOKEN}"})
+    assert r.status_code in (400, 413), r.text
+
+
+def test_within_bounds_frame_still_processed(monkeypatch):
+    """A small in-bounds frame is decoded + embedded as before (cap doesn't fire)."""
+    fake_img = np.zeros((8, 8, 3), np.uint8)
+    monkeypatch.setattr(mlapp.cv2, "imdecode", lambda *a, **k: fake_img)
+    monkeypatch.setattr(P, "process_frames", lambda images: [[_ok_face()]])
+
+    c = _client(monkeypatch)
+    files = [("frames", ("ok.jpg", b"\xff\xd8fake", "image/jpeg"))]
+    r = c.post("/v1/process-frames", files=files,
+               headers={"Authorization": f"Bearer {TOKEN}"})
+    assert r.status_code == 200, r.text
+    data = r.json()
+    assert len(data) == 1 and len(data[0]["faces"]) == 1
