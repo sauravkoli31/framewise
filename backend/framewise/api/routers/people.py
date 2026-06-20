@@ -12,6 +12,19 @@ from framewise.faces.identity import confirmed_person_ids_subq
 router = APIRouter()
 
 
+def _review_err(exc):
+    """Map a ReviewError to an envelope response: version conflicts → 409,
+    not-found → 404, every other validation failure → 400. Mirrors
+    `faces._err` so confirm endpoints behave like the cluster review routes."""
+    from framewise.contracts.envelope import error as _error
+    msg = str(exc)
+    if "cluster_superseded" in msg:
+        return JSONResponse(_error("cluster_superseded", msg), status_code=409)
+    if "not found" in msg:
+        return JSONResponse(_error("not_found", msg), status_code=404)
+    return JSONResponse(_error("review_error", msg), status_code=400)
+
+
 @router.get("/people",
             responses={200: {"description": "Confirmed people with non-ignored faces, by face count"}})
 def list_people():
@@ -182,3 +195,121 @@ def reference_matches(reference_id: int, person_id: int | None = None,
             "video_count": m.video_count,
         } for m in matches]
     return ok({"items": items})
+
+
+@router.post("/people",
+             responses={200: {"description": "Person created from a reference + confirmed clusters"},
+                        400: {"description": "Blank name / length mismatch / oversize list"},
+                        404: {"description": "Reference or cluster not found"},
+                        409: {"description": "Stale cluster version (cluster_superseded)"}})
+def create_person(name: str = Body(...), reference_id: int = Body(...),
+                  cluster_ids: list[int] = Body(...), versions: list[int] = Body(...),
+                  set_cover: bool = Body(True)):
+    """Create a NEW person from a ready reference photo and confirm matching
+    clusters onto it — ONE request transaction. `review.create_person_from_reference`
+    drives all validation (blank name / length mismatch / oversize list / not-ready
+    ref → ReviewError → 400; missing ref/cluster → 404; version conflict → 409). On
+    any ReviewError the session is never committed, so a rejection leaves no rows."""
+    # Reference review ops are ML-free; importing at call time keeps boot ml-free.
+    from framewise.faces import review as rv
+    with make_session_factory(get_engine())() as s:
+        try:
+            res = rv.create_person_from_reference(
+                s, name, reference_id, cluster_ids, versions, set_cover=set_cover)
+            s.commit()
+        except rv.ReviewError as exc:
+            return _review_err(exc)
+        except (OverflowError, ValueError):
+            return JSONResponse(error("not_found", "resource not found"), status_code=404)
+        person = s.get(Person, res["person_id"])
+        return ok({"id": res["person_id"], "name": person.name,
+                   "undo_token": res["undo_token"]})
+
+
+@router.post("/people/{person_id}/references/{reference_id}/attach",
+             responses={200: {"description": "Reference attached to the person"},
+                        400: {"description": "Already attached elsewhere / validation error"},
+                        404: {"description": "Person, reference, or cluster not found"},
+                        409: {"description": "Stale cluster version (cluster_superseded)"}})
+def attach_reference_endpoint(person_id: int, reference_id: int,
+                              cluster_ids: list[int] = Body(...),
+                              versions: list[int] = Body(...),
+                              set_cover: bool = Body(True)):
+    """Attach a ready reference to an EXISTING person + optionally adopt it as the
+    cover + confirm clusters — ONE transaction. CARRY-FORWARD VALIDATION: reject a
+    reference already attached to a DIFFERENT person (a NULL or same-person ref is
+    fine). `review.attach_reference` drives the rest of the validation."""
+    from framewise.faces import review as rv
+    with make_session_factory(get_engine())() as s:
+        try:
+            ref = s.get(PersonReference, reference_id)
+        except (OverflowError, ValueError):
+            ref = None
+        # cross-person guard: a ref bound to another person can't be re-attached.
+        if ref is not None and ref.person_id is not None and ref.person_id != person_id:
+            return JSONResponse(
+                error("reference_already_attached",
+                      "reference is already attached to another person"),
+                status_code=400)
+        try:
+            res = rv.attach_reference(
+                s, person_id, reference_id, cluster_ids, versions, set_cover=set_cover)
+            s.commit()
+        except rv.ReviewError as exc:
+            return _review_err(exc)
+        except (OverflowError, ValueError):
+            return JSONResponse(error("not_found", "resource not found"), status_code=404)
+        return ok({"undo_token": res["undo_token"]})
+
+
+@router.delete("/people/{person_id}/references/{reference_id}",
+               responses={200: {"description": "Reference deleted (biometric erase)"},
+                          404: {"description": "Person or reference not found"}})
+def delete_reference(person_id: int, reference_id: int):
+    """Biometric erase: drop the `PersonReference` row + its embedding, unlink its
+    REFERENCE + CROP artifacts ONLY when no other row references the sha (mirrors
+    `sources.service._purge` reference-counting), and clear the person cover when
+    it pointed at the deleted ref's crop. Returns `ok({deleted: True})`."""
+    from framewise.contracts.paths import ArtifactKind, artifact_path
+    data_dir = get_settings().data_dir
+    with make_session_factory(get_engine())() as s:
+        try:
+            person = s.get(Person, person_id)
+            ref = s.get(PersonReference, reference_id)
+        except (OverflowError, ValueError):
+            person = ref = None
+        if person is None or ref is None:
+            return JSONResponse(error("not_found", "reference not found"), status_code=404)
+
+        crop_sha = ref.crop_sha
+        image_sha = ref.image_sha
+        # clear the cover when it pointed at this ref's crop (biometric unlink)
+        if crop_sha is not None and person.cover_crop_sha == crop_sha:
+            person.cover_crop_sha = None
+
+        # delete the row + embedding FIRST so the reference-count below excludes it.
+        s.delete(ref)
+        s.flush()
+
+        def _unlink_if_unreferenced(sha, kind, still_referenced):
+            if not sha or still_referenced(sha):
+                return
+            try:
+                artifact_path(data_dir, kind, sha).unlink(missing_ok=True)
+            except (OSError, ValueError):
+                pass
+
+        # REFERENCE artifact: only other PersonReference rows can share its image_sha.
+        _unlink_if_unreferenced(
+            image_sha, ArtifactKind.REFERENCE,
+            lambda sha: bool(s.scalar(select(func.count()).select_from(PersonReference)
+                                      .where(PersonReference.image_sha == sha))))
+        # CROP artifact: shared by Faces OR other PersonReferences.
+        _unlink_if_unreferenced(
+            crop_sha, ArtifactKind.CROP,
+            lambda sha: bool(
+                s.scalar(select(func.count()).select_from(Face).where(Face.crop_sha == sha))
+                or s.scalar(select(func.count()).select_from(PersonReference)
+                            .where(PersonReference.crop_sha == sha))))
+        s.commit()
+    return ok({"deleted": True})
