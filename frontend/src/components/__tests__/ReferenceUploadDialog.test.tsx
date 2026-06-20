@@ -613,3 +613,39 @@ test("undo onSuccess invalidates peopleKeys.list", async () => {
     expect.objectContaining({ queryKey: ["people"] }),
   );
 });
+
+// ── 14. Upload sends the file under the "file" FormData field ──────────────
+
+test("upload posts the file under the 'file' FormData field", async () => {
+  mockUploadMutate.mockImplementation(
+    (_form: FormData, opts: { onSuccess: (r: unknown) => void }) => {
+      opts?.onSuccess({ reference_id: 42, status: "pending" });
+    },
+  );
+
+  renderDialog();
+
+  await act(async () => {
+    pickFile(makeFile("photo.jpg", "image/jpeg", 100_000));
+  });
+
+  expect(mockUploadMutate).toHaveBeenCalledTimes(1);
+  const form = mockUploadMutate.mock.calls[0][0] as FormData;
+  // The API reads multipart field "file"; sending "image" 400s every upload.
+  expect(form.get("file")).toBeInstanceOf(File);
+  expect(form.get("image")).toBeNull();
+});
+
+// ── 15. Detected-face preview uses the crops/ artifact path ────────────────
+
+test("detected-face preview img src uses the crops/ path for crop_sha", async () => {
+  const result = renderDialog();
+  await driveToReady(result);
+
+  const cropImg = screen.getByAltText(/detected face crop/i);
+  // The aligned crop is stored under the CROP kind, not reference/.
+  expect(cropImg).toHaveAttribute(
+    "src",
+    `/api/artifacts/crops/${READY_REF.crop_sha}`,
+  );
+});

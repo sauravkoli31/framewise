@@ -230,7 +230,7 @@ export function ReferenceUploadDialog({
       setPreviewUrl(URL.createObjectURL(file));
 
       const form = new FormData();
-      form.append("image", file);
+      form.append("file", file);
 
       setStep("uploading");
       uploadMut.mutate(form, {
@@ -420,7 +420,7 @@ export function ReferenceUploadDialog({
             {refData?.crop_sha && (
               <div className="flex items-start gap-4">
                 <img
-                  src={artifactUrl("reference", refData.crop_sha) ?? undefined}
+                  src={artifactUrl("crops", refData.crop_sha) ?? undefined}
                   alt="Detected face crop"
                   className="size-20 rounded-md object-cover ring-2 ring-border"
                 />
