@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from framewise.contracts.paths import ArtifactKind, artifact_path
 from framewise.db.models import (Source, Video, PreviewFrame, DetectionFrame,
                                   Face, WatchHistory, FaceConstraint, FaceCluster,
-                                  Person, Job, JobLog)
+                                  Person, Job, JobLog, PersonReference)
 
 # Postgres advisory-lock namespace serializing a single source's SCAN_SOURCE
 # against its purge/delete. Without it, a scan that upserts videos while
@@ -92,7 +92,7 @@ def purge_source(session: Session, source_id: int, data_dir: Path, *,
     video_ids = [v for (v,) in session.execute(
         select(Video.id).where(Video.source_id == source_id)).all()]
     counts = {"videos": len(video_ids), "thumbnails": 0, "preview_frames": 0,
-              "detection_frames": 0, "crops": 0, "heroes": 0,
+              "detection_frames": 0, "crops": 0, "heroes": 0, "references": 0,
               "people_removed": 0, "clusters_removed": 0}
 
     if video_ids:
@@ -145,8 +145,20 @@ def purge_source(session: Session, source_id: int, data_dir: Path, *,
                     orphaned_hero_shas.add(hero_sha)
                 session.execute(sa_delete(FaceCluster).where(FaceCluster.id == cid))
                 counts["clusters_removed"] += 1
+        # Collect reference image/crop shas from PersonReferences tied to orphaned persons
+        orphaned_ref_image_shas = set()
+        orphaned_ref_crop_shas = set()
         for pid in person_ids:
             if not session.scalar(select(func.count()).select_from(Face).where(Face.person_id == pid)):
+                # Collect reference shas before deleting the person's references
+                for ref_img, ref_crop in session.execute(
+                    select(PersonReference.image_sha, PersonReference.crop_sha).where(
+                        PersonReference.person_id == pid)).all():
+                    if ref_img:
+                        orphaned_ref_image_shas.add(ref_img)
+                    if ref_crop:
+                        orphaned_ref_crop_shas.add(ref_crop)
+                session.execute(sa_delete(PersonReference).where(PersonReference.person_id == pid))
                 session.execute(sa_delete(FaceCluster).where(FaceCluster.person_id == pid))
                 session.execute(sa_delete(Person).where(Person.id == pid))
                 counts["people_removed"] += 1
@@ -174,9 +186,21 @@ def purge_source(session: Session, source_id: int, data_dir: Path, *,
         counts["detection_frames"] = _purge(det, ArtifactKind.DETECTION,
             lambda s: session.scalar(select(func.count()).select_from(DetectionFrame).where(DetectionFrame.image_sha == s)))
         counts["crops"] = _purge(crop, ArtifactKind.CROP,
-            lambda s: session.scalar(select(func.count()).select_from(Face).where(Face.crop_sha == s)))
+            lambda s: (
+                session.scalar(select(func.count()).select_from(Face).where(Face.crop_sha == s)) or
+                session.scalar(select(func.count()).select_from(PersonReference).where(PersonReference.crop_sha == s))
+            ))
         counts["heroes"] = _purge(orphaned_hero_shas, ArtifactKind.HERO,
             lambda s: session.scalar(select(func.count()).select_from(FaceCluster).where(FaceCluster.hero_sha == s)))
+        counts["references"] = _purge(orphaned_ref_image_shas, ArtifactKind.REFERENCE,
+            lambda s: session.scalar(select(func.count()).select_from(PersonReference).where(PersonReference.image_sha == s)))
+        # Also purge any crop artifacts that were exclusively held by orphaned references
+        # (already deleted above) and not referenced by any Face or remaining PersonReference
+        counts["crops"] += _purge(orphaned_ref_crop_shas - crop, ArtifactKind.CROP,
+            lambda s: (
+                session.scalar(select(func.count()).select_from(Face).where(Face.crop_sha == s)) or
+                session.scalar(select(func.count()).select_from(PersonReference).where(PersonReference.crop_sha == s))
+            ))
 
     if not keep_source:
         session.execute(sa_delete(Source).where(Source.id == source_id))
