@@ -2,6 +2,7 @@ import { Activity } from "./Activity";
 import { Home } from "./Home";
 import { Library } from "./Library";
 import { People } from "./People";
+import { PersonDetail } from "./PersonDetail";
 import Processing from "./Processing";
 import { Review } from "./Review";
 import { Settings } from "./Settings";
@@ -17,6 +18,7 @@ export const routes = [
       { path: "library", element: <Library /> },
       { path: "library/:id", element: <VideoDetail /> },
       { path: "people", element: <People /> },
+      { path: "people/:id", element: <PersonDetail /> },
       { path: "review", element: <Review /> },
       { path: "settings", element: <Settings /> },
       { path: "activity", element: <Activity /> },

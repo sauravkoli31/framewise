@@ -1,0 +1,124 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { HttpResponse, http } from "msw";
+import { createMemoryRouter, RouterProvider } from "react-router-dom";
+import { server } from "../../mocks/server";
+import { PersonDetail } from "../PersonDetail";
+
+const PERSON_WITH_REF = {
+  id: 1,
+  name: "Mom",
+  cover_crop_sha: "coversha1",
+  references: [
+    {
+      id: 10,
+      crop_sha: "refcropsha1",
+      image_sha: "refimgsha1",
+      status: "ready",
+    },
+  ],
+  video_count: 3,
+};
+
+const PERSON_NO_REF = {
+  id: 2,
+  name: "Dad",
+  cover_crop_sha: null,
+  references: [],
+  video_count: 0,
+};
+
+function mockPersonEndpoint(
+  person: typeof PERSON_WITH_REF | typeof PERSON_NO_REF,
+) {
+  server.use(
+    http.get(`/api/people/${person.id}`, () =>
+      HttpResponse.json({ ok: true, data: person }),
+    ),
+  );
+}
+
+function renderDetail(personId: number) {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  const r = createMemoryRouter(
+    [{ path: "/people/:id", element: <PersonDetail /> }],
+    { initialEntries: [`/people/${personId}`] },
+  );
+  return render(
+    <QueryClientProvider client={client}>
+      <RouterProvider router={r} />
+    </QueryClientProvider>,
+  );
+}
+
+test("renders person name and reference image", async () => {
+  mockPersonEndpoint(PERSON_WITH_REF);
+  renderDetail(1);
+
+  expect(await screen.findByText("Mom")).toBeInTheDocument();
+  // Cover photo should be rendered via artifactUrl("crops", "coversha1")
+  const img = await screen.findByRole("img", { name: /Mom/i });
+  expect(img).toHaveAttribute("src", "/api/artifacts/crops/coversha1");
+});
+
+test("videos grid reuses VideoResults and shows video data", async () => {
+  mockPersonEndpoint(PERSON_WITH_REF);
+  renderDetail(1);
+
+  // VideoResults renders a data-testid="video-results" container
+  await waitFor(() => {
+    expect(screen.getByTestId("video-results")).toBeInTheDocument();
+  });
+});
+
+test("upload button opens ReferenceUploadDialog", async () => {
+  mockPersonEndpoint(PERSON_WITH_REF);
+  renderDetail(1);
+
+  const btn = await screen.findByRole("button", {
+    name: /upload reference|find more/i,
+  });
+  fireEvent.click(btn);
+
+  // Dialog should now be open — the dialog title is "Add photo for Mom"
+  expect(await screen.findByRole("dialog")).toBeInTheDocument();
+});
+
+test("delete reference button calls delete API", async () => {
+  let deleteCalled = false;
+  server.use(
+    http.delete("/api/people/1/references/10", () => {
+      deleteCalled = true;
+      return HttpResponse.json({ ok: true, data: { deleted: true } });
+    }),
+  );
+  mockPersonEndpoint(PERSON_WITH_REF);
+  renderDetail(1);
+
+  const btn = await screen.findByRole("button", { name: /delete reference/i });
+  fireEvent.click(btn);
+
+  await waitFor(() => expect(deleteCalled).toBe(true));
+});
+
+test("empty state renders when person has no references", async () => {
+  mockPersonEndpoint(PERSON_NO_REF);
+  renderDetail(2);
+
+  expect(
+    await screen.findByText(/no reference photo yet/i),
+  ).toBeInTheDocument();
+});
+
+test("shows 404 state when person not found", async () => {
+  server.use(
+    http.get("/api/people/999", () =>
+      HttpResponse.json({ ok: false, error: "not found" }, { status: 404 }),
+    ),
+  );
+  renderDetail(999);
+
+  expect(await screen.findByText(/person not found/i)).toBeInTheDocument();
+});
