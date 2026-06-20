@@ -68,7 +68,7 @@ def test_purge_unlinks_reference_artifact_when_person_orphaned(tmp_path):
         s.commit()
 
     ref_path = _write_artifact(data, ArtifactKind.REFERENCE, image_sha)
-    _write_artifact(data, ArtifactKind.CROP, crop_sha)
+    crop_path = _write_artifact(data, ArtifactKind.CROP, crop_sha)
 
     with Session() as s:
         purge_source(s, src_id, data, keep_source=False)
@@ -78,6 +78,10 @@ def test_purge_unlinks_reference_artifact_when_person_orphaned(tmp_path):
     assert not ref_path.exists(), (
         "REFERENCE artifact must be unlinked when its PersonReference is deleted "
         "via orphan-person purge"
+    )
+    # Both the Face and the PersonReference holding crop_sha were purged → crop unlinked
+    assert not crop_path.exists(), (
+        "CROP artifact must be unlinked when no Face or PersonReference row holds crop_sha"
     )
 
 
@@ -153,4 +157,37 @@ def test_purge_keeps_crop_when_person_reference_holds_it(tmp_path):
     # PersonReference still holds crop_sha → crop must survive
     assert crop_path.exists(), (
         "CROP artifact must be kept while a PersonReference row still references crop_sha"
+    )
+
+
+def test_purge_unlinks_exclusive_reference_crop_when_person_orphaned(tmp_path):
+    """When a PersonReference holds a crop_sha that is NOT shared by any Face,
+    orphan-purging the owning person must unlink that exclusive crop artifact."""
+    data = tmp_path / "data"
+    Session = _session(tmp_path)
+    face_crop_sha = "77" * 32
+    ref_crop_sha = "88" * 32   # exclusive to PersonReference — no Face uses this
+    image_sha = "99" * 32
+
+    with Session() as s:
+        person = Person(name="Carol"); s.add(person); s.flush()
+        # Person's only faces are in this source (orphaned after purge)
+        src_id, _ = _seed_source_with_person_face(s, "/c", person, face_crop_sha)
+        # PersonReference has its OWN crop_sha not used by any Face
+        ref = PersonReference(person_id=person.id, status="ready",
+                              image_sha=image_sha, crop_sha=ref_crop_sha)
+        s.add(ref); s.flush()
+        s.commit()
+
+    _write_artifact(data, ArtifactKind.REFERENCE, image_sha)
+    _write_artifact(data, ArtifactKind.CROP, face_crop_sha)
+    exclusive_crop_path = _write_artifact(data, ArtifactKind.CROP, ref_crop_sha)
+
+    with Session() as s:
+        purge_source(s, src_id, data, keep_source=False)
+        s.commit()
+
+    # PersonReference was deleted (person orphaned) → exclusive crop_sha has no remaining holder
+    assert not exclusive_crop_path.exists(), (
+        "CROP artifact exclusive to a deleted PersonReference must be unlinked after purge"
     )
