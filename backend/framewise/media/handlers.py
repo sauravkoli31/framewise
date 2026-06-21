@@ -4,11 +4,12 @@ this module). DB writes go through a Session bound to the handler's connection.
 
 DATA_DIR is read from settings at import; tests monkeypatch it.
 """
+import os
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
-from sqlalchemy import select, text
+from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
 from framewise.config import get_settings
@@ -80,9 +81,37 @@ def scan_source(payload, ctx):
         src = s.scalar(select(Source).where(Source.id == payload["source_id"]))
         if src is None:
             raise RuntimeError("source not found")
+
+        # Guard 1 — Availability: if the source root is not a readable directory,
+        # the mount is offline or the path was never set up correctly.  Do NOT
+        # run discovery or tombstone anything; just mark unavailable and bail out.
+        root = Path(src.root_path)
+        if not root.is_dir() or not os.access(root, os.R_OK):
+            src.status = "unavailable"
+            s.commit()
+            log_event(ctx["conn"], "scan_source",
+                      f"source path unavailable: {root}", job_id=ctx.get("job_id"))
+            return
+
+        files = list(discover_videos(root))
+
+        # Guard 2 — Mass-tombstone: a previously-populated source that suddenly
+        # yields 0 video files is almost certainly an offline/stale mount, not a
+        # real mass-deletion.  Tombstoning in this case would wipe the library.
+        existing = s.scalar(
+            select(func.count(Video.id)).where(
+                Video.source_id == src.id, Video.deleted == False)) or 0  # noqa: E712
+        if not files and existing:
+            src.status = "unavailable"
+            s.commit()
+            log_event(ctx["conn"], "scan_source",
+                      "source yielded 0 files but has existing videos — skipping tombstone "
+                      "(likely offline mount)", job_id=ctx.get("job_id"))
+            return
+
         seen: set[str] = set()
         n = 0
-        for path in discover_videos(Path(src.root_path)):
+        for path in files:
             v, created = upsert_video(s, src.id, path)
             seen.add(v.content_hash)
             n += 1
@@ -93,6 +122,7 @@ def scan_source(payload, ctx):
             if created or v.status == VideoStatus.PENDING.value:
                 q.enqueue(s, JobType.PROBE, {"video_id": v.id}, priority=10)
         tombstone_missing(s, src.id, seen)
+        src.status = "idle"
         src.last_scanned_at = datetime.now(timezone.utc)
         s.commit()
     log_event(ctx["conn"], "scan_source", f"discovered {n} video(s)", job_id=ctx.get("job_id"))
