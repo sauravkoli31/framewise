@@ -1,4 +1,4 @@
-import { Loader2 } from "lucide-react";
+import { CheckCircle2, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useSearch } from "@/hooks/queries/people";
 import { useMatchReview } from "@/state/MatchReviewContext";
@@ -20,8 +20,13 @@ export function MatchProgressBanner() {
   } else {
     // ready
     const n = search.result?.counts.videos ?? 0;
+    const clusters = search.result?.clusters.length ?? 0;
     liveMessage =
-      n === 0 ? "No matching videos found" : `Found ${n} matching videos`;
+      n === 0
+        ? "No matching videos found"
+        : clusters === 0
+          ? "All possible matches confirmed"
+          : `Found ${n} matching videos`;
   }
 
   // Single persistent live region — always rendered (for this mounted branch),
@@ -71,6 +76,7 @@ export function MatchProgressBanner() {
 
   // status === "ready"
   const n = search.result?.counts.videos ?? 0;
+  const clusterCount = search.result?.clusters.length ?? 0;
 
   if (n === 0) {
     return (
@@ -90,6 +96,22 @@ export function MatchProgressBanner() {
             Create this person anyway
           </Button>
         )}
+        {liveRegion}
+      </div>
+    );
+  }
+
+  // Matching videos exist, but every matching face group is already assigned to
+  // a person — there is nothing new to tag. Show a success banner, not a Review
+  // CTA (opening the modal would only say "no new face groups").
+  if (clusterCount === 0) {
+    return (
+      <div
+        data-testid="match-banner"
+        className="flex items-center gap-3 rounded-lg border border-green-600/40 bg-green-600/10 px-4 py-2 text-sm text-green-700 dark:text-green-400"
+      >
+        <CheckCircle2 className="size-4" />
+        All possible matches confirmed.
         {liveRegion}
       </div>
     );

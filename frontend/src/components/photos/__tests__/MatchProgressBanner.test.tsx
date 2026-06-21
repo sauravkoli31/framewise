@@ -91,7 +91,18 @@ test("shows review-cta button when ready with 4 matching videos", async () => {
         percent: 100,
         result: {
           videos: [],
-          clusters: [],
+          clusters: [
+            {
+              cluster_id: 1,
+              version: 1,
+              score: 0.6,
+              tier: "strong",
+              size: 3,
+              hero_sha: "h1",
+              sample_crops: ["c1"],
+              video_count: 2,
+            },
+          ],
           counts: {
             videos: 4,
             strong: 2,
@@ -213,6 +224,47 @@ test("hides create-anyway button when ready with 0 videos in ENRICH mode (person
   expect(
     screen.getAllByText(/no matching videos found/i).length,
   ).toBeGreaterThan(0);
+});
+
+// ── (g) ready, videos>0 but no un-named clusters → green "all confirmed" ─────
+
+test("shows 'all possible matches confirmed' (no review-cta) when matches exist but no new face groups", async () => {
+  server.use(
+    http.get(`*/api/people/searches/${SEARCH_ID}`, () =>
+      makeSearchResponse({
+        status: "ready",
+        scanned: 100,
+        total: 100,
+        percent: 100,
+        result: {
+          videos: [],
+          clusters: [],
+          counts: {
+            videos: 170,
+            strong: 100,
+            likely: 50,
+            possible: 20,
+            videos_truncated: false,
+            clusters_truncated: false,
+          },
+          references: { usable: 1, total: 1 },
+        },
+      }),
+    ),
+  );
+
+  render(
+    <MatchReviewContextTestHarness initialSearch={SEARCH_ID} personId={99}>
+      <MatchProgressBanner />
+    </MatchReviewContextTestHarness>,
+  );
+
+  await waitFor(() => screen.getByTestId("match-banner"));
+
+  expect(
+    screen.getAllByText(/all possible matches confirmed/i).length,
+  ).toBeGreaterThan(0);
+  expect(screen.queryByTestId("review-cta")).toBeNull();
 });
 
 // ── (f) failed → failure message ────────────────────────────────────────────
