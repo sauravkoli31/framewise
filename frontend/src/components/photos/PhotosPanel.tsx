@@ -1,7 +1,8 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
+  useAttachReferences,
   useCreateSearch,
   useDeleteReference,
   useUploadReference,
@@ -28,6 +29,8 @@ export function PhotosPanel({
     onSuccess: () => {},
     onError: () => toast.error("Couldn't remove photo."),
   });
+  const { mutate: attachRef } = useAttachReferences();
+  const attachedRef = useRef<Set<number>>(new Set());
 
   // What the panel renders: the person's already-saved reference photos first
   // (hydrated from the backend, so they survive reload), then any new uploads
@@ -37,6 +40,40 @@ export function PhotosPanel({
     ...existingReferenceIds,
     ...entries.filter((id) => !existingReferenceIds.includes(id)),
   ];
+
+  // On a person's page (enrich mode), a photo you add belongs to that person —
+  // attach it as soon as it finishes embedding so it is SAVED and persists
+  // across reloads (otherwise it stays an unattached, vanishing draft). Each id
+  // is attached at most once (attachedRef guard). On the create page personId is
+  // null, so nothing auto-attaches — photos there are confirmed via the modal.
+  useEffect(() => {
+    if (personId == null) return;
+    for (const id of entries) {
+      if (
+        readySet.has(id) &&
+        !existingReferenceIds.includes(id) &&
+        !attachedRef.current.has(id)
+      ) {
+        attachedRef.current.add(id);
+        attachRef(
+          {
+            personId,
+            reference_ids: [id],
+            cluster_ids: [],
+            versions: [],
+            set_cover: existingReferenceIds.length === 0,
+          },
+          {
+            onSuccess: () => setEntries((p) => p.filter((x) => x !== id)),
+            onError: () => {
+              attachedRef.current.delete(id);
+              toast.error("Couldn't save photo to this person.");
+            },
+          },
+        );
+      }
+    }
+  }, [entries, readySet, personId, existingReferenceIds, attachRef]);
 
   const onReady = useCallback((id: number, ready: boolean) => {
     setReadySet((s) => {
