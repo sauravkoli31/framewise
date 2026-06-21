@@ -151,7 +151,9 @@ make test-frontend    # vitest (frontend)
 See the `Makefile` for more targets (e2e, golden path, benchmarks). Database
 behavior and the dual SQLite/Postgres setup are covered in
 [docs/postgres.md](docs/postgres.md); ffmpeg hardware decode in
-[docs/hardware-acceleration.md](docs/hardware-acceleration.md).
+[docs/hardware-acceleration.md](docs/hardware-acceleration.md); adding local
+folders and SMB/NAS shares as sources in
+[docs/sources.md](docs/sources.md).
 
 ## Trust model & privacy
 
