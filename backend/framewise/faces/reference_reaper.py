@@ -1,9 +1,14 @@
-"""Reaper for abandoned reference uploads.
+"""Reaper for abandoned reference uploads and stale reference searches.
 
 A reference row is "unattached" while ``person_id IS NULL`` — created by an
 upload that the user never confirmed onto a person. These accumulate biometric
 data + artifacts, so they are pruned once older than a TTL (default 24h). This
 runs prune-on-write (on each upload) and periodically from the worker loop.
+
+Terminal ``reference_searches`` rows (``status IN ('ready', 'failed')``) are
+pruned once older than ``SEARCH_RESULT_TTL_DAYS`` days (default 7). Rows in
+``pending`` or ``running`` status are never deleted by the reaper — a long-
+running scan may still be live.
 
 ML-free: pure SQLAlchemy + filesystem path math. ``now`` is injectable for tests.
 """
@@ -16,8 +21,10 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from framewise.contracts.paths import ArtifactKind, artifact_path
-from framewise.db.models import Face, PersonReference
+from framewise.db.models import Face, PersonReference, ReferenceSearch
 from framewise.media import reference_store
+
+SEARCH_RESULT_TTL_DAYS: int = 7
 
 
 def _as_aware_utc(dt: datetime) -> datetime:
@@ -87,3 +94,31 @@ def reap_unattached_references(session: Session, ttl_hours: int = 24,
         reference_store.delete_pending(data_dir, ref_id)
 
     return len(stale_ids)
+
+
+def reap_old_searches(session: Session,
+                      ttl_days: int = SEARCH_RESULT_TTL_DAYS) -> int:
+    """Delete terminal ``reference_searches`` rows older than the TTL.
+
+    Only rows with ``status IN ('ready', 'failed')`` are eligible — ``pending``
+    and ``running`` rows are never touched even if older than the TTL (a long
+    scan may still be active). Returns the number of rows deleted. Caller
+    commits.
+    """
+    cutoff = datetime.now(timezone.utc) - timedelta(days=ttl_days)
+    terminal_statuses = ("ready", "failed")
+
+    rows = list(session.scalars(
+        select(ReferenceSearch).where(
+            ReferenceSearch.status.in_(terminal_statuses)
+        )
+    ))
+    stale = [r for r in rows if _as_aware_utc(r.created_at) < cutoff]
+    if not stale:
+        return 0
+
+    for r in stale:
+        session.delete(r)
+    session.flush()
+
+    return len(stale)

@@ -73,7 +73,10 @@ def run_forever(engine, worker_id: str, idle_sleep: float = 0.5,
                 reap_interval: float = 3600.0) -> None:
     from sqlalchemy.orm import Session
 
-    from framewise.faces.reference_reaper import reap_unattached_references
+    from framewise.faces.reference_reaper import (
+        reap_old_searches,
+        reap_unattached_references,
+    )
     from framewise.worker.health import RemoteHealth
 
     # On startup, reclaim genuine orphans AND any job still 'running' under this
@@ -97,6 +100,7 @@ def run_forever(engine, worker_id: str, idle_sleep: float = 0.5,
             try:
                 with engine.connect() as conn, Session(bind=conn) as s:
                     reap_unattached_references(s)
+                    reap_old_searches(s)
                     s.commit()
             except Exception:  # noqa: BLE001 - reaping must not stop the worker
                 pass
