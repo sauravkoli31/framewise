@@ -54,6 +54,12 @@ export function ReviewMatchesModal() {
 
   const isEnrich = personId != null;
   const result = search?.result ?? null;
+  // Recover the photos that drove this search from the search row itself, so the
+  // confirm still works after a reload/navigation reset the in-memory context.
+  const effectiveReferenceIds =
+    search?.reference_ids && search.reference_ids.length > 0
+      ? search.reference_ids
+      : referenceIds;
 
   // ── Mutations ─────────────────────────────────────────────────────────────
 
@@ -96,7 +102,7 @@ export function ReviewMatchesModal() {
       attachMut.mutate(
         {
           personId,
-          reference_ids: referenceIds,
+          reference_ids: effectiveReferenceIds,
           cluster_ids: selectedClusterIds,
           versions: selectedVersions,
           set_cover: setCover,
@@ -112,7 +118,7 @@ export function ReviewMatchesModal() {
     } else {
       createMut.mutate({
         name: name.trim(),
-        reference_ids: referenceIds,
+        reference_ids: effectiveReferenceIds,
         cluster_ids: selectedClusterIds,
         versions: selectedVersions,
         set_cover: setCover,
@@ -136,7 +142,7 @@ export function ReviewMatchesModal() {
   // ── Confirm button disabled logic ─────────────────────────────────────────
 
   const confirmDisabled =
-    referenceIds.length === 0 ||
+    effectiveReferenceIds.length === 0 ||
     (!isEnrich && name.trim() === "") ||
     createMut.isPending ||
     attachMut.isPending;

@@ -371,6 +371,7 @@ export interface SearchStatus {
   total: number;
   percent: number;
   person_id: number | null;
+  reference_ids: number[];
   failure_reason: string | null;
   result: SearchResult | null;
 }

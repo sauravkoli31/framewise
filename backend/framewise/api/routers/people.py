@@ -234,6 +234,7 @@ def get_search(search_id: int):
             "total": search.total,
             "percent": percent,
             "person_id": search.person_id,
+            "reference_ids": json.loads(search.reference_ids),
             "failure_reason": search.failure_reason,
             "result": json.loads(search.result) if search.result else None,
         })
