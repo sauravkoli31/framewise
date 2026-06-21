@@ -22,6 +22,7 @@ runs. ``DATA_DIR`` is read from settings at import time; tests monkeypatch it.
 """
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import numpy as np
@@ -130,6 +131,18 @@ def embed_reference(payload: dict, ctx: dict) -> None:
             reference_store.delete_pending(DATA_DIR, reference_id)
             return
 
+        # Detection-confidence gate: reject low-quality reference photos.
+        # h, w already assigned above from img.shape for the pixel-cap check.
+        threshold = get_settings().ref_det_threshold
+        if float(best.det_score) < threshold:
+            _fail(s, ref, "low_confidence", faces_detected=len(faces))
+            s.commit()
+            log_event(conn, "embed_reference",
+                      f"ref {reference_id}: det_score {best.det_score:.3f} < {threshold:.2f} -> low_confidence",
+                      level="warning", job_id=ctx.get("job_id"))
+            reference_store.delete_pending(DATA_DIR, reference_id)
+            return
+
         # Re-encode the decoded original as the REFERENCE artifact, and the
         # aligned crop as the CROP artifact (both content-addressed).
         ok_img, img_buf = cv2.imencode(".jpg", img)
@@ -147,6 +160,9 @@ def embed_reference(payload: dict, ctx: dict) -> None:
 
         ref.image_sha = image_sha
         ref.crop_sha = crop_sha
+        ref.bbox = json.dumps([float(x) for x in best.bbox.tolist()])
+        ref.image_w = int(w)
+        ref.image_h = int(h)
         ref.det_score = float(best.det_score)
         ref.quality_flags = int(best.flags)
         ref.embedding = pack_embedding(l2_normalize(best.embedding))
