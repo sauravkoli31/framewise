@@ -312,22 +312,29 @@ export interface ClusteringQuality {
 
 export type ReferenceStatus = "pending" | "ready" | "failed";
 
-/** Full details for a single reference image (extends the polling status). */
+/** Full details for a single reference image (GET /people/references/:id). */
 export interface ReferenceDetail {
   status: ReferenceStatus;
-  crop_sha?: string | null;
-  det_score?: number | null;
-  quality_flags?: number | null;
-  faces_detected?: number | null;
-  failure_reason?: string | null;
+  crop_sha: string | null;
+  image_sha: string | null;
+  bbox: [number, number, number, number] | null;
+  image_w: number | null;
+  image_h: number | null;
+  det_score: number | null;
+  quality_flags: number | null;
+  faces_detected: number | null;
+  failure_reason: string | null;
 }
 
 /** One video appearing in a reference-image search result. */
 export interface SearchVideoMatch {
   video_id: number;
   filename: string;
-  thumb_sha: string | null;
+  thumbnail_sha: string | null;
+  duration: number | null;
   score: number;
+  tier: "strong" | "likely" | "possible";
+  face_count: number;
 }
 
 /** One cluster appearing in a reference-image search result. */
@@ -335,27 +342,37 @@ export interface SearchClusterMatch {
   cluster_id: number;
   version: number;
   score: number;
-  tier: string;
+  tier: "strong" | "likely" | "possible";
   size: number;
   hero_sha: string | null;
   sample_crops: string[];
   video_count: number;
-  videos: SearchVideoMatch[];
 }
 
 /** Full search result set returned once a search is ready. */
 export interface SearchResult {
+  videos: SearchVideoMatch[];
   clusters: SearchClusterMatch[];
+  counts: {
+    videos: number;
+    strong: number;
+    likely: number;
+    possible: number;
+    videos_truncated: boolean;
+    clusters_truncated: boolean;
+  };
+  references: { usable: number; total: number };
 }
 
-/** Full search document returned by GET /people/searches/:id. */
+/** Polling response for GET /people/searches/:id. */
 export interface SearchStatus {
-  id: number;
-  status: "pending" | "ready" | "failed";
-  reference_ids: number[];
+  status: "pending" | "running" | "ready" | "failed";
+  scanned: number;
+  total: number;
+  percent: number;
   person_id: number | null;
-  deduped: boolean;
-  results: SearchResult[];
+  failure_reason: string | null;
+  result: SearchResult | null;
 }
 
 export interface ReferenceMatch {

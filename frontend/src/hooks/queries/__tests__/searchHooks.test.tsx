@@ -26,12 +26,13 @@ test("useSearch(3) calls fetchSearch(3) — GET /people/searches/3", async () =>
       return HttpResponse.json({
         ok: true,
         data: {
-          id: 3,
           status: "ready",
-          reference_ids: [1],
+          scanned: 10,
+          total: 10,
+          percent: 100,
           person_id: null,
-          deduped: false,
-          results: [],
+          failure_reason: null,
+          result: null,
         },
       });
     }),
@@ -100,12 +101,13 @@ test("useSearch stops polling once status becomes ready", async () => {
       return HttpResponse.json({
         ok: true,
         data: {
-          id: 5,
           status,
-          reference_ids: [],
+          scanned: callCount === 1 ? 0 : 10,
+          total: 10,
+          percent: callCount === 1 ? 0 : 100,
           person_id: null,
-          deduped: false,
-          results: [],
+          failure_reason: null,
+          result: null,
         },
       });
     }),
