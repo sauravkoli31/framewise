@@ -109,9 +109,15 @@ export function Settings() {
             >
               <div>
                 <p className="text-sm font-medium">{s.label}</p>
-                <p className="text-meta mt-0.5">
-                  {s.root_path} · {s.status}
-                </p>
+                {s.status === "unavailable" ? (
+                  <p className="text-amber-600 dark:text-amber-400 mt-0.5 text-sm">
+                    {s.root_path} · path not reachable — check the mount
+                  </p>
+                ) : (
+                  <p className="text-meta mt-0.5">
+                    {s.root_path} · {s.status}
+                  </p>
+                )}
               </div>
               <div className="flex gap-2">
                 <Button
@@ -163,14 +169,19 @@ export function Settings() {
           className="space-y-3"
         >
           <label htmlFor="source-path" className="block text-sm">
-            Folder (under the configured media roots)
+            Folder path
             <Input
               id="source-path"
               value={subPath}
               onChange={(e) => setSubPath(e.target.value)}
               className="mt-1"
-              placeholder="home/2024"
+              placeholder="/media/movies"
             />
+            <p className="text-meta mt-1 text-xs">
+              An absolute path the app can read — e.g.{" "}
+              <code>/media/movies</code>, or a mounted SMB/NAS share. In Docker,
+              bind-mount it into the api + worker containers first.
+            </p>
           </label>
           <label htmlFor="source-label" className="block text-sm">
             Label
