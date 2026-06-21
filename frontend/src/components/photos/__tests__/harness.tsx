@@ -25,6 +25,8 @@ interface HarnessProps {
   modalOpen?: boolean;
   setModalOpen?: (o: boolean) => void;
   personId?: number;
+  referenceIds?: number[];
+  setReferenceIds?: (ids: number[]) => void;
 }
 
 export function MatchReviewContextTestHarness({
@@ -33,6 +35,8 @@ export function MatchReviewContextTestHarness({
   modalOpen = false,
   setModalOpen = () => {},
   personId,
+  referenceIds = [],
+  setReferenceIds = () => {},
 }: HarnessProps) {
   const qc = new QueryClient({
     defaultOptions: { queries: { retry: false } },
@@ -45,7 +49,13 @@ export function MatchReviewContextTestHarness({
     <QueryClientProvider client={qc}>
       <MemoryRouter initialEntries={initialEntries}>
         <MatchReviewTestContext.Provider
-          value={{ modalOpen, setModalOpen, personId }}
+          value={{
+            modalOpen,
+            setModalOpen,
+            personId,
+            referenceIds,
+            setReferenceIds,
+          }}
         >
           {children}
         </MatchReviewTestContext.Provider>

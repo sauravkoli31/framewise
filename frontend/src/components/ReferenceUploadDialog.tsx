@@ -303,7 +303,7 @@ export function ReferenceUploadDialog({
     } else {
       createMut.mutate({
         name: name.trim(),
-        reference_id: refId,
+        reference_ids: [refId],
         cluster_ids,
         versions,
         set_cover: setCover,

@@ -393,13 +393,13 @@ test("confirm in create mode calls useCreatePersonFromReference with selected cl
 
   const arg = mockCreateMutate.mock.calls[0][0] as {
     name: string;
-    reference_id: number;
+    reference_ids: number[];
     cluster_ids: number[];
     versions: number[];
     set_cover: boolean;
   };
   expect(arg.name).toBe("Alice");
-  expect(arg.reference_id).toBe(42);
+  expect(arg.reference_ids).toContain(42);
   expect(arg.cluster_ids).toContain(10);
   expect(arg.versions).toContain(1);
 });

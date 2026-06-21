@@ -336,7 +336,7 @@ export function fetchReferenceMatches(id: number, personId?: number) {
 
 export function createPersonFromReference(payload: {
   name: string;
-  reference_id: number;
+  reference_ids: number[];
   cluster_ids: number[];
   versions: number[];
   set_cover: boolean;

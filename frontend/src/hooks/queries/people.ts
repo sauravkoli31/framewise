@@ -178,7 +178,7 @@ export function useCreatePersonFromReference(opts: {
     r: { id: number; name: string; undo_token: string },
     vars: {
       name: string;
-      reference_id: number;
+      reference_ids: number[];
       cluster_ids: number[];
       versions: number[];
       set_cover: boolean;
@@ -190,7 +190,7 @@ export function useCreatePersonFromReference(opts: {
   return useMutation({
     mutationFn: (vars: {
       name: string;
-      reference_id: number;
+      reference_ids: number[];
       cluster_ids: number[];
       versions: number[];
       set_cover: boolean;

@@ -10,6 +10,8 @@ interface MatchReviewValue {
   modalOpen: boolean;
   setModalOpen: (o: boolean) => void;
   personId?: number;
+  referenceIds: number[];
+  setReferenceIds: (ids: number[]) => void;
 }
 
 const Ctx = createContext<MatchReviewValue | null>(null);
@@ -25,9 +27,16 @@ export function MatchReviewProvider({
   children: ReactNode;
 }) {
   const [modalOpen, setModalOpen] = useState(false);
+  const [referenceIds, setReferenceIds] = useState<number[]>([]);
   const value = useMemo(
-    () => ({ modalOpen, setModalOpen, personId }),
-    [modalOpen, personId],
+    () => ({
+      modalOpen,
+      setModalOpen,
+      personId,
+      referenceIds,
+      setReferenceIds,
+    }),
+    [modalOpen, personId, referenceIds],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
