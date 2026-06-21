@@ -73,17 +73,24 @@ test("videos grid reuses VideoResults and shows video data", async () => {
   });
 });
 
-test("upload button opens ReferenceUploadDialog", async () => {
+test("PhotosPanel is mounted and enrich affordance (Add photos toggle) is present", async () => {
   mockPersonEndpoint(PERSON_WITH_REF);
   renderDetail(1);
 
-  const btn = await screen.findByRole("button", {
-    name: /upload reference|find more/i,
-  });
-  fireEvent.click(btn);
+  await screen.findByText("Mom");
 
-  // Dialog should now be open — the dialog title is "Add photo for Mom"
-  expect(await screen.findByRole("dialog")).toBeInTheDocument();
+  // The right-rail PhotosPanel is always in the DOM (hidden via CSS at narrow widths)
+  expect(screen.getByTestId("photos-panel")).toBeInTheDocument();
+
+  // The narrow-viewport "Add photos" toggle button is the entry point for < lg
+  const toggle = screen.getByTestId("add-photos-toggle");
+  expect(toggle).toBeInTheDocument();
+
+  // Clicking toggle reveals a second panel
+  const panelsBefore = screen.queryAllByTestId("photos-panel");
+  fireEvent.click(toggle);
+  const panelsAfter = screen.queryAllByTestId("photos-panel");
+  expect(panelsAfter.length).toBeGreaterThan(panelsBefore.length);
 });
 
 test("delete reference button calls delete API", async () => {

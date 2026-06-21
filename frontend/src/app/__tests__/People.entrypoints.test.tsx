@@ -1,39 +1,21 @@
 /**
- * Task 27: People page upload entry points + detail nav
+ * People page entry points — new flow (Task 12)
  *
- * Tests:
- * 1. Header "Add person from photo" button opens ReferenceUploadDialog
- * 2. Card "Find more / set photo" action opens dialog seeded with personId
- * 3. PersonCard primary click → /people/:id
- * 4. "See in library" link → /library?people=:id is retained
+ * The ReferenceUploadDialog has been retired. Entry points now are:
+ * 1. Header "Add photos" toggle (narrow viewports, < lg) — reveals PhotosPanel stacked
+ * 2. "Find more / set photo" per-card link — navigates to /people/:id (PersonDetail
+ *    is seeded with personId via MatchReviewProvider on that page)
+ * 3. PersonCard primary cover link — navigates to /people/:id
+ * 4. "See in library" link — navigates to /library?people=:id (retained)
+ *
+ * NOTE: the right-rail PhotosPanel (lg+) is always mounted in DOM but hidden via
+ * CSS (`hidden lg:block`). Testing CSS visibility is not meaningful in jsdom, so
+ * we assert the panel is in the document (it is; the toggle reveals a SECOND one).
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router-dom";
-import { vi } from "vitest";
 import { People } from "../People";
-
-// Mock ReferenceUploadDialog so we can assert open state and seeded props
-// without rendering the full dialog (which has many hooks/deps).
-vi.mock("../../components/ReferenceUploadDialog", () => ({
-  ReferenceUploadDialog: ({
-    open,
-    personId,
-    personName,
-  }: {
-    open: boolean;
-    onOpenChange: (v: boolean) => void;
-    personId?: number;
-    personName?: string;
-  }) => (
-    <div
-      data-testid="ref-dialog"
-      data-open={open ? "true" : "false"}
-      data-person-id={personId ?? ""}
-      data-person-name={personName ?? ""}
-    />
-  ),
-}));
 
 function renderPeople() {
   const client = new QueryClient({
@@ -42,8 +24,8 @@ function renderPeople() {
   const r = createMemoryRouter(
     [
       { path: "/people", element: <People /> },
-      { path: "/people/:id", element: <div data-testid="person-detail" /> },
-      { path: "/library", element: <div data-testid="library" /> },
+      { path: "/people/:id", element: <div data-testid="person-detail-page" /> },
+      { path: "/library", element: <div data-testid="library-page" /> },
     ],
     { initialEntries: ["/people"] },
   );
@@ -54,47 +36,38 @@ function renderPeople() {
   );
 }
 
-test('header "Add person from photo" button opens dialog in create mode', async () => {
+test('header "Add photos" toggle button is present and reveals the panel on click', async () => {
   renderPeople();
-  // Wait for people to load
   await screen.findByText("Mom");
 
-  const dialog = screen.getByTestId("ref-dialog");
-  expect(dialog).toHaveAttribute("data-open", "false");
-  expect(dialog).toHaveAttribute("data-person-id", "");
+  // The toggle button exists (narrow-viewport affordance)
+  const toggle = screen.getByTestId("add-photos-toggle");
+  expect(toggle).toBeInTheDocument();
 
-  const btn = screen.getByRole("button", { name: /add person from photo/i });
-  fireEvent.click(btn);
-
-  expect(dialog).toHaveAttribute("data-open", "true");
-  // No person id seeded — create mode
-  expect(dialog).toHaveAttribute("data-person-id", "");
+  // PhotosPanel is already mounted in the right rail (hidden by CSS).
+  // After toggle click a second panel is rendered into the DOM.
+  const panelsBefore = screen.queryAllByTestId("photos-panel");
+  fireEvent.click(toggle);
+  const panelsAfter = screen.queryAllByTestId("photos-panel");
+  expect(panelsAfter.length).toBeGreaterThan(panelsBefore.length);
 });
 
-test('card "Find more / set photo" opens dialog seeded with personId', async () => {
+test('"Find more / set photo" per-card link navigates to /people/:id (enrich flow)', async () => {
   renderPeople();
-  // Wait for people to load
   await screen.findByText("Mom");
 
-  const dialog = screen.getByTestId("ref-dialog");
-  expect(dialog).toHaveAttribute("data-open", "false");
-
-  // Click the per-card action for "Mom" (id=1)
-  const btn = screen.getByRole("button", {
+  // Multiple people cards exist; find Mom's enrich link by aria-label
+  const enrichLink = screen.getByRole("link", {
     name: /find more \/ set photo for mom/i,
   });
-  fireEvent.click(btn);
-
-  expect(dialog).toHaveAttribute("data-open", "true");
-  expect(dialog).toHaveAttribute("data-person-id", "1");
-  expect(dialog).toHaveAttribute("data-person-name", "Mom");
+  expect(enrichLink).toHaveAttribute("href", "/people/1");
 });
 
-test("PersonCard primary click navigates to /people/:id", async () => {
+test("PersonCard primary cover link navigates to /people/:id", async () => {
   renderPeople();
   await screen.findByText("Mom");
 
-  // The card image/cover link should point to /people/:id
+  // The card image/cover link should point to /people/:id (aria-label = person name)
   const detailLink = screen
     .getAllByRole("link", { name: /mom/i })
     .find((el) => el.getAttribute("href") === "/people/1");

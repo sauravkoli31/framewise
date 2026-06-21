@@ -80,7 +80,7 @@ test("useCreatePersonFromReference mutation triggers correct invalidations", asy
   await act(() =>
     result.current.mutateAsync({
       name: "Alice",
-      reference_id: 1,
+      reference_ids: [1],
       cluster_ids: [10],
       versions: [1],
       set_cover: true,

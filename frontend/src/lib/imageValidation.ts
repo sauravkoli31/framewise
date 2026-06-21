@@ -1,7 +1,6 @@
 /**
- * Shared image-validation constants and helper. Mirrors the guard in
- * ReferenceUploadDialog.tsx so the validation isn't lost when that dialog
- * is removed in a future refactor (FE-5).
+ * Shared image-validation constants and helper used by PhotosPanel (and any
+ * future upload surfaces) to validate reference images before upload.
  */
 
 export const ALLOWED_IMAGE_TYPES = ["image/jpeg", "image/png"];

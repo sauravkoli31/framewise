@@ -33,7 +33,7 @@ export interface CandidateTileProps {
  * handler.
  *
  * Used by ReviewGroupGrid (where it shares image+count+select-check) and by
- * the ReferenceUploadDialog candidate list.
+ * the ReviewMatchesModal candidate list.
  */
 export function CandidateTile({
   imgSha,

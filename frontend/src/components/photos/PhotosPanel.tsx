@@ -15,7 +15,7 @@ export function PhotosPanel() {
   const upload = useUploadReference();
   const createSearch = useCreateSearch();
   const { setSearchId } = useActiveSearch();
-  const { personId } = useMatchReview();
+  const { personId, setReferenceIds } = useMatchReview();
 
   const onReady = useCallback((id: number, ready: boolean) => {
     setReadySet((s) => {
@@ -74,6 +74,7 @@ export function PhotosPanel() {
         ? { reference_ids: ids, person_id: personId }
         : { reference_ids: ids };
     const { search_id } = await createSearch.mutateAsync(body);
+    setReferenceIds(ids);
     setSearchId(search_id);
   }
 

@@ -1,19 +1,22 @@
-import { Trash2, Upload } from "lucide-react";
+import { Trash2 } from "lucide-react";
 import { useState } from "react";
 import { useParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "../components/EmptyState";
-import { ReferenceUploadDialog } from "../components/ReferenceUploadDialog";
+import { MatchProgressBanner } from "../components/photos/MatchProgressBanner";
+import { PhotosPanel } from "../components/photos/PhotosPanel";
+import { ReviewMatchesModal } from "../components/photos/ReviewMatchesModal";
 import { VideoResults } from "../components/VideoResults";
 import { useDeleteReference, usePerson } from "../hooks/queries/people";
 import { artifactUrl } from "../lib/format";
+import { MatchReviewProvider } from "../state/MatchReviewContext";
 
-export function PersonDetail() {
+function PersonDetailInner() {
   const { id } = useParams<{ id: string }>();
   const personId = Number(id);
 
   const { data: person, isLoading, isError } = usePerson(personId);
-  const [dialogOpen, setDialogOpen] = useState(false);
+  const [panelOpen, setPanelOpen] = useState(false);
   const [page, setPage] = useState(1);
 
   const deleteMut = useDeleteReference({
@@ -39,91 +42,119 @@ export function PersonDetail() {
   const primaryRef = person.references[0] ?? null;
 
   return (
-    <div className="space-y-6" data-testid="person-detail">
-      {/* Header */}
-      <div className="flex items-start gap-4">
-        {/* Cover / reference photo */}
-        <div className="size-24 shrink-0 overflow-hidden rounded-lg bg-card border border-border">
-          {coverUrl ? (
-            <img
-              src={coverUrl}
-              alt={person.name}
-              className="w-full h-full object-cover"
-            />
-          ) : (
-            <div className="w-full h-full grid place-items-center text-muted-foreground text-xs">
-              no face
-            </div>
-          )}
-        </div>
-
-        {/* Name + actions */}
-        <div className="flex-1 space-y-2">
-          <h1 className="font-display text-3xl font-bold tracking-tight">
-            {person.name}
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            in {person.video_count} video{person.video_count === 1 ? "" : "s"}
-          </p>
-          <div className="flex items-center gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => setDialogOpen(true)}
-            >
-              <Upload className="mr-2 size-4" />
-              Upload reference / find more videos
-            </Button>
-
-            {hasReference && primaryRef && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                className="text-destructive hover:text-destructive"
-                disabled={deleteMut.isPending}
-                aria-label="Delete reference"
-                onClick={() =>
-                  deleteMut.mutate({
-                    person_id: person.id,
-                    ref_id: primaryRef.id,
-                  })
-                }
-              >
-                <Trash2 className="mr-2 size-4" />
-                Delete reference
-              </Button>
+    <div
+      className="flex flex-col lg:flex-row gap-6"
+      data-testid="person-detail"
+    >
+      {/* Main column */}
+      <div className="flex-1 min-w-0 space-y-6">
+        {/* Header */}
+        <div className="flex items-start gap-4">
+          {/* Cover / reference photo */}
+          <div className="size-24 shrink-0 overflow-hidden rounded-lg bg-card border border-border">
+            {coverUrl ? (
+              <img
+                src={coverUrl}
+                alt={person.name}
+                className="w-full h-full object-cover"
+              />
+            ) : (
+              <div className="w-full h-full grid place-items-center text-muted-foreground text-xs">
+                no face
+              </div>
             )}
           </div>
+
+          {/* Name + actions */}
+          <div className="flex-1 space-y-2">
+            <h1 className="font-display text-3xl font-bold tracking-tight">
+              {person.name}
+            </h1>
+            <p className="text-sm text-muted-foreground">
+              in {person.video_count} video{person.video_count === 1 ? "" : "s"}
+            </p>
+            <div className="flex items-center gap-2">
+              {/* Narrow toggle (< lg): reveals panel stacked below header */}
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="lg:hidden"
+                onClick={() => setPanelOpen((o) => !o)}
+                data-testid="add-photos-toggle"
+              >
+                Add photos
+              </Button>
+
+              {hasReference && primaryRef && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="text-destructive hover:text-destructive"
+                  disabled={deleteMut.isPending}
+                  aria-label="Delete reference"
+                  onClick={() =>
+                    deleteMut.mutate({
+                      person_id: person.id,
+                      ref_id: primaryRef.id,
+                    })
+                  }
+                >
+                  <Trash2 className="mr-2 size-4" />
+                  Delete reference
+                </Button>
+              )}
+            </div>
+          </div>
         </div>
+
+        {/* Match progress banner */}
+        <MatchProgressBanner />
+
+        {/* Narrow panel fallback — toggled */}
+        {panelOpen && (
+          <div className="lg:hidden">
+            <PhotosPanel />
+          </div>
+        )}
+
+        {/* No reference empty state */}
+        {!hasReference && (
+          <EmptyState
+            title="No reference photo yet."
+            hint="Upload a reference photo to find more videos featuring this person."
+          />
+        )}
+
+        {/* Videos grid */}
+        <section>
+          <h2 className="mb-3 text-lg font-semibold">Videos</h2>
+          <VideoResults
+            filters={{ people: [personId] }}
+            page={page}
+            onPageChange={setPage}
+          />
+        </section>
       </div>
 
-      {/* No reference empty state */}
-      {!hasReference && (
-        <EmptyState
-          title="No reference photo yet."
-          hint="Upload a reference photo to find more videos featuring this person."
-        />
-      )}
+      {/* Right rail (lg+) — PhotosPanel always visible */}
+      <div className="hidden lg:block shrink-0">
+        <PhotosPanel />
+      </div>
 
-      {/* Videos grid */}
-      <section>
-        <h2 className="mb-3 text-lg font-semibold">Videos</h2>
-        <VideoResults
-          filters={{ people: [personId] }}
-          page={page}
-          onPageChange={setPage}
-        />
-      </section>
-
-      {/* Reference upload dialog (ENRICH mode) */}
-      <ReferenceUploadDialog
-        open={dialogOpen}
-        onOpenChange={setDialogOpen}
-        personId={person.id}
-        personName={person.name}
-      />
+      {/* Modal — mounted once inside provider */}
+      <ReviewMatchesModal />
     </div>
+  );
+}
+
+export function PersonDetail() {
+  const { id } = useParams<{ id: string }>();
+  const personId = Number(id);
+  return (
+    <MatchReviewProvider personId={personId}>
+      <PersonDetailInner />
+    </MatchReviewProvider>
   );
 }

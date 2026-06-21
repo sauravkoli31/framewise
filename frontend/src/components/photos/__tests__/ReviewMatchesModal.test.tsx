@@ -22,7 +22,7 @@ function WithNav({
   children,
 }: {
   search: string;
-  children: ReactNode;
+  children?: ReactNode;
 }) {
   return (
     <>
