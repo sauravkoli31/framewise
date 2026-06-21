@@ -322,3 +322,169 @@ Player-panel and global face-search entry points.
 4. JPEG/PNG only in Phase 1 (WebP dropped for decoder-surface reasons).
 5. References improve **suggestions** now; auto-assign integration deferred (safety).
 6. `DELETE …/references` ships now; full person-delete tracked as a follow-up.
+
+---
+
+## v3 — Async Multi-Photo Search + Panel/Modal Refinement
+
+**Date:** 2026-06-21
+**Branch:** `feat/photo-review-refinement`
+**Status:** Built and merged.
+
+### v3 Summary
+
+v2 landed synchronous, single-reference cluster ranking via `GET /references/{id}/matches`.
+v3 replaces it with an **asynchronous whole-library scan** that accepts multiple reference photos,
+scans every face in the DB in paginated chunks (COMMITTED progress after each chunk), and stores
+a frozen result document. The UI pivots from a popover to a persistent photos panel, a non-blocking
+progress banner, and a widened modal for the full results.
+
+### v3 Data Model — `reference_searches`
+
+New table (one Alembic revision):
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | int PK | |
+| `person_id` | int FK→people.id, nullable | scoped search (enrich) or NULL (create) |
+| `reference_ids` | Text (JSON) | sorted list of int — deduplication key |
+| `status` | str | `pending` / `running` / `ready` / `failed` |
+| `scanned` | int | faces processed so far (committed per chunk) |
+| `total` | int | total scannable faces at scan start |
+| `result` | Text (JSON), nullable | frozen result doc (written once at completion) |
+| `failure_reason` | str, nullable | `no_query` / `error` |
+| `created_at` | datetime | TTL / reaper |
+
+Index on `(status, reference_ids)` for deduplication query.
+Index on `(created_at)` for reaper scan.
+
+### v3 `MATCH_REFERENCE` Worker Job
+
+- **Payload:** `{search_id: int}` (low priority = 150 so it yields to encode/cluster jobs).
+- **Flow:**
+  1. Read `ReferenceSearch`; load query vecs from the referenced `PersonReference` rows
+     (only `status="ready"` + non-NULL embedding → `usable` count).
+  2. If zero usable vecs → `write(status="failed", failure_reason="no_query")` + return.
+  3. Count scannable faces (`quality_flags == 0`, `ignored == False`, embedding IS NOT NULL`);
+     COMMIT `total=N, scanned=0`.
+  4. Page through faces in `id`-order chunks (2 000/chunk).  Each chunk: vectorised cosine
+     via `best_scores(query_vecs, chunk_vecs)`, fold into per-video accumulators, COMMIT
+     `scanned += chunk_size` (so a fresh Session sees real progress while the scan runs).
+  5. `rank_video_matches(folded, REF_FLOOR, 200)` → top-200 videos with tier + metadata.
+  6. `load_candidates(s, exclude_person_id=person_id)` → un-named clusters only;
+     `rank_clusters_for_references(query_vecs, candidates, 100)` — poisoning guard: the
+     cluster suggestion list is restricted to unreviewed (un-named) clusters; the video
+     result list is library-wide (read-only display).
+  7. Build result doc; COMMIT `status="ready"`.
+  8. On any exception: COMMIT `status="failed", failure_reason="error"`; re-raise.
+
+- **Committed progress** (not flush): every `write()` call opens a fresh `Session`, executes an
+  `UPDATE`, and calls `session.commit()` before closing.  A polling `GET` always observes the
+  latest persisted value regardless of isolation level.
+
+### v3 Result Document Schema
+
+```jsonc
+{
+  "videos": [                       // library-wide, up to 200
+    {"video_id": 1, "filename": "…", "thumbnail_sha": "…", "duration": 12.3,
+     "score": 0.91, "tier": "strong", "face_count": 4}
+  ],
+  "clusters": [                     // un-named only (poisoning guard), up to 100
+    {"cluster_id": 7, "version": 3, "score": 0.88, "tier": "strong",
+     "size": 12, "hero_sha": "…", "sample_crops": ["…"], "video_count": 2}
+  ],
+  "counts": {
+    "videos": 5, "strong": 2, "likely": 2, "possible": 1,
+    "videos_truncated": false, "clusters_truncated": false
+  },
+  "references": {"usable": 2, "total": 3}   // usable = ready + non-NULL embedding
+}
+```
+
+The document is **frozen at write time** (a single JSON blob in `ReferenceSearch.result`).
+Subsequent confirms do not mutate it; `GET /people/searches/{id}` always returns the same stored
+snapshot.
+
+### v3 API Endpoints
+
+| Method | Path | Description |
+|---|---|---|
+| `POST` | `/api/people/searches` | Create or dedupe a search; enqueue `MATCH_REFERENCE` |
+| `GET` | `/api/people/searches/{id}` | Poll status, progress (`scanned`/`total`/`percent`), and result |
+
+**`POST /api/people/searches`** body: `{reference_ids: [int], person_id?: int}`.
+- Validates all refs exist and are `status="ready"`.
+- Caps at `MAX_SEARCH_REFERENCES = 20` (→ 400 `bad_request`).
+- Deduplication: if a `pending`/`running` search with the same sorted `reference_ids` and
+  same `person_id` exists, returns it (`deduped: true`) without creating a new job.
+- Enqueues `MATCH_REFERENCE` at priority 150.
+- Response: `{search_id, status, deduped}`.
+
+**`GET /api/people/searches/{search_id}`**:
+- Response: `{status, scanned, total, percent, person_id, failure_reason, result}`.
+- `result` is `null` while running; the full result doc once `status == "ready"`.
+- `percent = round(100 * scanned / total)` (0 when total == 0).
+
+**Deduplication key:** `json.dumps(sorted(reference_ids))` + `person_id` (both must match for a
+dedupe hit).  A completed (`ready`/`failed`) search is never deduped — the client may re-trigger.
+
+### v3 Detection Threshold Gate — `ref_det_threshold = 0.80`
+
+`PersonReference` rows with `det_score < 0.80` are marked `low_confidence` in the quality flags
+at embed time.  The `POST /people/searches` endpoint rejects any reference in the `low_confidence`
+state with `409 not_ready` — the UI must prompt the user to try a clearer photo.  (The threshold
+is a named config constant so it can be tightened from benchmark results without a schema change.)
+
+### v3 UI Flow — Panel → Banner → Modal (no popover)
+
+The v2 popover-on-hover is removed.  The new flow:
+
+1. **Photos panel** (persistent drawer in the review sidebar): shows uploaded reference thumbnails
+   with detected-face bboxes, multi-upload via drag-drop or file picker, per-photo remove/undo,
+   and a "Search library" CTA.  Source-of-truth gating: photos below `ref_det_threshold` show a
+   warning badge and are excluded from searches.
+2. **Progress banner** (non-blocking): once a search is running, a slim top-of-screen banner shows
+   `{scanned}/{total}` with a `<progress>` element (`aria-live="polite"`).  The UI remains fully
+   interactive (no spinner gate).  When `status == "ready"` the banner transitions to a folded
+   **"Review X matches"** CTA chip.
+3. **Review modal** (widened, `max-w-4xl`): opened by the CTA; shows the full `result.videos` and
+   `result.clusters` lists in tier sections (strong / likely / possible).  User selects clusters to
+   confirm.  Confirm calls `POST /api/people` (create) or `POST /api/people/{id}/attach-references`
+   (enrich).  On success: invalidate `people`, `queue`, `videos`, `personKeys.detail`.  Empty-state
+   paths for zero matches and failed searches.
+
+URL state (`?search=<id>`) persists across page refreshes so a user can navigate away and return to
+an in-progress search.
+
+### v3 Dedupe + Caps + Priority
+
+| Setting | Value | Rationale |
+|---|---|---|
+| `MAX_SEARCH_REFERENCES` | 20 | bounds query-vector matrix; covers realistic multi-photo use |
+| `MATCH_REFERENCE_PRIORITY` | 150 | yields to scan (100) + embed (120) + cluster (130) jobs |
+| Dedupe window | `pending` or `running` status | prevents duplicate scans from impatient double-submit |
+| `_VIDEO_TOP_K` | 200 | display cap; `videos_truncated` flag surfaced in result doc |
+| `_CLUSTER_TOP_K` | 100 | suggestion cap; `clusters_truncated` flag |
+| `_CHUNK` | 2 000 faces | progress granularity vs. transaction overhead |
+
+### v3 Reaper / TTL
+
+`ReferenceSearch` rows are expired after **7 days** (`created_at < now - 7d`).  The reaper runs
+in the worker loop alongside `reclaim_orphans` (periodic, every `reclaim_interval`).  Rows in
+`pending`/`running` states are excluded from the reaper to avoid expiring an in-flight scan.
+The result document (JSON blob in `result`) is the only payload; there are no artifact files to
+clean up — only the DB row is deleted.
+
+### v3 Non-Goals
+
+- **Mobile drawer** — the panel layout is desktop-first; a responsive drawer is a follow-up.
+- **Manual face re-selection** — the user selects clusters, not individual faces; face-level
+  disambiguation is a Phase 2 feature.
+- **Immediate biometric erase on upload cancel / remove** — unattached references (`person_id IS
+  NULL`) are reaped by the existing 7-day TTL reaper (prune-on-write + periodic worker loop).
+  Instant deletion is not guaranteed; the privacy note in the README documents this.
+- **`assign_online` / `auto_merge` integration** — references never feed the auto-lock or
+  auto-merge paths in Phase 1 (poisoning guard, §6.4 of v2).  They remain suggestion-only.
+- **Real-time push** — progress is poll-based (`GET /people/searches/{id}`); WebSocket/SSE are
+  not added in this phase.
