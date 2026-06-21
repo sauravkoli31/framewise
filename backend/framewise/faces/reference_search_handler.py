@@ -1,0 +1,125 @@
+"""MATCH_REFERENCE: score the whole library against a search's photos. Per-video
+matches are library-wide (read-only display); per-cluster suggestions are
+un-named clusters only (poisoning guard). Progress is COMMITTED as we page."""
+from __future__ import annotations
+
+import json
+
+import numpy as np
+from sqlalchemy import func, select, update
+from sqlalchemy.orm import Session
+
+from framewise.contracts.embeddings import unpack_embedding
+from framewise.contracts.enums import JobType
+from framewise.db.models import Face, PersonReference, ReferenceSearch, Video
+from framewise.faces.cluster_config import REF_FLOOR
+from framewise.faces.reference_candidates import load_candidates
+from framewise.faces.reference_match import rank_clusters_for_references
+from framewise.faces.reference_search import best_scores, fold_video_scores, rank_video_matches
+from framewise.worker.registry import register
+
+_CHUNK = 2000
+_VIDEO_TOP_K = 200
+_CLUSTER_TOP_K = 100
+_SCAN_FILTER = (Face.embedding.is_not(None), Face.quality_flags == 0, Face.ignored == False)  # noqa: E712
+
+
+@register(JobType.MATCH_REFERENCE)
+def match_reference(payload: dict, ctx: dict) -> None:
+    engine = ctx["conn"].engine
+    sid = payload["search_id"]
+
+    def write(**vals):
+        with Session(bind=engine) as s:
+            s.execute(update(ReferenceSearch).where(ReferenceSearch.id == sid).values(**vals))
+            s.commit()
+
+    with Session(bind=engine) as s:
+        search = s.get(ReferenceSearch, sid)
+        if search is None:
+            return
+        ref_ids = json.loads(search.reference_ids)
+        person_id = search.person_id
+
+    try:
+        write(status="running")
+        query_vecs, usable = _load_query_vecs(engine, ref_ids)
+        if query_vecs.size == 0:
+            write(status="failed", failure_reason="no_query")
+            return
+
+        with Session(bind=engine) as s:
+            total = s.scalar(select(func.count(Face.id)).where(*_SCAN_FILTER)) or 0
+        write(total=int(total), scanned=0)
+
+        folded: dict[int, tuple[float, int]] = {}
+        scanned, last_id = 0, 0
+        while True:
+            with Session(bind=engine) as s:
+                rows = s.execute(
+                    select(Face.id, Face.video_id, Face.embedding)
+                    .where(*_SCAN_FILTER, Face.id > last_id)
+                    .order_by(Face.id).limit(_CHUNK)
+                ).all()
+            if not rows:
+                break
+            vecs = np.stack([unpack_embedding(r[2]) for r in rows]).astype(np.float32)
+            vids = np.array([int(r[1]) for r in rows], dtype=np.int64)
+            part = fold_video_scores(vids, best_scores(query_vecs, vecs))
+            for vid, (sc, cnt) in part.items():
+                prev = folded.get(vid)
+                folded[vid] = (max(prev[0], sc), prev[1] + cnt) if prev else (sc, cnt)
+            scanned += len(rows)
+            last_id = rows[-1][0]
+            write(scanned=scanned)
+
+        video_matches = rank_video_matches(folded, REF_FLOOR, _VIDEO_TOP_K)
+        with Session(bind=engine) as s:
+            videos_json = _decorate_videos(s, video_matches)
+            candidates = load_candidates(s, exclude_person_id=person_id)
+        cluster_matches = rank_clusters_for_references(query_vecs, candidates, _CLUSTER_TOP_K)
+        clusters_json = [
+            {"cluster_id": m.cluster_id, "version": m.version, "score": m.score, "tier": m.tier,
+             "size": m.size, "hero_sha": m.hero_sha, "sample_crops": m.sample_crops,
+             "video_count": m.video_count} for m in cluster_matches
+        ]
+        counts = {
+            "videos": len(videos_json),
+            "strong": sum(v["tier"] == "strong" for v in videos_json),
+            "likely": sum(v["tier"] == "likely" for v in videos_json),
+            "possible": sum(v["tier"] == "possible" for v in videos_json),
+            "videos_truncated": len(rank_video_matches(folded, REF_FLOOR, 10**9)) > _VIDEO_TOP_K,
+            "clusters_truncated": len(candidates) > _CLUSTER_TOP_K and len(clusters_json) == _CLUSTER_TOP_K,
+        }
+        result = {"videos": videos_json, "clusters": clusters_json, "counts": counts,
+                  "references": {"usable": usable, "total": len(ref_ids)}}
+        write(status="ready", scanned=scanned, result=json.dumps(result), failure_reason=None)
+    except Exception:
+        write(status="failed", failure_reason="error")
+        raise
+
+
+def _load_query_vecs(engine, ref_ids: list[int]) -> tuple[np.ndarray, int]:
+    vecs = []
+    with Session(bind=engine) as s:
+        for r in s.scalars(select(PersonReference).where(PersonReference.id.in_(ref_ids))):
+            if r.status == "ready" and r.embedding is not None:
+                vecs.append(unpack_embedding(r.embedding))
+    if not vecs:
+        return np.zeros((0, 512), np.float32), 0
+    return np.stack(vecs).astype(np.float32), len(vecs)
+
+
+def _decorate_videos(s: Session, matches: list) -> list[dict]:
+    if not matches:
+        return []
+    meta = {r[0]: r for r in s.execute(
+        select(Video.id, Video.filename, Video.thumbnail_sha, Video.duration)
+        .where(Video.id.in_([m.video_id for m in matches])))}
+    out = []
+    for m in matches:
+        r = meta.get(m.video_id)
+        out.append({"video_id": m.video_id, "filename": r[1] if r else "",
+                    "thumbnail_sha": r[2] if r else None, "duration": r[3] if r else None,
+                    "score": m.score, "tier": m.tier, "face_count": m.face_count})
+    return out

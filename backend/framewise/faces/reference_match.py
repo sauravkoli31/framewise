@@ -45,12 +45,55 @@ class ClusterMatch:
     video_count: int
 
 
+def rank_clusters_for_references(
+    ref_vecs: np.ndarray,
+    candidates: list[ClusterCand],
+    top_k: int,
+) -> list[ClusterMatch]:
+    """Rank *candidates* against multiple reference embeddings *ref_vecs*.
+
+    Args:
+        ref_vecs:   L2-normalised (Q, 512) float32 matrix of reference embeddings
+                    (one row per usable query vector).
+        candidates: List of :class:`ClusterCand` objects (each carries its
+                    medoid embedding matrix).
+        top_k:      Maximum number of results to return.
+
+    Returns:
+        Up to *top_k* :class:`ClusterMatch` objects sorted by score descending,
+        then by cluster_id ascending as a tiebreaker.
+        Candidates scoring below ``REF_FLOOR`` are excluded.
+    """
+    out: list[ClusterMatch] = []
+    for c in candidates:
+        if c.medoid_vecs.size == 0:
+            continue
+        score = float((c.medoid_vecs @ ref_vecs.T).max())
+        if score < REF_FLOOR:
+            continue
+        out.append(ClusterMatch(
+            cluster_id=c.cluster_id,
+            version=c.version,
+            score=score,
+            tier=tier_for_score(score),
+            size=c.size,
+            hero_sha=c.hero_sha,
+            sample_crops=c.sample_crops,
+            video_count=c.video_count,
+        ))
+    out.sort(key=lambda m: (-m.score, m.cluster_id))
+    return out[:top_k]
+
+
 def rank_clusters_for_reference(
     ref_vec: np.ndarray,
     candidates: list[ClusterCand],
     top_k: int,
 ) -> list[ClusterMatch]:
-    """Rank *candidates* against a unit reference embedding *ref_vec*.
+    """Rank *candidates* against a single unit reference embedding *ref_vec*.
+
+    Thin wrapper around :func:`rank_clusters_for_references` for the
+    single-query case.
 
     Args:
         ref_vec:    L2-normalised (512,) float32 embedding of the reference face.
@@ -62,31 +105,4 @@ def rank_clusters_for_reference(
         Up to *top_k* :class:`ClusterMatch` objects sorted by score descending.
         Candidates scoring below ``REF_FLOOR`` are excluded.
     """
-    if not candidates:
-        return []
-
-    results: list[ClusterMatch] = []
-    ref = ref_vec.astype(np.float32)
-
-    for cand in candidates:
-        if cand.medoid_vecs.shape[0] == 0:
-            continue
-        # medoid-max: highest cosine across all medoid vectors
-        sims = cand.medoid_vecs @ ref          # (M,)
-        score = float(np.max(sims))
-        if score < REF_FLOOR:
-            continue
-        tier = tier_for_score(score)
-        results.append(ClusterMatch(
-            cluster_id=cand.cluster_id,
-            version=cand.version,
-            score=score,
-            tier=tier,
-            size=cand.size,
-            hero_sha=cand.hero_sha,
-            sample_crops=cand.sample_crops,
-            video_count=cand.video_count,
-        ))
-
-    results.sort(key=lambda m: m.score, reverse=True)
-    return results[:top_k]
+    return rank_clusters_for_references(ref_vec[None, :], candidates, top_k)
