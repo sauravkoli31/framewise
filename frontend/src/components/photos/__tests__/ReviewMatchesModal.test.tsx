@@ -1,0 +1,146 @@
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { HttpResponse, http } from "msw";
+import { expect, test } from "vitest";
+import { server } from "../../../mocks/server";
+import { ReviewMatchesModal } from "../ReviewMatchesModal";
+import { MatchReviewContextTestHarness } from "./harness";
+
+// ── fixtures ──────────────────────────────────────────────────────────────────
+
+const SEARCH_ID = 1;
+
+function makeReadySearch() {
+  return HttpResponse.json({
+    ok: true,
+    data: {
+      status: "ready",
+      scanned: 10,
+      total: 10,
+      percent: 100,
+      person_id: null,
+      failure_reason: null,
+      result: {
+        clusters: [
+          {
+            cluster_id: 11,
+            version: 1,
+            score: 0.9,
+            tier: "strong",
+            size: 5,
+            hero_sha: "abc123",
+            sample_crops: ["crop1"],
+            video_count: 2,
+          },
+        ],
+        videos: [
+          {
+            video_id: 101,
+            filename: "holiday.mp4",
+            thumbnail_sha: null,
+            duration: 60,
+            score: 0.95,
+            tier: "strong",
+            face_count: 3,
+          },
+          {
+            video_id: 102,
+            filename: "birthday.mp4",
+            thumbnail_sha: null,
+            duration: 120,
+            score: 0.8,
+            tier: "likely",
+            face_count: 1,
+          },
+        ],
+        counts: {
+          videos: 2,
+          strong: 1,
+          likely: 1,
+          possible: 0,
+          videos_truncated: false,
+          clusters_truncated: false,
+        },
+        references: { usable: 1, total: 1 },
+      },
+    },
+  });
+}
+
+// ── (a) shows "Detected faces" heading + 2 video cards + text tier labels ────
+
+test("shows Detected faces heading and exactly 2 match-video-cards with text tier labels", async () => {
+  server.use(
+    http.get(`*/api/people/searches/${SEARCH_ID}`, () => makeReadySearch()),
+  );
+
+  render(
+    <MatchReviewContextTestHarness
+      initialSearch={SEARCH_ID}
+      modalOpen={true}
+      referenceIds={[7]}
+    >
+      <ReviewMatchesModal />
+    </MatchReviewContextTestHarness>,
+  );
+
+  // heading renders
+  await waitFor(() =>
+    expect(screen.getByText("Detected faces")).toBeInTheDocument(),
+  );
+
+  // two video cards
+  const cards = await screen.findAllByTestId("match-video-card");
+  expect(cards).toHaveLength(2);
+
+  // tier labels rendered as text (not numeric)
+  expect(screen.getAllByText("Strong").length).toBeGreaterThan(0);
+  expect(screen.getAllByText("Likely").length).toBeGreaterThan(0);
+});
+
+// ── (b) create mode: confirm disabled until name typed ───────────────────────
+
+test("in create mode (no personId) confirm-match is disabled until name is typed", async () => {
+  server.use(
+    http.get(`*/api/people/searches/${SEARCH_ID}`, () => makeReadySearch()),
+  );
+
+  render(
+    <MatchReviewContextTestHarness
+      initialSearch={SEARCH_ID}
+      modalOpen={true}
+      referenceIds={[7]}
+    >
+      <ReviewMatchesModal />
+    </MatchReviewContextTestHarness>,
+  );
+
+  const btn = await screen.findByTestId("confirm-match");
+  expect(btn).toBeDisabled();
+
+  const nameInput = screen.getByPlaceholderText("Enter a name");
+  fireEvent.change(nameInput, { target: { value: "Alice" } });
+
+  expect(btn).not.toBeDisabled();
+});
+
+// ── (c) enrich mode: confirm enabled immediately ─────────────────────────────
+
+test("in enrich mode (personId=5) confirm-match is enabled immediately", async () => {
+  server.use(
+    http.get(`*/api/people/searches/${SEARCH_ID}`, () => makeReadySearch()),
+  );
+
+  render(
+    <MatchReviewContextTestHarness
+      initialSearch={SEARCH_ID}
+      modalOpen={true}
+      personId={5}
+      referenceIds={[7]}
+    >
+      <ReviewMatchesModal />
+    </MatchReviewContextTestHarness>,
+  );
+
+  const btn = await screen.findByTestId("confirm-match");
+  expect(btn).not.toBeDisabled();
+});
