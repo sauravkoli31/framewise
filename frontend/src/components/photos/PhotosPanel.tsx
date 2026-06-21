@@ -83,7 +83,7 @@ export function PhotosPanel() {
   return (
     <aside
       data-testid="photos-panel"
-      className="flex w-72 shrink-0 flex-col gap-3 rounded-xl border bg-card p-3"
+      className="sticky top-4 flex max-h-[calc(100vh-2rem)] w-72 shrink-0 flex-col gap-3 rounded-xl border bg-card p-3"
     >
       <div className="flex items-center justify-between">
         <h2 className="text-sm font-semibold">Photos</h2>
@@ -113,23 +113,25 @@ export function PhotosPanel() {
         onChange={(e) => onFiles(e.target.files)}
       />
 
-      <div className="grid grid-cols-2 gap-2">
-        {entries.map((id) => (
-          <PhotoRow key={id} id={id} onReady={onReady} onRemove={onRemove} />
-        ))}
+      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1">
+        <div className="grid grid-cols-2 gap-2">
+          {entries.map((id) => (
+            <PhotoRow key={id} id={id} onReady={onReady} onRemove={onRemove} />
+          ))}
+        </div>
+
+        {entries.length === 0 && (
+          <p className="text-xs text-muted-foreground">
+            Add one or more clear photos of a person to find their videos.
+          </p>
+        )}
+
+        {hasUnready && (
+          <p className="text-xs text-muted-foreground">
+            No usable photos yet — add a clearer, front-facing one.
+          </p>
+        )}
       </div>
-
-      {entries.length === 0 && (
-        <p className="text-xs text-muted-foreground">
-          Add one or more clear photos of a person to find their videos.
-        </p>
-      )}
-
-      {hasUnready && (
-        <p className="text-xs text-muted-foreground">
-          No usable photos yet — add a clearer, front-facing one.
-        </p>
-      )}
 
       <Button
         data-testid="find-videos"

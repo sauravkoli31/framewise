@@ -147,17 +147,17 @@ export function ReviewMatchesModal() {
 
   return (
     <Dialog open={modalOpen} onOpenChange={setModalOpen}>
-      <DialogContent className="max-w-5xl">
-        <DialogHeader>
+      <DialogContent className="flex max-h-[85vh] max-w-5xl flex-col overflow-hidden">
+        <DialogHeader className="shrink-0">
           <DialogTitle>{dialogTitle}</DialogTitle>
         </DialogHeader>
 
         {!result ? (
-          <div className="py-8 text-center text-sm text-muted-foreground">
+          <div className="flex-1 py-8 text-center text-sm text-muted-foreground">
             Loading…
           </div>
         ) : (
-          <div className="grid gap-6 md:grid-cols-[2fr_1fr]">
+          <div className="grid min-h-0 flex-1 gap-6 overflow-y-auto pr-1 md:grid-cols-[2fr_1fr]">
             {/* LEFT — Detected faces */}
             <section>
               <h3 className="mb-1 text-sm font-semibold">Detected faces</h3>
@@ -262,7 +262,7 @@ export function ReviewMatchesModal() {
         )}
 
         {/* FOOTER */}
-        <div className="mt-4 space-y-3 border-t pt-4">
+        <div className="mt-4 shrink-0 space-y-3 border-t pt-4">
           {!isEnrich && (
             <div className="flex items-center gap-3">
               <label
