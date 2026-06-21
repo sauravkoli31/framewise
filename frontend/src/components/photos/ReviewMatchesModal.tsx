@@ -136,6 +136,7 @@ export function ReviewMatchesModal() {
   // ── Confirm button disabled logic ─────────────────────────────────────────
 
   const confirmDisabled =
+    referenceIds.length === 0 ||
     (!isEnrich && name.trim() === "") ||
     createMut.isPending ||
     attachMut.isPending;

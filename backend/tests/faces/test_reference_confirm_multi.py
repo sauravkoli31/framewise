@@ -247,3 +247,23 @@ def test_attach_reference_legacy_single_reference_id(tmp_path):
 
     with Session() as s:
         assert s.get(PersonReference, r1_id).person_id == pid
+
+
+# ---------------------------------------------------------------------------
+# Empty reference_ids guard — must raise ReviewError, never create a phantom person
+# ---------------------------------------------------------------------------
+
+def test_create_person_from_reference_empty_list_raises(tmp_path):
+    """create_person_from_reference(reference_ids=[]) must raise ReviewError
+    and must NOT insert a Person row."""
+    eng, Session = _make_session(tmp_path)
+    with Session() as s:
+        with pytest.raises(rv.ReviewError, match="no references provided"):
+            rv.create_person_from_reference(
+                s, name="Ghost", reference_ids=[],
+                cluster_ids=[], versions=[], set_cover=True,
+            )
+        # rollback implicitly — but verify no Person was flushed either
+        from sqlalchemy import select as _sel
+        persons = list(s.scalars(_sel(Person)))
+        assert persons == [], "phantom Person row must not be created"

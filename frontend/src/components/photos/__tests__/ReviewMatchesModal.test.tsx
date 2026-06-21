@@ -172,6 +172,58 @@ test("in enrich mode (personId=5) confirm-match is enabled immediately", async (
   expect(btn).not.toBeDisabled();
 });
 
+// ── (c2) empty referenceIds: confirm always disabled ─────────────────────────
+
+test("confirm-match is disabled when referenceIds is empty (create mode)", async () => {
+  server.use(
+    http.get(`*/api/people/searches/${SEARCH_ID}`, () => makeReadySearch()),
+  );
+
+  render(
+    <MatchReviewContextTestHarness
+      initialSearch={SEARCH_ID}
+      modalOpen={true}
+      referenceIds={[]}
+    >
+      <ReviewMatchesModal />
+    </MatchReviewContextTestHarness>,
+  );
+
+  // Wait for the modal to render content
+  await waitFor(() =>
+    expect(screen.getByTestId("confirm-match")).toBeInTheDocument(),
+  );
+
+  const btn = screen.getByTestId("confirm-match");
+  // Typing a name should NOT unblock the button — empty referenceIds overrides
+  const nameInput = screen.getByPlaceholderText("Enter a name");
+  fireEvent.change(nameInput, { target: { value: "Alice" } });
+  expect(btn).toBeDisabled();
+});
+
+test("confirm-match is disabled when referenceIds is empty (enrich mode)", async () => {
+  server.use(
+    http.get(`*/api/people/searches/${SEARCH_ID}`, () => makeReadySearch()),
+  );
+
+  render(
+    <MatchReviewContextTestHarness
+      initialSearch={SEARCH_ID}
+      modalOpen={true}
+      personId={5}
+      referenceIds={[]}
+    >
+      <ReviewMatchesModal />
+    </MatchReviewContextTestHarness>,
+  );
+
+  await waitFor(() =>
+    expect(screen.getByTestId("confirm-match")).toBeInTheDocument(),
+  );
+
+  expect(screen.getByTestId("confirm-match")).toBeDisabled();
+});
+
 // ── (d) selection resets when searchId changes ───────────────────────────────
 
 test("selectedMap resets when the active search changes", async () => {

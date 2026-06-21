@@ -273,9 +273,13 @@ def _resolve_reference_ids(reference_ids: list[int] | None,
                            reference_id: int | None) -> list[int]:
     """Normalise the multi/single reference arguments into a list.
     Callers may pass either ``reference_ids`` (new array form) or the legacy
-    ``reference_id`` (single int).  Exactly one must be provided."""
+    ``reference_id`` (single int).  Exactly one must be provided and the
+    resolved list must be non-empty."""
     if reference_ids is not None:
-        return list(reference_ids)
+        ids = list(reference_ids)
+        if not ids:
+            raise ReviewError("no references provided")
+        return ids
     if reference_id is not None:
         return [reference_id]
     raise ReviewError("reference_ids (or reference_id) required")
