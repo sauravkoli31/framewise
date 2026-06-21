@@ -1,9 +1,36 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
+import { type ReactNode, useCallback } from "react";
+import { useNavigate } from "react-router-dom";
 import { expect, test } from "vitest";
 import { server } from "../../../mocks/server";
 import { ReviewMatchesModal } from "../ReviewMatchesModal";
 import { MatchReviewContextTestHarness } from "./harness";
+
+// ── NavHelper: a sibling rendered inside the router that can push a new ?search= ──
+
+// biome-ignore lint/style/useComponentExportOnlyModules: test-only helper
+function NavHelper({ to }: { to: string }) {
+  const navigate = useNavigate();
+  const go = useCallback(() => navigate(to, { replace: true }), [navigate, to]);
+  return <button type="button" data-testid="nav-helper" onClick={go} />;
+}
+
+// biome-ignore lint/style/useComponentExportOnlyModules: test-only helper
+function WithNav({
+  search,
+  children,
+}: {
+  search: string;
+  children: ReactNode;
+}) {
+  return (
+    <>
+      <NavHelper to={`/?search=${search}`} />
+      {children}
+    </>
+  );
+}
 
 // ── fixtures ──────────────────────────────────────────────────────────────────
 
@@ -143,4 +170,40 @@ test("in enrich mode (personId=5) confirm-match is enabled immediately", async (
 
   const btn = await screen.findByTestId("confirm-match");
   expect(btn).not.toBeDisabled();
+});
+
+// ── (d) selection resets when searchId changes ───────────────────────────────
+
+test("selectedMap resets when the active search changes", async () => {
+  server.use(
+    http.get("*/api/people/searches/1", () => makeReadySearch()),
+    http.get("*/api/people/searches/2", () => makeReadySearch()),
+  );
+
+  render(
+    <MatchReviewContextTestHarness
+      initialSearch={1}
+      modalOpen={true}
+      referenceIds={[7]}
+    >
+      <WithNav search="2" />
+      <ReviewMatchesModal />
+    </MatchReviewContextTestHarness>,
+  );
+
+  // Wait for the cluster tile to appear and select it
+  await waitFor(() =>
+    expect(screen.getByText("Detected faces")).toBeInTheDocument(),
+  );
+  const tile = await screen.findByRole("button", { name: /select candidate/i });
+  fireEvent.click(tile);
+  expect(tile).toHaveAttribute("aria-pressed", "true");
+
+  // Navigate to a new search — selection should clear.
+  // Re-query the tile after navigation to pick up the fresh render.
+  fireEvent.click(screen.getByTestId("nav-helper"));
+  await waitFor(() => {
+    const freshTile = screen.getByRole("button", { name: /select candidate/i });
+    expect(freshTile).toHaveAttribute("aria-pressed", "false");
+  });
 });

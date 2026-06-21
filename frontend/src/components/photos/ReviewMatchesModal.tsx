@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -41,6 +42,12 @@ export function ReviewMatchesModal() {
     Map<number, { cluster_id: number; version: number }>
   >(new Map());
 
+  // Reset selection whenever the active search changes
+  // biome-ignore lint/correctness/useExhaustiveDependencies: searchId is the intentional trigger; setSelectedMap is stable
+  useEffect(() => {
+    setSelectedMap(new Map());
+  }, [searchId]);
+
   // Create-mode form state
   const [name, setName] = useState("");
   const [setCover, setSetCover] = useState(true);
@@ -55,7 +62,7 @@ export function ReviewMatchesModal() {
       setModalOpen(false);
       setSearchId(null);
     },
-    onError: () => {},
+    onError: () => toast.error("Couldn't save — please try again."),
   });
 
   const attachMut = useAttachReferences();
@@ -99,6 +106,7 @@ export function ReviewMatchesModal() {
             setModalOpen(false);
             setSearchId(null);
           },
+          onError: () => toast.error("Couldn't save — please try again."),
         },
       );
     } else {
@@ -165,7 +173,7 @@ export function ReviewMatchesModal() {
                   {clustersByTier.map(({ tier, clusters }) => (
                     <div key={tier}>
                       <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                        {TIER_LABEL[tier]}
+                        {TIER_LABEL[tier] ?? tier}
                       </p>
                       <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
                         {clusters.map((c) => (
@@ -176,7 +184,7 @@ export function ReviewMatchesModal() {
                             count={c.size}
                             selected={selectedMap.has(c.cluster_id)}
                             onToggle={() => toggleCluster(c)}
-                            label={TIER_LABEL[c.tier]}
+                            label={TIER_LABEL[c.tier] ?? c.tier}
                           />
                         ))}
                       </div>
@@ -234,7 +242,7 @@ export function ReviewMatchesModal() {
                             variant="secondary"
                             className="mt-1 text-[11px]"
                           >
-                            {TIER_LABEL[v.tier]}
+                            {TIER_LABEL[v.tier] ?? v.tier}
                           </Badge>
                         </div>
                       </li>
