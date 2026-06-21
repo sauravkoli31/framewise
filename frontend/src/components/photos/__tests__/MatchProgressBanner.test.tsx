@@ -174,7 +174,48 @@ test("shows create-anyway button (no review-cta) when ready with 0 videos and no
   expect(setModalOpen).toHaveBeenCalledWith(true);
 });
 
-// ── (e) failed → failure message ────────────────────────────────────────────
+// ── (e-enrich) ready, counts.videos=0, personId set → no create-anyway button ─
+
+test("hides create-anyway button when ready with 0 videos in ENRICH mode (personId set)", async () => {
+  server.use(
+    http.get(`*/api/people/searches/${SEARCH_ID}`, () =>
+      makeSearchResponse({
+        status: "ready",
+        scanned: 100,
+        total: 100,
+        percent: 100,
+        result: {
+          videos: [],
+          clusters: [],
+          counts: {
+            videos: 0,
+            strong: 0,
+            likely: 0,
+            possible: 0,
+            videos_truncated: false,
+            clusters_truncated: false,
+          },
+          references: { usable: 1, total: 1 },
+        },
+      }),
+    ),
+  );
+
+  render(
+    <MatchReviewContextTestHarness initialSearch={SEARCH_ID} personId={99}>
+      <MatchProgressBanner />
+    </MatchReviewContextTestHarness>,
+  );
+
+  await waitFor(() => screen.getByTestId("match-banner"));
+
+  expect(screen.queryByTestId("create-anyway")).toBeNull();
+  expect(
+    screen.getAllByText(/no matching videos found/i).length,
+  ).toBeGreaterThan(0);
+});
+
+// ── (f) failed → failure message ────────────────────────────────────────────
 
 test("shows failure message when status is failed", async () => {
   server.use(

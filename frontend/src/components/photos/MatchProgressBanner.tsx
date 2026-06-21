@@ -11,10 +11,25 @@ export function MatchProgressBanner() {
 
   if (!searchId || !search) return null;
 
-  const liveRegion = (msg: string) => (
-    <span className="sr-only" role="status" aria-live="polite">
-      {msg}
-    </span>
+  // Compute a single live-region message for the current state.
+  let liveMessage = "";
+  if (search.status === "pending" || search.status === "running") {
+    liveMessage = `Scanning library, ${search.percent} percent`;
+  } else if (search.status === "failed") {
+    liveMessage = "Search failed";
+  } else {
+    // ready
+    const n = search.result?.counts.videos ?? 0;
+    liveMessage =
+      n === 0 ? "No matching videos found" : `Found ${n} matching videos`;
+  }
+
+  // Single persistent live region — always rendered (for this mounted branch),
+  // text content changes with state so AT announces transitions.
+  const liveRegion = (
+    <output aria-live="polite" className="sr-only">
+      {liveMessage}
+    </output>
   );
 
   if (search.status === "pending" || search.status === "running") {
@@ -27,6 +42,7 @@ export function MatchProgressBanner() {
         <span>Scanning your library for matches…</span>
         <span
           role="progressbar"
+          aria-label="Match scan progress"
           aria-valuenow={search.percent}
           aria-valuemin={0}
           aria-valuemax={100}
@@ -34,7 +50,7 @@ export function MatchProgressBanner() {
         >
           {search.percent}%
         </span>
-        {liveRegion(`Scanning library, ${search.percent} percent`)}
+        {liveRegion}
       </div>
     );
   }
@@ -48,7 +64,7 @@ export function MatchProgressBanner() {
         Match search failed
         {search.failure_reason ? `: ${search.failure_reason}` : ""}. Try another
         photo.
-        {liveRegion("Search failed")}
+        {liveRegion}
       </div>
     );
   }
@@ -74,7 +90,7 @@ export function MatchProgressBanner() {
             Create this person anyway
           </Button>
         )}
-        {liveRegion("No matching videos found")}
+        {liveRegion}
       </div>
     );
   }
@@ -93,7 +109,7 @@ export function MatchProgressBanner() {
       >
         Review {n} match{n === 1 ? "" : "es"}
       </Button>
-      {liveRegion(`Found ${n} matching videos`)}
+      {liveRegion}
     </div>
   );
 }
