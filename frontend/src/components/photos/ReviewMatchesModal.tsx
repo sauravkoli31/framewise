@@ -147,7 +147,7 @@ export function ReviewMatchesModal() {
 
   return (
     <Dialog open={modalOpen} onOpenChange={setModalOpen}>
-      <DialogContent className="flex max-h-[85vh] max-w-5xl flex-col overflow-hidden">
+      <DialogContent className="flex h-[92vh] w-[95vw] max-w-[1600px] flex-col overflow-hidden sm:max-w-[1600px]">
         <DialogHeader className="shrink-0">
           <DialogTitle>{dialogTitle}</DialogTitle>
         </DialogHeader>
