@@ -1,13 +1,21 @@
 import { useCallback, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { useCreateSearch, useUploadReference } from "@/hooks/queries/people";
+import {
+  useCreateSearch,
+  useDeleteReference,
+  useUploadReference,
+} from "@/hooks/queries/people";
 import { validateImageFile } from "@/lib/imageValidation";
 import { useMatchReview } from "@/state/MatchReviewContext";
 import { useActiveSearch } from "@/state/useActiveSearch";
 import { PhotoRow } from "./PhotoRow";
 
-export function PhotosPanel() {
+export function PhotosPanel({
+  existingReferenceIds = [],
+}: {
+  existingReferenceIds?: number[];
+}) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [entries, setEntries] = useState<number[]>([]);
   const [readySet, setReadySet] = useState<Set<number>>(new Set());
@@ -16,6 +24,19 @@ export function PhotosPanel() {
   const createSearch = useCreateSearch();
   const { setSearchId } = useActiveSearch();
   const { personId, setReferenceIds } = useMatchReview();
+  const del = useDeleteReference({
+    onSuccess: () => {},
+    onError: () => toast.error("Couldn't remove photo."),
+  });
+
+  // What the panel renders: the person's already-saved reference photos first
+  // (hydrated from the backend, so they survive reload), then any new uploads
+  // from this session (deduped). On the People/create page existingReferenceIds
+  // is empty, so this is just the session uploads — unchanged behaviour there.
+  const displayedIds = [
+    ...existingReferenceIds,
+    ...entries.filter((id) => !existingReferenceIds.includes(id)),
+  ];
 
   const onReady = useCallback((id: number, ready: boolean) => {
     setReadySet((s) => {
@@ -52,6 +73,13 @@ export function PhotosPanel() {
   // useDeleteReference requires both person_id + ref_id. Orphaned unattached
   // uploads are reclaimed by the backend's reap_unattached_references sweeper.
   function onRemove(id: number) {
+    // A saved reference → delete it on the server (it belongs to the person);
+    // a fresh session upload → just drop it locally (the reaper reclaims the
+    // orphan; unattached uploads have no person_id to delete against).
+    if (existingReferenceIds.includes(id) && personId != null) {
+      del.mutate({ person_id: personId, ref_id: id });
+      return;
+    }
     setEntries((p) => p.filter((x) => x !== id));
     setReadySet((s) => {
       const n = new Set(s);
@@ -67,7 +95,7 @@ export function PhotosPanel() {
   }
 
   async function onFind() {
-    const ids = entries.filter((id) => readySet.has(id));
+    const ids = displayedIds.filter((id) => readySet.has(id));
     if (!ids.length) return;
     const body =
       personId != null
@@ -78,7 +106,7 @@ export function PhotosPanel() {
     setSearchId(search_id);
   }
 
-  const hasUnready = entries.length > 0 && readySet.size === 0;
+  const hasUnready = displayedIds.length > 0 && readySet.size === 0;
 
   return (
     <aside
@@ -115,12 +143,12 @@ export function PhotosPanel() {
 
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1">
         <div className="grid grid-cols-2 gap-2">
-          {entries.map((id) => (
+          {displayedIds.map((id) => (
             <PhotoRow key={id} id={id} onReady={onReady} onRemove={onRemove} />
           ))}
         </div>
 
-        {entries.length === 0 && (
+        {displayedIds.length === 0 && (
           <p className="text-xs text-muted-foreground">
             Add one or more clear photos of a person to find their videos.
           </p>

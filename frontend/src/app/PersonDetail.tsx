@@ -115,7 +115,9 @@ function PersonDetailInner() {
         {/* Narrow panel fallback — toggled */}
         {panelOpen && (
           <div className="lg:hidden">
-            <PhotosPanel />
+            <PhotosPanel
+              existingReferenceIds={person.references.map((r) => r.id)}
+            />
           </div>
         )}
 
@@ -140,7 +142,9 @@ function PersonDetailInner() {
 
       {/* Right rail (lg+) — PhotosPanel always visible */}
       <div className="hidden lg:block shrink-0">
-        <PhotosPanel />
+        <PhotosPanel
+          existingReferenceIds={person.references.map((r) => r.id)}
+        />
       </div>
 
       {/* Modal — mounted once inside provider */}
