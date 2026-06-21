@@ -1,13 +1,21 @@
+import json
+
 from fastapi import APIRouter, Body, Request
 from fastapi.responses import JSONResponse
+from pydantic import BaseModel
 from sqlalchemy import select, func
 
 from framewise.api.deps import get_engine
 from framewise.config import get_settings
 from framewise.contracts.envelope import error, ok
-from framewise.db.models import Person, Face, PersonReference
+from framewise.contracts.enums import JobType
+from framewise.db.models import Person, Face, PersonReference, ReferenceSearch
 from framewise.db.session import make_session_factory
 from framewise.faces.identity import confirmed_person_ids_subq
+from framewise.jobs.queue import enqueue
+
+MAX_SEARCH_REFERENCES = 20
+MATCH_REFERENCE_PRIORITY = 150
 
 router = APIRouter()
 
@@ -158,6 +166,76 @@ def reference_status(reference_id: int):
             "quality_flags": ref.quality_flags,
             "faces_detected": ref.faces_detected,
             "failure_reason": ref.failure_reason,
+            "image_sha": ref.image_sha,
+            "bbox": json.loads(ref.bbox) if ref.bbox else None,
+            "image_w": ref.image_w,
+            "image_h": ref.image_h,
+        })
+
+
+class CreateSearchBody(BaseModel):
+    reference_ids: list[int]
+    person_id: int | None = None
+
+
+@router.post("/people/searches",
+             responses={200: {"description": "Search created or deduped"},
+                        400: {"description": "Bad request (empty list, too many, unknown ref/person)"},
+                        409: {"description": "A reference is not ready yet"}})
+def create_search(body: CreateSearchBody):
+    if not body.reference_ids:
+        return JSONResponse(error("bad_request", "no reference_ids"), status_code=400)
+    if len(body.reference_ids) > MAX_SEARCH_REFERENCES:
+        return JSONResponse(
+            error("bad_request", f"max {MAX_SEARCH_REFERENCES} photos"), status_code=400)
+    with make_session_factory(get_engine())() as s:
+        if body.person_id is not None and s.get(Person, body.person_id) is None:
+            return JSONResponse(error("bad_request", "unknown person"), status_code=400)
+        found = {r.id: r for r in s.scalars(
+            select(PersonReference).where(PersonReference.id.in_(body.reference_ids)))}
+        for rid in body.reference_ids:
+            if rid not in found:
+                return JSONResponse(
+                    error("bad_request", f"unknown reference {rid}"), status_code=400)
+            if found[rid].status != "ready":
+                return JSONResponse(
+                    error("not_ready", f"reference {rid} not ready"), status_code=409)
+        key = json.dumps(sorted(body.reference_ids))
+        existing = s.scalars(
+            select(ReferenceSearch).where(
+                ReferenceSearch.status.in_(["pending", "running"]),
+                ReferenceSearch.reference_ids == key,
+            )).all()
+        for e in existing:
+            if e.person_id == body.person_id:
+                return ok({"search_id": e.id, "status": e.status, "deduped": True})
+        search = ReferenceSearch(reference_ids=key, person_id=body.person_id,
+                                 status="pending", scanned=0, total=0)
+        s.add(search)
+        s.flush()
+        enqueue(s, JobType.MATCH_REFERENCE, {"search_id": search.id},
+                priority=MATCH_REFERENCE_PRIORITY)
+        s.commit()
+        return ok({"search_id": search.id, "status": "pending", "deduped": False})
+
+
+@router.get("/people/searches/{search_id}",
+            responses={200: {"description": "Search status + result"},
+                       404: {"description": "Search not found"}})
+def get_search(search_id: int):
+    with make_session_factory(get_engine())() as s:
+        search = s.get(ReferenceSearch, search_id)
+        if search is None:
+            return JSONResponse(error("not_found", "search not found"), status_code=404)
+        percent = round(100 * search.scanned / search.total) if search.total else 0
+        return ok({
+            "status": search.status,
+            "scanned": search.scanned,
+            "total": search.total,
+            "percent": percent,
+            "person_id": search.person_id,
+            "failure_reason": search.failure_reason,
+            "result": json.loads(search.result) if search.result else None,
         })
 
 
