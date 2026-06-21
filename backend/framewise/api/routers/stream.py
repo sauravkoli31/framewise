@@ -1,3 +1,5 @@
+from pathlib import Path
+
 from fastapi import APIRouter, Body
 from fastapi.responses import FileResponse, JSONResponse
 from sqlalchemy import select
@@ -7,7 +9,7 @@ from framewise.api.deps import get_engine
 from framewise.config import get_settings
 from framewise.contracts.envelope import error, ok
 from framewise.contracts.paths import ArtifactKind, artifact_path, is_valid_sha
-from framewise.db.models import Video, WatchHistory, utcnow
+from framewise.db.models import Source, Video, WatchHistory, utcnow
 from framewise.db.session import make_session_factory
 from framewise.player.stream import StreamError, resolve_video_path
 
@@ -19,8 +21,8 @@ router = APIRouter()
                        206: {"description": "Partial content (range request)"},
                        404: {"description": "Video not found or not available"}})
 def stream(video_id: int):
-    roots = get_settings().source_roots
     with make_session_factory(get_engine())() as s:
+        roots = [Path(src.root_path) for src in s.scalars(select(Source))]
         try:
             path = resolve_video_path(s, video_id, roots)
         except (StreamError, OverflowError, ValueError):

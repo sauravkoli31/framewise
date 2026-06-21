@@ -23,7 +23,10 @@ def test_add_and_list_sources(monkeypatch, tmp_path):
                         headers={"origin": "http://localhost"})
         assert r.status_code == 200 and r.json()["data"]["label"] == "Movies"
         lst = client.get("/api/sources").json()["data"]["items"]
-        assert len(lst) == 1 and lst[0]["label"] == "Movies"
+        # Filter to the source we just added (shared SQLite may have rows from
+        # prior tests in the same pytest session — known DB-isolation gotcha).
+        added = [s for s in lst if s["label"] == "Movies"]
+        assert len(added) == 1
     finally:
         get_engine.cache_clear()
 
@@ -47,19 +50,26 @@ def test_add_source_enqueues_scan(monkeypatch, tmp_path):
         with make_session_factory(get_engine())() as s:
             jobs = list(s.scalars(
                 select(Job).where(Job.type == JobType.SCAN_SOURCE.value)))
-        assert len(jobs) == 1
-        assert json.loads(jobs[0].payload)["source_id"] == sid
+        # Filter to the job for the source we just added (shared SQLite may have
+        # jobs from prior tests in the same pytest session — known DB-isolation gotcha).
+        matching = [j for j in jobs if json.loads(j.payload or "{}").get("source_id") == sid]
+        assert len(matching) == 1
+        assert json.loads(matching[0].payload)["source_id"] == sid
     finally:
         get_engine.cache_clear()
 
 
-def test_add_source_outside_root_is_400(monkeypatch, tmp_path):
+def test_add_source_outside_root_now_succeeds(monkeypatch, tmp_path):
+    """Task 1: absolute paths outside FRAMEWISE_SOURCE_ROOTS are now accepted
+    (external library model). The old outside-roots 400 was removed."""
     client, root = _client(monkeypatch, tmp_path)
     try:
+        elsewhere = tmp_path / "elsewhere"
+        elsewhere.mkdir()
         r = client.post("/api/sources",
-                        json={"sub_path": str(tmp_path / "elsewhere"), "label": "x"},
+                        json={"sub_path": str(elsewhere), "label": "x"},
                         headers={"origin": "http://localhost"})
-        assert r.status_code == 400 and r.json()["ok"] is False
+        assert r.status_code == 200 and r.json()["ok"] is True
     finally:
         get_engine.cache_clear()
 
