@@ -10,10 +10,11 @@ Guard 2 — Mass-tombstone: if discover_videos yields 0 files while the source
            has ≥1 non-deleted video, treat as offline mount; same bailout.
 """
 import pytest
+from datetime import datetime, timezone
 from pathlib import Path
 from sqlalchemy import select, func
 from framewise.db.session import make_engine, make_session_factory
-from framewise.db.models import Base, Source, Video
+from framewise.db.models import Base, Source, Video, Job
 from framewise.contracts.enums import JobType
 from framewise.jobs import queue as q
 from framewise.worker.loop import run_once
@@ -173,3 +174,93 @@ def test_healthy_scan_tombstones_only_missing(tmp_path):
         assert stale_vid.deleted is True, (
             "stale DB video whose file is gone must be tombstoned on a healthy scan"
         )
+
+
+# ── (d) path-based: new file gets PROBE + HASH_VIDEO enqueued ────────────────
+
+def test_new_file_enqueues_probe_and_hash(tmp_path):
+    """A brand-new video file in a healthy scan must enqueue both a PROBE job
+    and a HASH_VIDEO job (deferred real hash computation)."""
+    eng, Session = _setup(tmp_path)
+    srcdir = tmp_path / "media"
+    srcdir.mkdir()
+
+    new_file = srcdir / "new.mp4"
+    new_file.write_bytes(b"\x00" * 64)
+
+    with Session() as s:
+        src = Source(label="probe_hash", root_path=str(srcdir))
+        s.add(src); s.flush()
+        src_id = src.id
+        q.enqueue(s, JobType.SCAN_SOURCE, {"source_id": src_id})
+        s.commit()
+
+    # Only drain the SCAN_SOURCE job — not the downstream jobs, so we can
+    # inspect exactly what it enqueued without further side-effects.
+    with eng.connect() as conn:
+        run_once(conn, "w-test")  # one SCAN_SOURCE job
+
+    with Session() as s:
+        probe_count = s.scalar(
+            select(func.count(Job.id)).where(Job.type == JobType.PROBE.value)
+        )
+        hash_count = s.scalar(
+            select(func.count(Job.id)).where(Job.type == JobType.HASH_VIDEO.value)
+        )
+        assert probe_count == 1, "scan must enqueue PROBE for new file"
+        assert hash_count == 1, "scan must enqueue HASH_VIDEO for new file"
+
+
+# ── (e) path-based: unchanged existing video enqueues NEITHER ────────────────
+
+def test_unchanged_existing_video_no_probe_no_hash(tmp_path):
+    """An existing video whose file has not changed (mtime matches) must NOT
+    cause PROBE or HASH_VIDEO to be re-enqueued. This is the safety invariant
+    that prevents the whole library from being re-hashed on every scan."""
+    eng, Session = _setup(tmp_path)
+    srcdir = tmp_path / "media"
+    srcdir.mkdir()
+
+    existing_file = srcdir / "existing.mp4"
+    existing_file.write_bytes(b"\x00" * 128)
+    st = existing_file.stat()
+    fs_mod = datetime.fromtimestamp(st.st_mtime, tz=timezone.utc)
+
+    with Session() as s:
+        src = Source(label="no_reprocess", root_path=str(srcdir))
+        s.add(src); s.flush()
+        src_id = src.id
+        # Pre-existing video with matching size and mtime, real hash, status=ready.
+        v = Video(
+            source_id=src_id,
+            abs_path=str(existing_file),
+            content_hash="realhashrealhash",
+            filename=existing_file.name,
+            status="ready",
+            size=st.st_size,
+            fs_modified=fs_mod,
+        )
+        s.add(v); s.flush()
+        vid_id = v.id
+        q.enqueue(s, JobType.SCAN_SOURCE, {"source_id": src_id})
+        s.commit()
+
+    # Run only the SCAN_SOURCE job.
+    with eng.connect() as conn:
+        run_once(conn, "w-test")
+
+    with Session() as s:
+        probe_count = s.scalar(
+            select(func.count(Job.id)).where(Job.type == JobType.PROBE.value)
+        )
+        hash_count = s.scalar(
+            select(func.count(Job.id)).where(Job.type == JobType.HASH_VIDEO.value)
+        )
+        assert probe_count == 0, "unchanged video must NOT get a PROBE job"
+        assert hash_count == 0, "unchanged video must NOT get a HASH_VIDEO job"
+
+        # Video row untouched
+        vid = s.get(Video, vid_id)
+        assert vid.status == "ready"
+        assert vid.content_hash == "realhashrealhash"
+        assert vid.deleted is False

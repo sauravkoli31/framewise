@@ -100,21 +100,22 @@ def scan_source(payload, ctx):
         existing = s.scalar(select(func.count(Video.id)).where(
             Video.source_id == src.id, Video.deleted == False)) or 0  # noqa: E712
 
-        seen: set[str] = set()
+        seen: set[str] = set()  # abs_paths seen in this walk
         n = 0
         found_any = False
         last_beat = time.monotonic()
         for path in discover_videos(root):
             found_any = True
-            v, created = upsert_video(s, src.id, path)
-            seen.add(v.content_hash)
+            v, needs = upsert_video(s, src.id, path)
+            seen.add(v.abs_path)
             n += 1
-            # Only (re)process new videos or ones that never finished. A moved
-            # video (created=False) keeps its valid metadata/thumbnail/frames —
-            # only its path was updated — so it must NOT be reprocessed, and an
-            # already-ready video must not regress through the pipeline.
-            if created or v.status == VideoStatus.PENDING.value:
+            # Enqueue processing only for new/changed videos or ones still
+            # pending. Unchanged existing videos (needs=False, status≠pending)
+            # are left alone — their real content_hash is preserved and they
+            # must NOT be re-hashed or re-probed.
+            if needs or v.status == VideoStatus.PENDING.value:
                 q.enqueue(s, JobType.PROBE, {"video_id": v.id}, priority=10)
+                q.enqueue(s, JobType.HASH_VIDEO, {"video_id": v.id}, priority=200)
             if time.monotonic() - last_beat > 60:
                 # Heartbeat the lease (on a separate connection) so a long scan
                 # is not reclaimed mid-walk. We deliberately do NOT commit the

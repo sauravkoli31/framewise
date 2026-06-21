@@ -4,7 +4,8 @@ from pathlib import Path
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from framewise.contracts.identity import content_hash
+from framewise.contracts.identity import path_signature
+from framewise.contracts.enums import VideoStatus
 from framewise.db.models import Video
 
 
@@ -26,52 +27,41 @@ def _mtime_matches(dt: datetime | None, mtime: float) -> bool:
 
 
 def upsert_video(session: Session, source_id: int, path: Path) -> tuple[Video, bool]:
-    """Insert a new pending Video for `path`, or — if a video with the same
-    content hash already exists — update its abs_path/filename (handles moves)
-    and un-tombstone it. Returns (video, created).
+    """Path-based upsert: reads ZERO file bytes (only path.stat()).
 
-    Fast path: if a non-deleted Video already exists at *this exact path* with
-    the same size and mtime, return it immediately without reading the file
-    (avoids the full-file hash on every rescan — critical for SMB/NAS shares).
+    Returns (video, needs_processing) where needs_processing=True means the
+    video is new or its mtime changed and it should be re-enqueued for PROBE
+    and HASH_VIDEO. needs_processing=False means the video is unchanged —
+    same row/id, status untouched, real content_hash preserved.
+
+    OSError from stat() propagates: a vanished file mid-scan should fail the
+    job rather than be silently ignored.
     """
-    # --- cheap stat first ---------------------------------------------------
-    try:
-        st = path.stat()
-    except OSError:
-        st = None
+    st = path.stat()  # let OSError propagate — vanished file = job failure
 
-    if st is not None:
-        cur = session.scalar(select(Video).where(Video.abs_path == str(path)))
-        if (cur is not None
-                and not cur.deleted
-                and cur.size == st.st_size
-                and _mtime_matches(cur.fs_modified, st.st_mtime)):
-            return cur, False  # unchanged at same path → skip the full-file hash
+    cur = session.scalar(select(Video).where(Video.abs_path == str(path)))
+    if cur is not None:
+        changed = not _mtime_matches(cur.fs_modified, st.st_mtime)
+        cur.deleted = False
+        cur.filename = path.name
+        if changed:
+            cur.size = st.st_size
+            cur.fs_modified = datetime.fromtimestamp(st.st_mtime, tz=timezone.utc)
+            cur.status = VideoStatus.PENDING.value
+            # content_hash left as-is; HASH_VIDEO will recompute it
+            return cur, True
+        # mtime unchanged — untouched; real content_hash preserved
+        return cur, False
 
-    # --- full-file hash (move detection + new files) ------------------------
-    chash = content_hash(path)
-    fs_mod = (datetime.fromtimestamp(st.st_mtime, tz=timezone.utc)
-              if st is not None else None)
-
-    existing = session.scalar(select(Video).where(Video.content_hash == chash))
-    if existing is not None:
-        existing.abs_path = str(path)
-        existing.filename = path.name
-        existing.deleted = False
-        if st is not None:
-            existing.size = st.st_size
-            existing.fs_modified = fs_mod
-        session.flush()
-        return existing, False
-
+    # New path: create row with path_signature as placeholder hash
     v = Video(
         source_id=source_id,
         abs_path=str(path),
-        content_hash=chash,
         filename=path.name,
-        status="pending",
-        size=(st.st_size if st is not None else None),
-        fs_modified=fs_mod,
+        status=VideoStatus.PENDING.value,
+        size=st.st_size,
+        fs_modified=datetime.fromtimestamp(st.st_mtime, tz=timezone.utc),
+        content_hash=path_signature(path),
     )
     session.add(v)
     session.flush()
@@ -79,15 +69,15 @@ def upsert_video(session: Session, source_id: int, path: Path) -> tuple[Video, b
 
 
 def tombstone_missing(session: Session, source_id: int,
-                      seen_hashes: set[str]) -> int:
-    """Mark deleted=True for non-deleted videos of this source whose content
-    hash was NOT seen in the latest walk. Returns the number tombstoned."""
+                      seen_paths: set[str]) -> int:
+    """Mark deleted=True for non-deleted videos of this source whose abs_path
+    is NOT in seen_paths. Returns the number tombstoned."""
     rows = session.scalars(
         select(Video).where(Video.source_id == source_id, Video.deleted == False)  # noqa: E712
     ).all()
     n = 0
     for v in rows:
-        if v.content_hash not in seen_hashes:
+        if v.abs_path not in seen_paths:
             v.deleted = True
             n += 1
     session.flush()
