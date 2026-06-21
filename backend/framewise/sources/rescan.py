@@ -39,7 +39,11 @@ def upsert_video(session: Session, source_id: int, path: Path) -> tuple[Video, b
     """
     st = path.stat()  # let OSError propagate — vanished file = job failure
 
-    cur = session.scalar(select(Video).where(Video.abs_path == str(path)))
+    # `.first()` (not `.scalar()`) so a pre-existing duplicate abs_path can never
+    # hard-fail a scan with MultipleResultsFound; lowest id wins deterministically.
+    cur = session.scalars(
+        select(Video).where(Video.abs_path == str(path)).order_by(Video.id)
+    ).first()
     if cur is not None:
         changed = not _mtime_matches(cur.fs_modified, st.st_mtime)
         cur.deleted = False
