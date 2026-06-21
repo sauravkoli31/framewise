@@ -244,20 +244,23 @@ def person_detail(person_id: int):
                         400: {"description": "Blank name / length mismatch / oversize list"},
                         404: {"description": "Reference or cluster not found"},
                         409: {"description": "Stale cluster version (cluster_superseded)"}})
-def create_person(name: str = Body(...), reference_id: int = Body(...),
+def create_person(name: str = Body(...),
+                  reference_ids: list[int] | None = Body(None),
+                  reference_id: int | None = Body(None),
                   cluster_ids: list[int] = Body(...), versions: list[int] = Body(...),
                   set_cover: bool = Body(True)):
-    """Create a NEW person from a ready reference photo and confirm matching
-    clusters onto it — ONE request transaction. `review.create_person_from_reference`
-    drives all validation (blank name / length mismatch / oversize list / not-ready
-    ref → ReviewError → 400; missing ref/cluster → 404; version conflict → 409). On
-    any ReviewError the session is never committed, so a rejection leaves no rows."""
+    """Create a NEW person from one or more ready reference photos and confirm
+    matching clusters onto it — ONE request transaction.  Accepts the new array
+    form ``reference_ids`` or the legacy scalar ``reference_id`` (both forwarded
+    to ``review.create_person_from_reference`` which normalises them).
+    ReviewError → 400; missing ref/cluster → 404; version conflict → 409."""
     # Reference review ops are ML-free; importing at call time keeps boot ml-free.
     from framewise.faces import review as rv
     with make_session_factory(get_engine())() as s:
         try:
             res = rv.create_person_from_reference(
-                s, name, reference_id, cluster_ids, versions, set_cover=set_cover)
+                s, name, cluster_ids, versions, set_cover=set_cover,
+                reference_ids=reference_ids, reference_id=reference_id)
             s.commit()
         except rv.ReviewError as exc:
             return _review_err(exc)
@@ -277,10 +280,11 @@ def attach_reference_endpoint(person_id: int, reference_id: int,
                               cluster_ids: list[int] = Body(...),
                               versions: list[int] = Body(...),
                               set_cover: bool = Body(True)):
-    """Attach a ready reference to an EXISTING person + optionally adopt it as the
-    cover + confirm clusters — ONE transaction. CARRY-FORWARD VALIDATION: reject a
-    reference already attached to a DIFFERENT person (a NULL or same-person ref is
-    fine). `review.attach_reference` drives the rest of the validation."""
+    """Legacy single-reference attach: attach a ready reference to an EXISTING
+    person + optionally adopt it as the cover + confirm clusters — ONE transaction.
+    CARRY-FORWARD VALIDATION: reject a reference already attached to a DIFFERENT
+    person.  Kept for back-compat; prefer ``POST /people/{id}/attach-references``
+    for the multi-reference form."""
     from framewise.faces import review as rv
     with make_session_factory(get_engine())() as s:
         try:
@@ -295,7 +299,48 @@ def attach_reference_endpoint(person_id: int, reference_id: int,
                 status_code=400)
         try:
             res = rv.attach_reference(
-                s, person_id, reference_id, cluster_ids, versions, set_cover=set_cover)
+                s, person_id, cluster_ids, versions, set_cover=set_cover,
+                reference_id=reference_id)
+            s.commit()
+        except rv.ReviewError as exc:
+            return _review_err(exc)
+        except (OverflowError, ValueError):
+            return JSONResponse(error("not_found", "resource not found"), status_code=404)
+        return ok({"undo_token": res["undo_token"]})
+
+
+@router.post("/people/{person_id}/attach-references",
+             responses={200: {"description": "References attached to the person"},
+                        400: {"description": "Already attached elsewhere / validation error"},
+                        404: {"description": "Person, reference, or cluster not found"},
+                        409: {"description": "Stale cluster version (cluster_superseded)"}})
+def attach_references_endpoint(person_id: int,
+                               reference_ids: list[int] = Body(...),
+                               cluster_ids: list[int] = Body(...),
+                               versions: list[int] = Body(...),
+                               set_cover: bool = Body(True)):
+    """Array attach: attach multiple ready references to an EXISTING person,
+    optionally adopt the first one as the cover, and confirm matching clusters
+    — ONE transaction.  CARRY-FORWARD VALIDATION: each reference must not be
+    attached to a DIFFERENT person.  Returns a single ``undo_token`` that
+    reverses all attachments atomically."""
+    from framewise.faces import review as rv
+    with make_session_factory(get_engine())() as s:
+        # cross-person guard for every supplied reference id
+        for rid in reference_ids:
+            try:
+                ref = s.get(PersonReference, rid)
+            except (OverflowError, ValueError):
+                ref = None
+            if ref is not None and ref.person_id is not None and ref.person_id != person_id:
+                return JSONResponse(
+                    error("reference_already_attached",
+                          f"reference {rid} is already attached to another person"),
+                    status_code=400)
+        try:
+            res = rv.attach_reference(
+                s, person_id, cluster_ids, versions, set_cover=set_cover,
+                reference_ids=reference_ids)
             s.commit()
         except rv.ReviewError as exc:
             return _review_err(exc)

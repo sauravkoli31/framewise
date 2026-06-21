@@ -269,6 +269,18 @@ def _load_ready_reference(session: Session, reference_id: int) -> PersonReferenc
     return ref
 
 
+def _resolve_reference_ids(reference_ids: list[int] | None,
+                           reference_id: int | None) -> list[int]:
+    """Normalise the multi/single reference arguments into a list.
+    Callers may pass either ``reference_ids`` (new array form) or the legacy
+    ``reference_id`` (single int).  Exactly one must be provided."""
+    if reference_ids is not None:
+        return list(reference_ids)
+    if reference_id is not None:
+        return [reference_id]
+    raise ReviewError("reference_ids (or reference_id) required")
+
+
 def _confirm_clusters(session: Session, cluster_ids: list[int], versions: list[int],
                       person_id: int) -> tuple[list[dict], list[dict]]:
     """Version-check every cluster, then assign+lock ALL their faces to `person_id`,
@@ -299,34 +311,39 @@ def _confirm_clusters(session: Session, cluster_ids: list[int], versions: list[i
     return faces_snap, clusters_snap
 
 
-def create_person_from_reference(session: Session, name: str, reference_id: int,
+def create_person_from_reference(session: Session, name: str,
                                  cluster_ids: list[int], versions: list[int],
-                                 set_cover: bool = True) -> dict:
-    """Create a NEW person from a ready reference photo and confirm matching
-    clusters onto it, in ONE transaction. Mirrors `name_cluster`'s create flow
-    (new Person, lock faces, set cover, bump versions, mark 'named', one undo
-    snapshot) but seeds the cover from the reference crop and attaches the
-    reference row. Fully reversed by `undo` (which deletes the created person,
-    restores faces/clusters, and detaches the reference)."""
+                                 set_cover: bool = True,
+                                 *,
+                                 reference_ids: list[int] | None = None,
+                                 reference_id: int | None = None) -> dict:
+    """Create a NEW person from one or more ready reference photos and confirm
+    matching clusters onto it, in ONE transaction.  Accepts ``reference_ids``
+    (new array form) **or** the legacy ``reference_id`` (single int — wrapped
+    transparently).  Cover is seeded from the first ready reference when
+    ``set_cover`` is True.  Fully reversed by ``undo`` (which deletes the
+    created person, restores faces/clusters, and detaches ALL references)."""
+    ids = _resolve_reference_ids(reference_ids, reference_id)
     if len(cluster_ids) != len(versions):
         raise ReviewError("cluster_ids and versions length mismatch")
     if len(cluster_ids) > MAX_CONFIRM_CLUSTERS:
         raise ReviewError("too many clusters")
     if not name or not name.strip():
         raise ReviewError("name required")
-    ref = _load_ready_reference(session, reference_id)
+    refs = [_load_ready_reference(session, rid) for rid in ids]
     person = Person(name=name)
     session.add(person)
     session.flush()
-    ref.person_id = person.id
-    if set_cover:
-        person.cover_crop_sha = ref.crop_sha
+    for ref in refs:
+        ref.person_id = person.id
+    if set_cover and refs:
+        person.cover_crop_sha = refs[0].crop_sha
     faces_snap, clusters_snap = _confirm_clusters(session, cluster_ids, versions, person.id)
     snap = {"kind": "create_from_reference",
             "faces": faces_snap,
             "clusters": clusters_snap,
             "created_person_id": person.id,
-            "reference_id": reference_id,
+            "reference_ids": ids,
             "prev_cover_crop_sha": None,
             "cover_changed": set_cover}
     token = _log(session, "create_from_reference", snap)
@@ -334,14 +351,20 @@ def create_person_from_reference(session: Session, name: str, reference_id: int,
     return {"undo_token": token, "person_id": person.id}
 
 
-def attach_reference(session: Session, person_id: int, reference_id: int,
+def attach_reference(session: Session, person_id: int,
                      cluster_ids: list[int], versions: list[int],
-                     set_cover: bool) -> dict:
-    """Attach a ready reference to an EXISTING person, optionally adopt it as the
-    cover, and confirm matching clusters onto the person — all in ONE transaction.
-    `cluster_ids` MAY be empty (attach + cover only). Mirrors `bulk_assign`'s
-    cluster-locking. Fully reversed by `undo` (restores the prior cover, restores
-    faces/clusters, and detaches the reference; the person itself is kept)."""
+                     set_cover: bool,
+                     *,
+                     reference_ids: list[int] | None = None,
+                     reference_id: int | None = None) -> dict:
+    """Attach one or more ready references to an EXISTING person, optionally
+    adopt the first one as the cover, and confirm matching clusters onto the
+    person — all in ONE transaction.  Accepts ``reference_ids`` (new array
+    form) **or** the legacy ``reference_id`` (single int — wrapped
+    transparently).  ``cluster_ids`` MAY be empty (attach + cover only).
+    Fully reversed by ``undo`` (restores the prior cover, restores
+    faces/clusters, and detaches ALL references; the person itself is kept)."""
+    ids = _resolve_reference_ids(reference_ids, reference_id)
     if len(cluster_ids) != len(versions):
         raise ReviewError("cluster_ids and versions length mismatch")
     if len(cluster_ids) > MAX_CONFIRM_CLUSTERS:
@@ -349,16 +372,17 @@ def attach_reference(session: Session, person_id: int, reference_id: int,
     person = session.get(Person, person_id)
     if person is None:
         raise ReviewError("person not found")
-    ref = _load_ready_reference(session, reference_id)
-    ref.person_id = person.id
+    refs = [_load_ready_reference(session, rid) for rid in ids]
     prev_cover = person.cover_crop_sha
-    if set_cover:
-        person.cover_crop_sha = ref.crop_sha
+    for ref in refs:
+        ref.person_id = person.id
+    if set_cover and refs:
+        person.cover_crop_sha = refs[0].crop_sha
     faces_snap, clusters_snap = _confirm_clusters(session, cluster_ids, versions, person.id)
     snap = {"kind": "attach_reference",
             "faces": faces_snap,
             "clusters": clusters_snap,
-            "reference_id": reference_id,
+            "reference_ids": ids,
             "cover_person_id": person.id,
             "prev_cover_crop_sha": prev_cover,
             "cover_changed": set_cover}
@@ -419,15 +443,20 @@ def undo(session: Session, token: str) -> dict:
                                          FaceConstraint.type == "CANNOT")):
             session.delete(con)
     created = snap.get("created_person_id")
-    # detach a reference this action attached: clear its person_id (the row stays
-    # 'ready'). MUST precede the created_person_id deletion below — with
-    # foreign_keys=ON the reference's FK to a created person has to be cleared
-    # before that person row is removed.
-    ref_id = snap.get("reference_id")
-    if ref_id is not None:
-        ref = session.get(PersonReference, ref_id)
-        if ref is not None:
-            ref.person_id = None
+    # detach references this action attached: clear person_id on ALL of them
+    # (the rows stay 'ready'). MUST precede the created_person_id deletion
+    # below — with foreign_keys=ON the reference FK to a created person must
+    # be cleared before that person row is removed.
+    # Back-compat: old snapshots stored a scalar "reference_id"; new ones store
+    # a list "reference_ids".  Read whichever is present.
+    _ref_ids: list[int] = (
+        snap.get("reference_ids")
+        or ([snap["reference_id"]] if snap.get("reference_id") is not None else [])
+    )
+    for _rid in _ref_ids:
+        _ref = session.get(PersonReference, _rid)
+        if _ref is not None:
+            _ref.person_id = None
     # restore the owning person's prior cover, but skip when that person is the
     # one about to be deleted (created_person_id) — don't touch a doomed row.
     if snap.get("cover_changed") and created is None:
