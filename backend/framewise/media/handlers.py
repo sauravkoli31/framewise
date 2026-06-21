@@ -116,8 +116,12 @@ def scan_source(payload, ctx):
             if created or v.status == VideoStatus.PENDING.value:
                 q.enqueue(s, JobType.PROBE, {"video_id": v.id}, priority=10)
             if time.monotonic() - last_beat > 60:
-                s.commit()  # persist progress incrementally (survives a reclaim)
-                q.renew_lease(ctx["conn"], ctx.get("job_id"))  # heartbeat the lease
+                # Heartbeat the lease (on a separate connection) so a long scan
+                # is not reclaimed mid-walk. We deliberately do NOT commit the
+                # scan session here: the whole scan stays one transaction so the
+                # PG advisory lock (scan<->purge/rebuild mutual exclusion) is
+                # held for the entire walk — a mid-loop commit would release it.
+                q.renew_lease(ctx["conn"], ctx.get("job_id"))
                 last_beat = time.monotonic()
 
         if not found_any and existing:

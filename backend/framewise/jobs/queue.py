@@ -120,8 +120,9 @@ def reclaim_orphans(conn: Connection, worker_id: str | None = None) -> int:
 
     The lease is set well above the longest job, so a LIVE job is never
     expired-reclaimed; the periodic call (worker_id=None) only frees genuine
-    orphans. (A heartbeat would be cleaner but SQLite's single writer is held by
-    long write-transaction handlers like detect_faces, so it can't renew mid-job.)
+    orphans. Long handlers (e.g. a big source scan over a slow network share)
+    extend their lease via `renew_lease` on a separate connection, so they keep
+    their claim across a walk that outlasts the base lease.
     """
     # Build the own-worker clause only when a worker_id is given. Passing a NULL
     # :wid (the periodic call) and testing `:wid IS NOT NULL` makes Postgres'
