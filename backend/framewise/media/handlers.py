@@ -180,3 +180,29 @@ def sample_frames_video(payload, ctx):
         # Frames sampled; hand off to face detection (Plan 2a).
         v.status = VideoStatus.DETECTING.value
         q.enqueue(s, JobType.DETECT_FACES, {"video_id": v.id}, priority=40)
+
+
+@register(JobType.HASH_VIDEO)
+def hash_video(payload: dict, ctx: dict) -> None:
+    """Compute and store the real content hash (xxh64) for a single video.
+
+    This is a low-priority background job enqueued after path-based scan. It
+    replaces any cheap placeholder hash that was written at scan time with the
+    true file-content hash. On an unreadable file (offline mount, etc.) it logs
+    and returns without raising — the job can be retried or superseded by the
+    next scan.
+    """
+    from framewise.contracts.identity import content_hash as _content_hash
+
+    with Session(bind=ctx["conn"]) as s:
+        v = s.scalar(select(Video).where(Video.id == payload["video_id"]))
+        if v is None or v.deleted:
+            return
+        try:
+            real = _content_hash(Path(v.abs_path))
+        except OSError:
+            log_event(ctx["conn"], "hash_video",
+                      f"unreadable: {v.abs_path}", job_id=ctx.get("job_id"))
+            return
+        v.content_hash = real
+        s.commit()

@@ -37,6 +37,7 @@ class JobType(str, Enum):
     EMBED_REFERENCE = "embed_reference"
     MATCH_REFERENCE = "match_reference"
     RECLUSTER = "recluster"
+    HASH_VIDEO = "hash_video"
     NOOP = "noop"  # walking-skeleton placeholder
 
 
