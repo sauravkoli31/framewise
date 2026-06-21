@@ -312,6 +312,52 @@ export interface ClusteringQuality {
 
 export type ReferenceStatus = "pending" | "ready" | "failed";
 
+/** Full details for a single reference image (extends the polling status). */
+export interface ReferenceDetail {
+  status: ReferenceStatus;
+  crop_sha?: string | null;
+  det_score?: number | null;
+  quality_flags?: number | null;
+  faces_detected?: number | null;
+  failure_reason?: string | null;
+}
+
+/** One video appearing in a reference-image search result. */
+export interface SearchVideoMatch {
+  video_id: number;
+  filename: string;
+  thumb_sha: string | null;
+  score: number;
+}
+
+/** One cluster appearing in a reference-image search result. */
+export interface SearchClusterMatch {
+  cluster_id: number;
+  version: number;
+  score: number;
+  tier: string;
+  size: number;
+  hero_sha: string | null;
+  sample_crops: string[];
+  video_count: number;
+  videos: SearchVideoMatch[];
+}
+
+/** Full search result set returned once a search is ready. */
+export interface SearchResult {
+  clusters: SearchClusterMatch[];
+}
+
+/** Full search document returned by GET /people/searches/:id. */
+export interface SearchStatus {
+  id: number;
+  status: "pending" | "ready" | "failed";
+  reference_ids: number[];
+  person_id: number | null;
+  deduped: boolean;
+  results: SearchResult[];
+}
+
 export interface ReferenceMatch {
   cluster_id: number;
   version: number;

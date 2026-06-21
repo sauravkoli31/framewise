@@ -11,8 +11,9 @@ import type {
   MlConfigTestResult,
   Person,
   ProgressSnapshot,
-  ReferenceStatus,
+  ReferenceDetail,
   ReviewQueueResponse,
+  SearchStatus,
   SortMode,
   VideoCard,
   VideoDetail,
@@ -292,14 +293,36 @@ export function uploadReference(form: FormData) {
 }
 
 export function fetchReference(id: number) {
-  return apiGet<{
-    status: ReferenceStatus;
-    crop_sha?: string | null;
-    det_score?: number | null;
-    quality_flags?: number | null;
-    faces_detected?: number | null;
-    failure_reason?: string | null;
-  }>(`/people/references/${id}`);
+  return apiGet<ReferenceDetail>(`/people/references/${id}`);
+}
+
+export function createSearch(body: {
+  reference_ids: number[];
+  person_id?: number;
+}) {
+  return apiPost<{ search_id: number; status: string; deduped: boolean }>(
+    "/people/searches",
+    body,
+  );
+}
+
+export function fetchSearch(id: number) {
+  return apiGet<SearchStatus>(`/people/searches/${id}`);
+}
+
+export function attachReferences(
+  personId: number,
+  body: {
+    reference_ids: number[];
+    cluster_ids: number[];
+    versions: number[];
+    set_cover: boolean;
+  },
+) {
+  return apiPost<{ undo_token: string }>(
+    `/people/${personId}/attach-references`,
+    body,
+  );
 }
 
 export function fetchReferenceMatches(id: number, personId?: number) {

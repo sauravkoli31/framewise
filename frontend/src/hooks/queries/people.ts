@@ -1,16 +1,24 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   attachReference,
+  attachReferences,
   createPersonFromReference,
+  createSearch,
   deleteReference,
   fetchPeople,
   fetchPerson,
   fetchReference,
   fetchReferenceMatches,
+  fetchSearch,
   renamePerson,
   uploadReference,
 } from "../../lib/api/client";
-import type { PersonDetail, ReferenceMatch } from "../../lib/api/models";
+import type {
+  PersonDetail,
+  ReferenceDetail,
+  ReferenceMatch,
+  SearchStatus,
+} from "../../lib/api/models";
 import { reviewKeys } from "./review";
 import { videoKeys } from "./videos";
 
@@ -29,6 +37,14 @@ export const referenceKeys = {
 
 /** Fast poll interval while a reference is still embedding. */
 const REFERENCE_POLL_ACTIVE_MS = 2000;
+
+/** Poll interval while a search is still processing. */
+export const SEARCH_POLL_MS = 1500;
+
+/** Search query key factory. */
+export const searchKeys = {
+  detail: (id: number) => ["searches", id] as const,
+};
 
 /** Shared post-confirm invalidations for all reference confirm mutations. */
 function useInvalidateAfterConfirm() {
@@ -84,7 +100,7 @@ export function useUploadReference() {
  * status === "pending"; stops (refetchInterval: false) once ready or failed.
  */
 export function useReference(id: number, opts?: { enabled?: boolean }) {
-  return useQuery({
+  return useQuery<ReferenceDetail>({
     queryKey: referenceKeys.detail(id),
     queryFn: () => fetchReference(id),
     enabled: (opts?.enabled ?? true) && id > 0,
@@ -92,6 +108,51 @@ export function useReference(id: number, opts?: { enabled?: boolean }) {
       const status = query.state.data?.status;
       if (status === "ready" || status === "failed") return false;
       return REFERENCE_POLL_ACTIVE_MS;
+    },
+  });
+}
+
+/** Kick off a new reference-image search. */
+export function useCreateSearch() {
+  return useMutation({ mutationFn: createSearch });
+}
+
+/**
+ * Poll a search until it reaches "ready" or "failed". Polls at SEARCH_POLL_MS
+ * while status is pending; stops once it settles. Pass `enabled: false` to
+ * suspend fetching (e.g. while the reference is still embedding).
+ */
+export function useSearch(id: number | null, opts?: { enabled?: boolean }) {
+  return useQuery<SearchStatus>({
+    queryKey: searchKeys.detail(id ?? -1),
+    queryFn: () => fetchSearch(id as number),
+    enabled: (opts?.enabled ?? true) && id != null && id > 0,
+    refetchInterval: (q) => {
+      const s = q.state.data?.status;
+      return s === "ready" || s === "failed" ? false : SEARCH_POLL_MS;
+    },
+  });
+}
+
+/** Attach multiple references (array form) to an existing person. */
+export function useAttachReferences() {
+  const qc = useQueryClient();
+  const invalidate = useInvalidateAfterConfirm();
+  return useMutation({
+    mutationFn: ({
+      personId,
+      ...body
+    }: {
+      personId: number;
+      reference_ids: number[];
+      cluster_ids: number[];
+      versions: number[];
+      set_cover: boolean;
+    }) => attachReferences(personId, body),
+    onSuccess: (_r, vars) => {
+      invalidate(vars.personId);
+      // Broadly invalidate search queries so any open search result refreshes
+      void qc.invalidateQueries({ queryKey: ["searches"] });
     },
   });
 }
