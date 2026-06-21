@@ -22,6 +22,10 @@ class EmbedReferencePayload(BaseModel):
     reference_id: int
 
 
+class MatchReferencePayload(BaseModel):
+    search_id: int
+
+
 PAYLOAD_MODELS: dict[JobType, type[BaseModel]] = {
     JobType.SCAN_SOURCE: ScanSourcePayload,
     JobType.PROBE: VideoJobPayload,
@@ -30,6 +34,7 @@ PAYLOAD_MODELS: dict[JobType, type[BaseModel]] = {
     JobType.DETECT_FACES: VideoJobPayload,
     JobType.EMBED_FACES: VideoJobPayload,
     JobType.EMBED_REFERENCE: EmbedReferencePayload,
+    JobType.MATCH_REFERENCE: MatchReferencePayload,
     JobType.RECLUSTER: ReclusterPayload,
     JobType.NOOP: NoopPayload,
 }

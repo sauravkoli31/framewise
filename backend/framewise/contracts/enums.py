@@ -35,6 +35,7 @@ class JobType(str, Enum):
     DETECT_FACES = "detect_faces"
     EMBED_FACES = "embed_faces"
     EMBED_REFERENCE = "embed_reference"
+    MATCH_REFERENCE = "match_reference"
     RECLUSTER = "recluster"
     NOOP = "noop"  # walking-skeleton placeholder
 

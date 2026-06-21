@@ -87,6 +87,9 @@ class PersonReference(Base):
     person_id: Mapped[int | None] = mapped_column(ForeignKey("people.id"), default=None, index=True)
     status: Mapped[str] = mapped_column(String, default="pending")
     failure_reason: Mapped[str | None] = mapped_column(String, default=None)
+    bbox: Mapped[str | None] = mapped_column(Text, nullable=True)
+    image_w: Mapped[int | None] = mapped_column(nullable=True)
+    image_h: Mapped[int | None] = mapped_column(nullable=True)
     embedding: Mapped[bytes | None] = mapped_column(LargeBinary, default=None)
     crop_sha: Mapped[str | None] = mapped_column(String, default=None)
     image_sha: Mapped[str | None] = mapped_column(String, default=None)
@@ -98,6 +101,19 @@ class PersonReference(Base):
     __table_args__ = (
         Index("ix_person_references_status_created", "status", "created_at"),
     )
+
+
+class ReferenceSearch(Base):
+    __tablename__ = "reference_searches"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    person_id: Mapped[int | None] = mapped_column(ForeignKey("people.id"), nullable=True)
+    reference_ids: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(default="pending")
+    scanned: Mapped[int] = mapped_column(default=0)
+    total: Mapped[int] = mapped_column(default=0)
+    result: Mapped[str | None] = mapped_column(Text, nullable=True)
+    failure_reason: Mapped[str | None] = mapped_column(nullable=True)
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
 
 
 class FaceCluster(Base):
@@ -135,6 +151,7 @@ class Face(Base):
         Index("ix_faces_person_video", "person_id", "video_id"),
         Index("uq_faces_natural", "video_id", "frame_id", "det_index", unique=True),
         Index("ix_faces_ignored", "ignored"),
+        Index("ix_faces_match_scan", "quality_flags", "ignored"),
     )
 
 

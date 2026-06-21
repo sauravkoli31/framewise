@@ -19,6 +19,7 @@ class Settings(BaseSettings):
     ml_remote_uri: str = Field(default="", validation_alias="FRAMEWISE_ML_REMOTE_URI")
     ml_remote_token: str = Field(default="", validation_alias="FRAMEWISE_ML_REMOTE_TOKEN")
     database_url: str | None = Field(default=None, validation_alias="FRAMEWISE_DATABASE_URL")
+    ref_det_threshold: float = 0.80
 
     @model_validator(mode="after")
     def _default_database_url(self) -> "Settings":
