@@ -1,5 +1,8 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { peopleKeys } from "../../hooks/queries/people";
 import { useBulkAssign, useReviewQueue } from "../../hooks/queries/review";
 import type { ClusterReviewItem } from "../../lib/api/models";
 import { ReviewGroupGrid } from "../ReviewGroupGrid";
@@ -13,6 +16,7 @@ export function PersonMatchCandidates({
   personId,
   personName,
 }: PersonMatchCandidatesProps) {
+  const qc = useQueryClient();
   const q = useReviewQueue(personId);
   const candidates: ClusterReviewItem[] = q.items;
 
@@ -33,10 +37,14 @@ export function PersonMatchCandidates({
   const bulk = useBulkAssign({
     onSuccess: () => {
       setSelected(new Set());
+      // Assigning clusters changes this person's video_count + videos grid, so
+      // refresh the person detail and video lists. (useBulkAssign already
+      // invalidates the review queue + people list.)
+      void qc.invalidateQueries({ queryKey: peopleKeys.detail(personId) });
+      void qc.invalidateQueries({ queryKey: ["videos"] });
     },
-    onError: () => {
-      /* no-op; TODO: surface toast */
-    },
+    onError: () =>
+      toast.error("Couldn't assign those matches — please try again."),
   });
 
   if (q.isLoading) {
@@ -90,6 +98,8 @@ export function PersonMatchCandidates({
         selectable
         selectedIds={selected}
         onToggleSelect={toggle}
+        // No detail drawer on this page — a tile-body click toggles selection
+        // too (same as the corner checkbox), so the whole tile is a pick target.
         onOpen={toggle}
       />
 
