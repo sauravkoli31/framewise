@@ -8,9 +8,13 @@ from sqlalchemy.orm import Session
 from framewise.contracts.embeddings import l2_normalize, pack_embedding, unpack_embedding
 from framewise.db.models import Face, FaceCluster, FaceConstraint, Person
 from framewise.faces import cluster_config as cfg
-from framewise.faces.core import enforce_cannot_link, greedy_threshold_labels
+from framewise.faces.core import (
+    enforce_cannot_link,
+    greedy_threshold_labels,
+    two_stage_labels,
+)
 from framewise.faces.medoids import person_representatives
-from framewise.faces.similarity import load_face_matrix
+from framewise.faces.similarity import load_face_matrix_with_video
 
 
 def select_video_face_reps(embeddings, det_scores, quality_flags,
@@ -75,34 +79,38 @@ def assign_online(session: Session, video_id: int,
 def recluster(session: Session, *,
               min_cluster_size: int = cfg.HDBSCAN_MIN_CLUSTER_SIZE,
               threshold: float = cfg.CLUSTER_COS,
+              intra_threshold: float = cfg.INTRA_CLUSTER_COS,
               min_samples: int | None = cfg.HDBSCAN_MIN_SAMPLES) -> dict:
-    """Batch-cluster the currently-UNASSIGNED, quality-passing faces with
-    deterministic greedy centroid-threshold grouping into new provisional
-    Person + FaceCluster rows. Each face joins the existing group whose running
-    centroid it is most similar to (cosine >= `threshold`), else it seeds a new
-    group; membership is against the aggregate centroid, so distinct identities
-    are NOT chained the way HDBSCAN single-linkage did. Already-assigned faces (a
-    person_id is authoritative) are untouched, so this is incremental and
-    churn-free. Groups smaller than `min_cluster_size` are left unassigned as
-    noise (-1, needs_review). `min_samples` is accepted but unused (kept for
-    backward compatibility).
+    """Batch-cluster the currently-UNASSIGNED, quality-passing faces into new
+    provisional Person + FaceCluster rows using TWO-STAGE clustering. Stage 1
+    consolidates each video's faces at the lenient `intra_threshold` and averages
+    each per-video identity into one centroid; stage 2 clusters those per-video
+    centroids cross-video at `threshold` (greedy centroid-linkage). Per-video
+    averaging cancels per-frame drift (blur/angle/lighting) that previously split
+    one person into many clusters, while the cross-video step keeps distinct
+    identities apart (they are near-orthogonal in embedding space). Already-
+    assigned faces (a person_id is authoritative) are untouched, so this is
+    incremental and churn-free. Final clusters smaller than `min_cluster_size`
+    are left unassigned as noise (-1). `min_samples` is accepted but unused (kept
+    for backward compatibility).
 
     Honors CANNOT-link constraints: if two faces in the same group are marked
     CANNOT-link by a user review op (eject), one is moved to a fresh label so
     they land in different persons. Skips faces with ignored=True."""
-    ids, mat = load_face_matrix(session, Face.person_id.is_(None),
-                                Face.quality_flags == 0,
-                                Face.ignored == False)  # noqa: E712
+    ids, video_ids, mat = load_face_matrix_with_video(
+        session, Face.person_id.is_(None),
+        Face.quality_flags == 0,
+        Face.ignored == False)  # noqa: E712
     if len(ids) < min_cluster_size:
         return {"clustered": 0, "noise": len(ids)}
-    # Deterministic greedy centroid-threshold grouping: a face joins the group
-    # whose aggregate centroid it is most similar to iff cosine >= threshold,
-    # else seeds a new group. Membership against the centroid (not any single
-    # member) avoids the single-linkage chaining that previously merged distinct
-    # identities into one giant cluster. A single tight group still coalesces
-    # (single-person clips), and unrelated faces (cosine < threshold) stay
-    # separate or drop to noise (groups < min_cluster_size).
-    labels = greedy_threshold_labels(mat, threshold=threshold, min_cluster_size=min_cluster_size)
+    # Two-stage grouping: per-video consolidation at intra_threshold (averaged to
+    # one centroid per per-video identity), then cross-video greedy centroid-
+    # linkage at threshold. Membership against aggregate centroids (not any single
+    # member) avoids single-linkage chaining; the per-video average is what
+    # collapses the same person's many micro-clusters within a clip into one.
+    # Returns per-row labels (contiguous 0..K-1, -1 = noise) just like before.
+    labels = two_stage_labels(mat, video_ids, intra_threshold=intra_threshold,
+                              cross_threshold=threshold, min_cluster_size=min_cluster_size)
     # enforce CANNOT-link constraints (face ids -> row indices, then pure core)
     cl_pairs = session.execute(
         select(FaceConstraint.face_a, FaceConstraint.face_b)

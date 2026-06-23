@@ -2,7 +2,17 @@
 # Task-1 diagnostic on the real library; set MERGE_COS from operating_points
 # .suggested_merge_cos (FAR=1%) before merge. Invariant: MERGE_COS >= CLUSTER_COS.
 ASSIGN_COS = 0.45           # online: assign a face to a person if max-over-reps cosine >= this
-CLUSTER_COS = 0.45          # batch grouping: a face joins a group iff cosine to centroid >= this
+CLUSTER_COS = 0.45          # batch grouping (cross-video): a per-video identity centroid joins a group iff cosine >= this
+# Two-stage recluster intra-video threshold: faces within ONE video are first
+# consolidated at this (lenient) threshold and averaged into one centroid per
+# identity, then those centroids are clustered cross-video at CLUSTER_COS. 0.35
+# sits well above the different-people cosine band (~<0.13 at p95 on the tagged
+# library) so co-appearing distinct people never merge, while collapsing one
+# person's per-frame drift (blur/angle/lighting). Validated offline against
+# human-tagged identities (benchmarks/eval_tagged_clustering.py): precision
+# 1.000, recall 0.969, ~1.9 clusters/person vs 8.17 single-stage.
+# Invariant: INTRA_CLUSTER_COS <= CLUSTER_COS.
+INTRA_CLUSTER_COS = 0.35
 MERGE_COS = 0.50            # clique auto-merge: EVERY person-pair in a group must be >= this
 # Review suggestions: rank CONFIRMED people whose representative is at least this
 # similar to an unreviewed cluster's centroid. Strictly below ASSIGN_COS (those

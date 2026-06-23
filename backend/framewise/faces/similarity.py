@@ -19,6 +19,26 @@ def load_face_matrix(session: Session, *where) -> tuple[list[int], np.ndarray]:
     return ids, mat
 
 
+def load_face_matrix_with_video(
+    session: Session, *where
+) -> tuple[list[int], list[int], np.ndarray]:
+    """Like load_face_matrix, but also returns each face's video_id: returns
+    (ids, video_ids, matrix), parallel by row (ordered by Face.id). Used by the
+    two-stage recluster, whose intra-video stage groups faces by source video."""
+    stmt = (
+        select(Face.id, Face.video_id, Face.embedding)
+        .where(Face.embedding.is_not(None), *where)
+        .order_by(Face.id)
+    )
+    rows = session.execute(stmt).all()
+    if not rows:
+        return [], [], np.zeros((0, DIM), dtype=np.float32)
+    ids = [r[0] for r in rows]
+    video_ids = [r[1] for r in rows]
+    mat = np.stack([unpack_embedding(r[2]) for r in rows]).astype(np.float32)
+    return ids, video_ids, mat
+
+
 def cosine_to_refs(vec: np.ndarray, refs: np.ndarray) -> np.ndarray:
     """Cosine of a unit `vec` against each unit row of `refs` (M,DIM) -> (M,).
     Unit vectors => cosine == dot."""
