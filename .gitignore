@@ -45,3 +45,6 @@ benchmarks/results/
 # Benchmark datasets and model checkpoints (never commit real face data / weights)
 benchmarks/data/
 *.ckpt
+
+# Generated analysis artifacts
+/results/
