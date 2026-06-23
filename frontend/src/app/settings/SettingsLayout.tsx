@@ -9,10 +9,10 @@ const CATEGORIES = [
 ] as const;
 
 const navLink = ({ isActive }: { isActive: boolean }) =>
-  `flex items-center gap-2.5 whitespace-nowrap rounded-lg border-l-2 px-3 py-2 text-sm transition-colors ${
+  `flex items-center gap-2.5 whitespace-nowrap rounded-lg px-3 py-2 text-sm transition-colors ${
     isActive
-      ? "border-primary font-medium text-foreground"
-      : "border-transparent text-muted-foreground hover:bg-muted/50 hover:text-foreground"
+      ? "bg-primary/10 font-medium text-primary"
+      : "text-muted-foreground hover:bg-muted/50 hover:text-foreground"
   }`;
 
 export function SettingsLayout() {
@@ -21,7 +21,6 @@ export function SettingsLayout() {
       <aside className="md:w-[200px] md:shrink-0">
         <div className="md:sticky md:top-24">
           <div className="mb-4">
-            <p className="text-eyebrow mb-1">Configuration</p>
             <h1 className="font-display text-2xl font-bold tracking-tight">
               Settings
             </h1>
