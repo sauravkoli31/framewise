@@ -9,10 +9,10 @@ const CATEGORIES = [
 ] as const;
 
 const navLink = ({ isActive }: { isActive: boolean }) =>
-  `flex items-center gap-2.5 whitespace-nowrap rounded-lg px-3 py-2 text-sm transition-colors ${
+  `flex items-center gap-2.5 whitespace-nowrap rounded-lg border-l-2 px-3 py-2 text-sm transition-colors ${
     isActive
-      ? "bg-muted font-medium text-foreground"
-      : "text-muted-foreground hover:bg-muted/50 hover:text-foreground"
+      ? "border-primary font-medium text-foreground"
+      : "border-transparent text-muted-foreground hover:bg-muted/50 hover:text-foreground"
   }`;
 
 export function SettingsLayout() {
