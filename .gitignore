@@ -48,3 +48,8 @@ benchmarks/data/
 
 # Generated analysis artifacts
 /results/
+
+# Local agent/worktree scratch (machine-specific)
+.claude/worktrees/
+.claire/
+frontend/temp
