@@ -47,6 +47,84 @@ def greedy_threshold_labels(mat: np.ndarray, threshold: float, min_cluster_size:
     return labels
 
 
+def two_stage_labels(mat: np.ndarray, video_ids: list[int], *, intra_threshold: float,
+                     cross_threshold: float, min_cluster_size: int) -> list[int]:
+    """Two-stage face clustering. Stage 1: within each video, group rows with
+    greedy_threshold_labels(intra_threshold, min_cluster_size=1) -> per-video
+    'units'; each unit's embedding is the L2-normalized MEAN of its members
+    (averaging reduces per-frame noise). Stage 2: greedy_threshold_labels over
+    the UNIT centroids at cross_threshold -> unit->cluster; expand back to a
+    per-row label. A final cluster is kept iff its TOTAL member-row count >=
+    min_cluster_size, else its rows become noise (-1). Labels are contiguous
+    0..K-1 for kept clusters, -1 for noise. Deterministic for a fixed input
+    order (process videos in first-appearance order; rows keep their order)."""
+    n = len(mat)
+    if n == 0:
+        return []
+
+    # --- Stage 1: partition by video, run greedy within each video -----------
+    # Preserve first-appearance order of video ids.
+    seen_vids: list[int] = []
+    vid_to_rows: dict[int, list[int]] = {}
+    for row_idx, vid in enumerate(video_ids):
+        if vid not in vid_to_rows:
+            seen_vids.append(vid)
+            vid_to_rows[vid] = []
+        vid_to_rows[vid].append(row_idx)
+
+    # unit_id -> list of row indices
+    unit_rows: list[list[int]] = []
+    # for each row, its unit id
+    row_to_unit: list[int] = [-1] * n
+
+    for vid in seen_vids:
+        rows = vid_to_rows[vid]
+        submat = mat[rows]
+        intra_labels = greedy_threshold_labels(submat, intra_threshold, min_cluster_size=1)
+        # Group by intra label -> unit
+        intra_to_unit: dict[int, int] = {}
+        for local_i, lbl in enumerate(intra_labels):
+            if lbl not in intra_to_unit:
+                intra_to_unit[lbl] = len(unit_rows)
+                unit_rows.append([])
+            uid = intra_to_unit[lbl]
+            global_row = rows[local_i]
+            unit_rows[uid].append(global_row)
+            row_to_unit[global_row] = uid
+
+    # --- Stage 2: build unit centroids, cluster them cross-video --------------
+    n_units = len(unit_rows)
+    unit_mat = np.empty((n_units, mat.shape[1]), dtype=np.float32)
+    for uid, row_idxs in enumerate(unit_rows):
+        centroid = mat[row_idxs].mean(axis=0)
+        unit_mat[uid] = l2_normalize(centroid)
+
+    cross_labels = greedy_threshold_labels(unit_mat, cross_threshold, min_cluster_size=1)
+
+    # Map each row -> cross-cluster label of its unit
+    row_cross: list[int] = [cross_labels[row_to_unit[i]] for i in range(n)]
+
+    # --- Final min-size filter ------------------------------------------------
+    # Count total member rows per cross-cluster
+    from collections import Counter
+    cross_counts: Counter[int] = Counter(row_cross)
+    kept: dict[int, int] = {}
+    nxt = 0
+    for clabel, count in sorted(cross_counts.items()):
+        if clabel == -1:
+            continue
+        if count >= min_cluster_size:
+            kept[clabel] = nxt
+            nxt += 1
+
+    labels = [-1] * n
+    for i in range(n):
+        cl = row_cross[i]
+        if cl != -1 and cl in kept:
+            labels[i] = kept[cl]
+    return labels
+
+
 def enforce_cannot_link(labels: list[int], cannot_pairs: list[tuple[int, int]]) -> list[int]:
     """If two rows in the same non-noise group are CANNOT-linked, move the
     second to a fresh label so they land in different groups. Pairs are ROW
