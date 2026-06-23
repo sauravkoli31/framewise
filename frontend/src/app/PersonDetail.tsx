@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "../components/EmptyState";
+import { PersonMatchCandidates } from "../components/people/PersonMatchCandidates";
 import { MatchProgressBanner } from "../components/photos/MatchProgressBanner";
 import { PhotosPanel } from "../components/photos/PhotosPanel";
 import { ReviewMatchesModal } from "../components/photos/ReviewMatchesModal";
@@ -121,12 +122,11 @@ function PersonDetailInner() {
           </div>
         )}
 
-        {/* No reference empty state */}
+        {/* No reference photo → surface likely matches from this person's
+            existing video faces (confirmable), instead of a dead-end. The
+            Photos panel (right rail) still offers photo upload as well. */}
         {!hasReference && (
-          <EmptyState
-            title="No reference photo yet."
-            hint="Upload a reference photo to find more videos featuring this person."
-          />
+          <PersonMatchCandidates personId={personId} personName={person.name} />
         )}
 
         {/* Videos grid */}

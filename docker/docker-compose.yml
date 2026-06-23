@@ -39,6 +39,12 @@ services:
     volumes:
       - "${MEDIA_DIR:-./sample-media}:/media:ro"
       - framewise-data:/data
+      # --- Extra video sources (Immich-style external libraries) ---
+      # Mount each location into BOTH api and worker, then register the
+      # in-container path in Settings -> Sources. Local folder (read-only):
+      #   - "/host/path/to/Movies:/media/movies:ro"
+      # SMB/NAS via the CIFS volume declared in top-level volumes: below:
+      #   - "nas-media:/media/nas:ro"
     depends_on:
       db:
         condition: service_healthy
@@ -84,6 +90,12 @@ services:
     volumes:
       - "${MEDIA_DIR:-./sample-media}:/media:ro"
       - framewise-data:/data
+      # --- Extra video sources (Immich-style external libraries) ---
+      # Mount each location into BOTH api and worker, then register the
+      # in-container path in Settings -> Sources. Local folder (read-only):
+      #   - "/host/path/to/Movies:/media/movies:ro"
+      # SMB/NAS via the CIFS volume declared in top-level volumes: below:
+      #   - "nas-media:/media/nas:ro"
     depends_on:
       db:
         condition: service_healthy
@@ -122,3 +134,9 @@ services:
 volumes:
   framewise-data: {}
   framewise-pgdata: {}
+  # nas-media:
+  #   driver: local
+  #   driver_opts:
+  #     type: cifs
+  #     o: "username=${SMB_USER},password=${SMB_PASS},uid=10001,gid=10001,ro,vers=3.0"
+  #     device: "//nas.local/media"

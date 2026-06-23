@@ -1,4 +1,5 @@
 import json
+import os
 from datetime import datetime, timedelta, timezone
 from sqlalchemy import text
 from sqlalchemy.engine import Connection
@@ -119,8 +120,9 @@ def reclaim_orphans(conn: Connection, worker_id: str | None = None) -> int:
 
     The lease is set well above the longest job, so a LIVE job is never
     expired-reclaimed; the periodic call (worker_id=None) only frees genuine
-    orphans. (A heartbeat would be cleaner but SQLite's single writer is held by
-    long write-transaction handlers like detect_faces, so it can't renew mid-job.)
+    orphans. Long handlers (e.g. a big source scan over a slow network share)
+    extend their lease via `renew_lease` on a separate connection, so they keep
+    their claim across a walk that outlasts the base lease.
     """
     # Build the own-worker clause only when a worker_id is given. Passing a NULL
     # :wid (the periodic call) and testing `:wid IS NOT NULL` makes Postgres'
@@ -136,3 +138,18 @@ def reclaim_orphans(conn: Connection, worker_id: str | None = None) -> int:
     """), params)
     conn.commit()
     return res.rowcount
+
+
+def renew_lease(conn: Connection, job_id: int | None, lease_seconds: int | None = None) -> None:
+    """Extend a running job's lease (heartbeat) so a long handler isn't reclaimed
+    as an orphan. Self-commits on a fresh connection from the same engine so the
+    new lease_until is visible to reclaim_orphans immediately. No-op if job_id is None."""
+    if job_id is None:
+        return
+    if lease_seconds is None:
+        lease_seconds = int(os.environ.get("FRAMEWISE_JOB_LEASE_SECONDS", "1200"))
+    lease_until = (_utcnow() + timedelta(seconds=lease_seconds)).isoformat()
+    with conn.engine.connect() as c:
+        c.execute(text("UPDATE jobs SET lease_until=:l WHERE id=:i AND status='running'"),
+                  {"l": lease_until, "i": job_id})
+        c.commit()

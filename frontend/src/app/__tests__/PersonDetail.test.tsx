@@ -110,13 +110,24 @@ test("delete reference button calls delete API", async () => {
   await waitFor(() => expect(deleteCalled).toBe(true));
 });
 
-test("empty state renders when person has no references", async () => {
+test("no-reference person shows match-candidates section (no dead-end empty state)", async () => {
+  // PersonMatchCandidates fetches this person's likely-match clusters; with none,
+  // it shows a soft empty state — NOT the old 'upload a reference photo' dead-end.
+  server.use(
+    http.get("/api/clusters/review", () =>
+      HttpResponse.json({
+        ok: true,
+        data: { items: [], next_cursor: null, total: 0 },
+      }),
+    ),
+  );
   mockPersonEndpoint(PERSON_NO_REF);
   renderDetail(2);
 
   expect(
-    await screen.findByText(/no reference photo yet/i),
+    await screen.findByText(/no likely matches found in your videos yet/i),
   ).toBeInTheDocument();
+  expect(screen.queryByText(/no reference photo yet/i)).toBeNull();
 });
 
 test("shows 404 state when person not found", async () => {
