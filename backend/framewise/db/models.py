@@ -23,6 +23,11 @@ class Source(Base):
     type: Mapped[str] = mapped_column(String, default="local")
     status: Mapped[str] = mapped_column(String, default="idle")
     last_scanned_at: Mapped[datetime | None] = mapped_column(default=None)
+    # source_ops state-engine columns: lease-fenced owner/expiry/job for the
+    # serialized scan/rebuild/delete op currently claiming this source.
+    op_worker_id: Mapped[str | None] = mapped_column(String, default=None)
+    op_lease_until: Mapped[datetime | None] = mapped_column(default=None)
+    op_job_id: Mapped[int | None] = mapped_column(default=None)
 
 
 class Video(Base):
