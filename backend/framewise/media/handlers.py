@@ -10,7 +10,7 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
-from sqlalchemy import func, select, text
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from framewise.config import get_settings
@@ -21,12 +21,17 @@ from framewise.media import frames as frames_mod
 from framewise.media import probe as probe_mod
 from framewise.media import thumbnail as thumb_mod
 from framewise.jobs.logs import log_event
+from framewise.sources import source_ops
 from framewise.sources.rescan import tombstone_missing, upsert_video
-from framewise.sources.service import SOURCE_OP_LOCK_NS
 from framewise.sources.walk import discover_videos
 from framewise.worker.registry import register
 
 DATA_DIR = get_settings().data_dir
+
+# How long a SCANNING claim is leased through the source_ops engine. Scanning is
+# bounded (a directory walk + per-file upsert) but a slow NAS walk can take a while,
+# so lease generously; the orchestrator's reclaim sweep frees it if the worker dies.
+SCAN_LEASE_SECONDS = 600
 
 # Frames sampled evenly across each video, reused to build the on-demand hover
 # preview (the more frames, the smoother the loop). Tunable.
@@ -70,76 +75,235 @@ def _video_txn(ctx, video_id: int):
         s.close()
 
 
+class _SourceUnavailable(Exception):
+    """Raised by ``_scan_body`` when the source root is offline/unreadable or a
+    populated source suddenly yields 0 files (Guard 1 / Guard 2). The scan wrapper
+    catches it and parks the source in the terminal ``"unavailable"`` status WITHOUT
+    tombstoning — distinct from a real scan failure (which still releases to idle).
+    Carries the human-readable reason for the activity log."""
+
+    def __init__(self, reason: str):
+        super().__init__(reason)
+        self.reason = reason
+
+
+def _scan_body(s: Session, source_id: int) -> int:
+    """Master's scan WORK, factored out so the source_ops wrapper can run it in
+    three modes (claimed SCANNING / rebuild rescan / nothing). Runs INSIDE the
+    caller's transaction (the caller commits/rolls back + handles the status).
+
+    Preserves all of master's current scan logic:
+      * availability guard (offline/unreadable root) -> ``_SourceUnavailable``
+      * mass-tombstone guard (populated source yielding 0 files) -> ``_SourceUnavailable``
+      * path-based ``upsert_video`` returning ``(v, needs)``
+      * enqueue ``PROBE`` + ``HASH_VIDEO`` only for new/changed/pending videos
+      * lease heartbeat every ~60 s (now a fresh-connection renew is safe because the
+        state engine — not a txn-scoped advisory lock — provides serialization)
+      * ``tombstone_missing`` keyed on **abs_path**
+      * stamp ``last_scanned_at``
+
+    Returns the count of files walked. Does NOT write ``src.status`` — the lifecycle
+    status (idle/scanning) is owned by the source_ops engine via the wrapper's
+    claim/release. The only status this body asserts is the TERMINAL ``"unavailable"``
+    signal, surfaced as ``_SourceUnavailable`` for the wrapper to apply.
+    """
+    src = s.scalar(select(Source).where(Source.id == source_id))
+    if src is None:
+        raise RuntimeError("source not found")
+
+    # Guard 1 — Availability: if the source root is not a readable directory,
+    # the mount is offline or the path was never set up correctly. Do NOT run
+    # discovery or tombstone anything; signal unavailable and bail out.
+    root = Path(src.root_path)
+    if not root.is_dir() or not os.access(root, os.R_OK):
+        raise _SourceUnavailable(f"source path unavailable: {root}")
+
+    # Guard 2 — Mass-tombstone: count existing non-deleted videos BEFORE the walk
+    # so we can detect an offline/stale mount that yields 0 files while the library
+    # is already populated.
+    existing = s.scalar(select(func.count(Video.id)).where(
+        Video.source_id == src.id, Video.deleted == False)) or 0  # noqa: E712
+
+    seen: set[str] = set()  # abs_paths seen in this walk
+    n = 0
+    found_any = False
+    last_beat = time.monotonic()
+    job_id = getattr(_scan_body, "_job_id", None)  # set by the wrapper for heartbeat
+    conn = getattr(_scan_body, "_conn", None)
+    for path in discover_videos(root):
+        found_any = True
+        v, needs = upsert_video(s, src.id, path)
+        seen.add(v.abs_path)
+        n += 1
+        # Enqueue processing only for new/changed videos or ones still pending.
+        # Unchanged existing videos (needs=False, status≠pending) are left alone —
+        # their real content_hash is preserved; they must NOT be re-hashed/re-probed.
+        if needs or v.status == VideoStatus.PENDING.value:
+            q.enqueue(s, JobType.PROBE, {"video_id": v.id}, priority=10)
+            q.enqueue(s, JobType.HASH_VIDEO, {"video_id": v.id}, priority=200)
+        if conn is not None and time.monotonic() - last_beat > 60:
+            # Heartbeat the job lease (on the raw connection) so a long scan is not
+            # reclaimed mid-walk. Unlike master, the scan no longer holds a
+            # txn-scoped PG advisory lock (the source_ops claim — committed BEFORE
+            # this body runs — is the serialization mechanism), so renewing here is
+            # safe and does not release any mutual-exclusion lock.
+            q.renew_lease(conn, job_id)
+            last_beat = time.monotonic()
+
+    if not found_any and existing:
+        # Guard 2 — populated source yielded nothing → almost certainly an
+        # offline/empty mount, not a real mass-deletion. Do NOT tombstone.
+        raise _SourceUnavailable(
+            "source yielded 0 files but has existing videos — skipping tombstone "
+            "(likely offline mount)")
+
+    tombstone_missing(s, src.id, seen)
+    src.last_scanned_at = datetime.now(timezone.utc)
+    return n
+
+
+# --- src.status vs op-state reconciliation -----------------------------------
+# DECISION: the source_ops state engine (`sources.status`) is the SINGLE source of
+# truth for a source's lifecycle. ``claim(SCAN)`` writes "scanning"; ``release_to_idle``
+# writes "idle". ``_scan_body`` therefore does NOT write the idle/scanning status —
+# it only does work and stamps last_scanned_at. master's pre-port code wrote
+# src.status="idle"/"scanning" directly AND (later) gained the op engine; keeping both
+# would have them fighting. The one status outside the op-state machine is the TERMINAL
+# "unavailable" (an offline mount): _scan_body raises _SourceUnavailable and the wrapper
+# parks the row at "unavailable" + clears op fields (no release-to-idle), so a re-scan
+# can re-claim from there. master's PG advisory-lock scan↔purge mutual exclusion is
+# REMOVED — the state engine (a SCANNING claim refuses concurrent ops) supersedes it.
+
+
 @register(JobType.SCAN_SOURCE)
 def scan_source(payload, ctx):
-    with Session(bind=ctx["conn"]) as s:
-        # Peer of purge_source's lock (see SOURCE_OP_LOCK_NS): a delete/rebuild for
-        # this source can't run while we upsert its videos, and once a delete has
-        # committed this scan sees no source and exits cleanly below.
-        if s.bind.dialect.name == "postgresql":
-            s.execute(text("SELECT pg_advisory_xact_lock(:ns, :sid)"),
-                      {"ns": SOURCE_OP_LOCK_NS, "sid": payload["source_id"]})
-        src = s.scalar(select(Source).where(Source.id == payload["source_id"]))
-        if src is None:
-            raise RuntimeError("source not found")
+    """Serialized through source_ops. A scan claims SCANNING from IDLE, runs the
+    scan body, and releases; while the source is busy with a CONFLICTING op (delete
+    or the destructive REBUILD_PURGING phase, or another scan already running) it
+    NO-OPS so it never double-processes or races a purge. During a rebuild's own
+    rescan (REBUILD_RESCANNING) it runs the scan body WITHOUT claiming — the rebuild
+    op already owns the source's lease, and the scan is that op's sub-step."""
+    source_id = payload["source_id"]
+    worker_id = ctx.get("worker_id")
+    job_id = ctx.get("job_id")
+    conn = ctx["conn"]
 
-        # Guard 1 — Availability: if the source root is not a readable directory,
-        # the mount is offline or the path was never set up correctly.  Do NOT
-        # run discovery or tombstone anything; just mark unavailable and bail out.
-        root = Path(src.root_path)
-        if not root.is_dir() or not os.access(root, os.R_OK):
-            src.status = "unavailable"
-            s.commit()
-            log_event(ctx["conn"], "scan_source",
-                      f"source path unavailable: {root}", job_id=ctx.get("job_id"))
+    with Session(bind=conn) as s:
+        try:
+            state, _ = source_ops.current_op(s, source_id)
+        except ValueError:
+            # Source was deleted before this scan ran — nothing to do.
+            log_event(conn, "scan_source", f"source {source_id} gone; no-op",
+                      job_id=job_id)
             return
 
-        # Guard 2 — Mass-tombstone: count existing non-deleted videos BEFORE the
-        # walk so we can detect an offline/stale mount that yields 0 files while
-        # the library is already populated.
-        existing = s.scalar(select(func.count(Video.id)).where(
-            Video.source_id == src.id, Video.deleted == False)) or 0  # noqa: E712
-
-        seen: set[str] = set()  # abs_paths seen in this walk
-        n = 0
-        found_any = False
-        last_beat = time.monotonic()
-        for path in discover_videos(root):
-            found_any = True
-            v, needs = upsert_video(s, src.id, path)
-            seen.add(v.abs_path)
-            n += 1
-            # Enqueue processing only for new/changed videos or ones still
-            # pending. Unchanged existing videos (needs=False, status≠pending)
-            # are left alone — their real content_hash is preserved and they
-            # must NOT be re-hashed or re-probed.
-            if needs or v.status == VideoStatus.PENDING.value:
-                q.enqueue(s, JobType.PROBE, {"video_id": v.id}, priority=10)
-                q.enqueue(s, JobType.HASH_VIDEO, {"video_id": v.id}, priority=200)
-            if time.monotonic() - last_beat > 60:
-                # Heartbeat the lease (on a separate connection) so a long scan
-                # is not reclaimed mid-walk. We deliberately do NOT commit the
-                # scan session here: the whole scan stays one transaction so the
-                # PG advisory lock (scan<->purge/rebuild mutual exclusion) is
-                # held for the entire walk — a mid-loop commit would release it.
-                q.renew_lease(ctx["conn"], ctx.get("job_id"))
-                last_beat = time.monotonic()
-
-        if not found_any and existing:
-            # Guard 2 — populated source yielded nothing → almost certainly an
-            # offline/empty mount, not a real mass-deletion. Do NOT tombstone.
-            src.status = "unavailable"
+        if state == source_ops.SourceState.REBUILD_RESCANNING:
+            # The rebuild orchestrator owns the op; run the rescan sub-step in place
+            # without claiming/releasing the source.
+            try:
+                n = _run_scan_body(s, source_id, conn=conn, job_id=job_id)
+            except _SourceUnavailable as exc:
+                # Don't tombstone or hijack the rebuild op; just record + leave it
+                # for the orchestrator's next poll.
+                s.rollback()
+                log_event(conn, "scan_source", exc.reason, job_id=job_id)
+                return
             s.commit()
-            log_event(ctx["conn"], "scan_source",
-                      "source yielded 0 files but has existing videos — skipping tombstone "
-                      "(likely offline mount)", job_id=ctx.get("job_id"))
+            log_event(conn, "scan_source",
+                      f"discovered {n} video(s) (rebuild rescan)", job_id=job_id)
             return
 
-        tombstone_missing(s, src.id, seen)
-        src.status = "idle"
-        src.last_scanned_at = datetime.now(timezone.utc)
+        if state != source_ops.SourceState.IDLE:
+            # DELETING / REBUILD_PURGING / SCANNING -> a conflicting op holds the
+            # source. Defer (no-op); a re-enqueued scan after release picks it up.
+            log_event(conn, "scan_source",
+                      f"source {source_id} busy ({state.value}); deferred",
+                      job_id=job_id)
+            return
+
+        # IDLE -> claim SCANNING via the engine, run, release. A None worker_id
+        # would claim with op_worker_id=NULL, and release_to_idle's
+        # `WHERE op_worker_id=:wid` guard would then never match -> the source wedges
+        # in SCANNING. Refuse it before claiming. The claim commits so it is durable
+        # and the guard serializes concurrent claimers.
+        if worker_id is None:
+            raise ValueError("scan_source requires a non-None worker_id to claim")
+        if not source_ops.claim(s, source_id, source_ops.SourceEvent.SCAN,
+                                worker_id=worker_id, job_id=job_id,
+                                lease_seconds=SCAN_LEASE_SECONDS):
+            # Lost the race to another worker's claim — defer.
+            s.commit()
+            log_event(conn, "scan_source",
+                      f"source {source_id} claim lost; deferred", job_id=job_id)
+            return
         s.commit()
-    log_event(ctx["conn"], "scan_source", f"discovered {n} video(s)", job_id=ctx.get("job_id"))
+
+    # Scan in a fresh transaction so the claim is durably committed first. On SQLite
+    # one connection is ONE transaction, so the scan session MUST be fully rolled
+    # back + closed before the release session (same connection) runs — otherwise
+    # committing the release would flush the failed scan's uncommitted partial
+    # writes. We therefore release in code that runs only AFTER the scan session has
+    # exited its `with` (committed on success, rolled back on error/unavailable).
+    scan_error: Exception | None = None
+    unavailable: _SourceUnavailable | None = None
+    n = 0
+    try:
+        with Session(bind=conn) as s:
+            try:
+                n = _run_scan_body(s, source_id, conn=conn, job_id=job_id)
+                s.commit()
+            except _SourceUnavailable as exc:
+                # Offline mount / mass-tombstone guard tripped: discard any partial
+                # work, then park the source at the terminal "unavailable" status
+                # below (NOT release-to-idle), so it isn't mistaken for healthy-idle.
+                s.rollback()
+                unavailable = exc
+            except Exception:
+                # Discard the failed scan's partial writes BEFORE the release runs
+                # (the engine release must not commit them on this shared conn).
+                s.rollback()
+                raise
+    except Exception as exc:  # noqa: BLE001 — recorded, re-raised after release
+        scan_error = exc
+
+    if unavailable is not None:
+        # Park at terminal "unavailable" + clear op fields (only if we still own it),
+        # so a later re-scan can re-claim from there. This is the ONE status outside
+        # the op-state machine (see the reconciliation note above).
+        with Session(bind=conn) as us:
+            us.execute(
+                Source.__table__.update()
+                .where(Source.id == source_id, Source.op_worker_id == worker_id)
+                .values(status="unavailable", op_worker_id=None,
+                        op_lease_until=None, op_job_id=None))
+            us.commit()
+        log_event(conn, "scan_source", unavailable.reason, job_id=job_id)
+        return
+
+    # Always release the SCANNING claim we own (even on error) so a failed scan
+    # doesn't wedge the source; the job itself still fails via run_once below. The
+    # scan session is fully closed here, so this commit is on a clean transaction.
+    with Session(bind=conn) as rs:
+        source_ops.release_to_idle(rs, source_id, worker_id=worker_id)
+        rs.commit()
+
+    if scan_error is not None:
+        raise scan_error
+    log_event(conn, "scan_source", f"discovered {n} video(s)", job_id=job_id)
+
+
+def _run_scan_body(s: Session, source_id: int, *, conn, job_id) -> int:
+    """Thin shim that hands the connection + job_id to ``_scan_body`` for its lease
+    heartbeat without widening the body's signature (tests monkeypatch the
+    two-arg ``_scan_body(s, source_id)`` directly, so we keep that signature pure
+    and stash the heartbeat handles as attributes for the duration of the call)."""
+    _scan_body._conn = conn  # type: ignore[attr-defined]
+    _scan_body._job_id = job_id  # type: ignore[attr-defined]
+    try:
+        return _scan_body(s, source_id)
+    finally:
+        _scan_body._conn = None  # type: ignore[attr-defined]
+        _scan_body._job_id = None  # type: ignore[attr-defined]
 
 
 @register(JobType.PROBE)

@@ -29,6 +29,7 @@ class CardStatus(str, Enum):
 
 class JobType(str, Enum):
     SCAN_SOURCE = "scan_source"
+    REBUILD_SOURCE = "rebuild_source"  # async, resume-by-state source rebuild
     PROBE = "probe"
     THUMBNAIL = "thumbnail"
     SAMPLE_FRAMES = "sample_frames"

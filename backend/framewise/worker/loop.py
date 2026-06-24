@@ -29,7 +29,8 @@ def run_once(conn: Connection, worker_id: str,
     try:
         if handler is None:
             raise RuntimeError(f"no handler for {job['type']}")
-        handler(job["payload"], {"conn": conn, "job_id": job["id"], "video_id": vid})
+        handler(job["payload"], {"conn": conn, "job_id": job["id"], "video_id": vid,
+                                 "worker_id": worker_id})
         q.complete(conn, job["id"])
         dt = (datetime.now(timezone.utc) - t0).total_seconds()
         log_event(conn, job["type"], f"done in {dt:.1f}s", job_id=job["id"], video_id=vid)
