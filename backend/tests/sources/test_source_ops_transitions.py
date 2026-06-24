@@ -15,6 +15,11 @@ LEGAL = [
     (S.IDLE, E.REBUILD, S.REBUILD_PURGING),
     (S.IDLE, E.SCAN, S.SCANNING),
     (S.IDLE, E.DELETE, S.DELETING),
+    # UNAVAILABLE is a non-busy parking state: a rescan recovers it, a delete may
+    # proceed, and a rebuild can re-claim it (C3).
+    (S.UNAVAILABLE, E.REBUILD, S.REBUILD_PURGING),
+    (S.UNAVAILABLE, E.SCAN, S.SCANNING),
+    (S.UNAVAILABLE, E.DELETE, S.DELETING),
     (S.REBUILD_PURGING, E.PURGE_PROGRESS, S.REBUILD_PURGING),
     (S.REBUILD_PURGING, E.PURGE_DONE, S.REBUILD_RESCANNING),
     (S.REBUILD_RESCANNING, E.VIDEOS_READY, S.IDLE),
@@ -56,5 +61,7 @@ def test_enum_values_are_the_status_strings():
     assert SourceState.DELETING.value == "deleting"
     assert SourceState.REBUILD_PURGING.value == "rebuild_purging"
     assert SourceState.REBUILD_RESCANNING.value == "rebuild_rescanning"
+    # The offline-mount parking state is now a first-class status (C3).
+    assert SourceState.UNAVAILABLE.value == "unavailable"
     # str-Enum: the value compares equal to the bare string (DB round-trips).
     assert SourceState.IDLE == "idle"

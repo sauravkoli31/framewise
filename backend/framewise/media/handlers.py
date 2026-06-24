@@ -213,15 +213,20 @@ def scan_source(payload, ctx):
                       f"discovered {n} video(s) (rebuild rescan)", job_id=job_id)
             return
 
-        if state != source_ops.SourceState.IDLE:
+        if state not in source_ops.NON_BUSY_STATES:
             # DELETING / REBUILD_PURGING / SCANNING -> a conflicting op holds the
             # source. Defer (no-op); a re-enqueued scan after release picks it up.
+            # IDLE and UNAVAILABLE are non-busy: both fall through to a claim so a
+            # rescan can recover an offline-mount (UNAVAILABLE) source (C3).
             log_event(conn, "scan_source",
                       f"source {source_id} busy ({state.value}); deferred",
                       job_id=job_id)
             return
 
-        # IDLE -> claim SCANNING via the engine, run, release. A None worker_id
+        # IDLE / UNAVAILABLE -> claim SCANNING via the engine, run, release. The
+        # claim attempts both non-busy states, so an UNAVAILABLE source recovers:
+        # a successful scan releases it to IDLE; if still unreadable it re-parks at
+        # UNAVAILABLE below. A None worker_id
         # would claim with op_worker_id=NULL, and release_to_idle's
         # `WHERE op_worker_id=:wid` guard would then never match -> the source wedges
         # in SCANNING. Refuse it before claiming. The claim commits so it is durable

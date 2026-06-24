@@ -37,6 +37,30 @@ def test_delete_source_endpoint(monkeypatch, tmp_path):
         get_engine.cache_clear()
 
 
+def test_delete_unavailable_source(monkeypatch, tmp_path):
+    """C3: a source parked at status='unavailable' (offline mount) must be
+    DELETABLE. UNAVAILABLE is a non-busy claimable state, so DELETING claims from
+    it (the port's IDLE-only claim wrongly returned 409 source_busy)."""
+    client, eng = _client(monkeypatch, tmp_path); h = {"origin": "http://localhost"}
+    try:
+        with make_session_factory(eng)() as s:
+            src = Source(label="off", root_path="/a", status="unavailable")
+            s.add(src); s.flush()
+            s.add(Video(source_id=src.id, abs_path="/a/v", content_hash="h",
+                        filename="a.mp4"))
+            s.commit()
+            sid = src.id
+        r = client.request("DELETE", f"/api/sources/{sid}", headers=h)
+        assert r.status_code == 200, (
+            f"unavailable source must be deletable, got {r.status_code}: {r.text}")
+        assert r.json()["data"]["deleted"] is True
+        with make_session_factory(eng)() as s:
+            assert s.get(Source, sid) is None
+            assert s.scalar(select(func.count()).select_from(Video)) == 0
+    finally:
+        get_engine.cache_clear()
+
+
 def test_rebuild_endpoint(monkeypatch, tmp_path):
     """The rebuild endpoint is now ASYNC: a typed-confirm gate, then it claims
     REBUILD_PURGING and enqueues the REBUILD_SOURCE orchestrator (202). The purge +

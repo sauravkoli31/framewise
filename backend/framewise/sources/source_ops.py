@@ -24,12 +24,30 @@ def _utcnow() -> datetime:
 
 class SourceState(str, Enum):
     """The flat source status — the value IS the string stored in `sources.status`.
-    Every non-IDLE state means "busy — serialize."."""
+
+    The op-state machine has two NON-BUSY (claimable) states and the rest busy:
+      * ``IDLE`` — healthy, no op in flight.
+      * ``UNAVAILABLE`` — TERMINAL "offline mount" parking state written by
+        ``scan_source`` when the root is unreadable / a populated source yields 0
+        files (see ``media.handlers`` reconciliation note). It is NOT busy: a rescan
+        can re-claim it to recover (re-run discovery; recover to IDLE when the mount
+        returns) and a DELETE can proceed from it. ``NON_BUSY_STATES`` enumerates
+        both so the claim/CAS paths treat them uniformly.
+    Every other state means "busy — serialize."
+    """
     IDLE = "idle"
+    UNAVAILABLE = "unavailable"
     SCANNING = "scanning"
     DELETING = "deleting"
     REBUILD_PURGING = "rebuild_purging"
     REBUILD_RESCANNING = "rebuild_rescanning"
+
+
+# The non-busy (claimable) states. A SCAN or DELETE may be claimed from EITHER of
+# these; everything else is a busy op that must serialize. ``claim`` walks these in
+# order so an UNAVAILABLE source recovers via a rescan and can be deleted.
+NON_BUSY_STATES: tuple["SourceState", ...] = (
+    SourceState.IDLE, SourceState.UNAVAILABLE)
 
 
 class SourceEvent(str, Enum):
@@ -50,6 +68,15 @@ class SourceEvent(str, Enum):
 # only ever leaves a row in a valid state — removal is the caller's concern).
 _TRANSITIONS: dict[SourceState, dict[SourceEvent, SourceState]] = {
     SourceState.IDLE: {
+        SourceEvent.REBUILD: SourceState.REBUILD_PURGING,
+        SourceEvent.SCAN: SourceState.SCANNING,
+        SourceEvent.DELETE: SourceState.DELETING,
+    },
+    # An UNAVAILABLE (offline-mount) source is re-claimable: a rescan recovers it
+    # (re-run discovery; back to IDLE when the mount returns) and a delete may
+    # proceed from it. REBUILD is allowed too (it claims REBUILD_PURGING) so a
+    # wedged-unavailable source isn't permanently un-rebuildable. (C3)
+    SourceState.UNAVAILABLE: {
         SourceEvent.REBUILD: SourceState.REBUILD_PURGING,
         SourceEvent.SCAN: SourceState.SCANNING,
         SourceEvent.DELETE: SourceState.DELETING,
@@ -126,16 +153,27 @@ def try_transition(session: Session, source_id: int, expected: SourceState,
 
 def claim(session: Session, source_id: int, event: SourceEvent, *,
           worker_id: str, job_id: int | None, lease_seconds: int) -> bool:
-    """Initial claim of an IDLE source for `event` (REBUILD/SCAN/DELETE). Computes
-    the target via the transition table and runs the guarded transition with
-    expected=IDLE. Returns False if the event has no legal transition from IDLE or
-    the source is busy/lost-the-race. Does NOT commit."""
-    target = next_state(SourceState.IDLE, event)
-    if target is None:
-        return False
-    return try_transition(session, source_id, SourceState.IDLE, target,
+    """Initial claim of a NON-BUSY source for `event` (REBUILD/SCAN/DELETE).
+
+    A source is claimable from either non-busy state — ``IDLE`` (healthy) or
+    ``UNAVAILABLE`` (offline-mount parking). We try each in ``NON_BUSY_STATES``
+    order via the guarded CAS: the first whose transition is legal AND whose
+    expected status matches the row wins (recovery from UNAVAILABLE, C3). Returns
+    False if the event has no legal transition from any non-busy state, or the
+    source is busy / lost the race. Does NOT commit.
+
+    Each attempt is one atomic guarded UPDATE keyed on `status=:expected`, so at
+    most one attempt can match (the row is in exactly one state) — there is no
+    double-claim risk from trying both."""
+    for expected in NON_BUSY_STATES:
+        target = next_state(expected, event)
+        if target is None:
+            continue
+        if try_transition(session, source_id, expected, target,
                           worker_id=worker_id, job_id=job_id,
-                          lease_seconds=lease_seconds)
+                          lease_seconds=lease_seconds):
+            return True
+    return False
 
 
 def release_to_idle(session: Session, source_id: int, *, worker_id: str) -> bool:

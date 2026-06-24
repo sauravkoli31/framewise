@@ -374,5 +374,9 @@ def _reenqueue_self(session: Session, source_id: int, *, job_id: int | None,
     payload: dict = {"source_id": source_id, "mode": "rescan"}
     if next_poll_at is not None:
         payload["next_poll_at"] = next_poll_at
+    # Source-scoped coalesce (I4): a continuation for THIS source collapses against
+    # an already-queued tick for the SAME source, but never stalls another source's
+    # concurrent REBUILD_SOURCE continuation.
     q.enqueue_coalesced(
-        session, JobType.REBUILD_SOURCE, payload, priority=5)
+        session, JobType.REBUILD_SOURCE, payload, priority=5,
+        scope_source_id=source_id)

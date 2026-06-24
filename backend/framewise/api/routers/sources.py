@@ -69,8 +69,9 @@ def post_source(sub_path: str = Body(..., embed=True),
             # discovers + processes the source's videos without a manual rescan.
             # Coalesced so it routes through the same single-scan path as a manual
             # rescan; the scan_source handler then serializes via source_ops.
+            # Source-scoped (I4) so it never collapses against another source's scan.
             q.enqueue_coalesced(s, JobType.SCAN_SOURCE, {"source_id": src.id},
-                                priority=5)
+                                priority=5, scope_source_id=src.id)
             s.commit()
             return ok(_out(src))
         except SourceError as exc:
@@ -96,8 +97,9 @@ def rescan(source_id: int):
                                 status_code=404)
         # Coalesce: collapse a burst of rescan requests into a single queued scan;
         # the scan_source handler serializes the actual run via source_ops.
+        # Source-scoped (I4) so a queued scan for source A never drops source B's.
         q.enqueue_coalesced(s, JobType.SCAN_SOURCE, {"source_id": source_id},
-                            priority=5)
+                            priority=5, scope_source_id=source_id)
         s.commit()
     return ok({"queued": True})
 
