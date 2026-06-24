@@ -11,6 +11,7 @@ import type {
   MlConfigTestResult,
   Person,
   ProgressSnapshot,
+  RebuildProgress,
   ReferenceDetail,
   ReviewQueueResponse,
   SearchStatus,
@@ -235,9 +236,15 @@ export function rescanSource(id: number) {
   // incremental: pick up new/deleted files
   return apiPost<{ queued: boolean }>(`/sources/${id}/rescan`);
 }
-export function rebuildSource(id: number) {
-  // destructive: purge + scan from scratch
-  return apiPost<{ rebuilt: boolean }>(`/sources/${id}/rebuild`);
+export function rebuildSource(id: number, confirm: string) {
+  // destructive: purge + re-scan; backend requires confirm=="REBUILD"
+  return apiPost<{ job_id: number; status: string; already?: boolean }>(
+    `/sources/${id}/rebuild`,
+    { mode: "rescan", confirm },
+  );
+}
+export function fetchRebuildProgress(id: number) {
+  return apiGet<RebuildProgress>(`/sources/${id}/rebuild`);
 }
 export function deleteSource(id: number) {
   return apiDelete<{ deleted: boolean }>(`/sources/${id}`);

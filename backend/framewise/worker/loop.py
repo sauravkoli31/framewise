@@ -29,7 +29,8 @@ def run_once(conn: Connection, worker_id: str,
     try:
         if handler is None:
             raise RuntimeError(f"no handler for {job['type']}")
-        handler(job["payload"], {"conn": conn, "job_id": job["id"], "video_id": vid})
+        handler(job["payload"], {"conn": conn, "job_id": job["id"], "video_id": vid,
+                                 "worker_id": worker_id})
         q.complete(conn, job["id"])
         dt = (datetime.now(timezone.utc) - t0).total_seconds()
         log_event(conn, job["type"], f"done in {dt:.1f}s", job_id=job["id"], video_id=vid)
@@ -70,13 +71,17 @@ def worker_tick(engine, worker_id: str, health,
 
 def run_forever(engine, worker_id: str, idle_sleep: float = 0.5,
                 reclaim_interval: float = 60.0,
-                reap_interval: float = 3600.0) -> None:
+                reap_interval: float = 3600.0,
+                gc_interval: float = 3600.0) -> None:
     from sqlalchemy.orm import Session
 
+    from framewise.config import get_settings
     from framewise.faces.reference_reaper import (
         reap_old_searches,
         reap_unattached_references,
     )
+    from framewise.sources import source_ops
+    from framewise.sources.artifact_gc import sweep_orphan_artifacts
     from framewise.worker.health import RemoteHealth
 
     # On startup, reclaim genuine orphans AND any job still 'running' under this
@@ -87,12 +92,22 @@ def run_forever(engine, worker_id: str, idle_sleep: float = 0.5,
     now = time.monotonic()
     last_reclaim = now
     last_reap = now
+    last_gc = now
     while True:
         # Periodically free expired-lease orphans (e.g. a crashed worker that
         # never restarts). Expired-only, so a live long job is never touched.
+        # Reclaim stuck SOURCE ops on the same cadence (C2): a crashed scan/delete/
+        # rebuild whose lease expired is reset/unfenced so the source isn't wedged
+        # forever (mirrors the job-orphan sweep). Best-effort — never crash the loop.
         if time.monotonic() - last_reclaim >= reclaim_interval:
             with engine.connect() as conn:
                 q.reclaim_orphans(conn)
+            try:
+                with engine.connect() as conn, Session(bind=conn) as s:
+                    source_ops.reclaim_stale_ops(s)
+                    s.commit()
+            except Exception:  # noqa: BLE001 - reclaim must not stop the worker
+                pass
             last_reclaim = time.monotonic()
         # Periodically prune abandoned (unconfirmed) reference uploads + their
         # artifacts. Short-lived session; best-effort (never crash the loop).
@@ -105,5 +120,16 @@ def run_forever(engine, worker_id: str, idle_sleep: float = 0.5,
             except Exception:  # noqa: BLE001 - reaping must not stop the worker
                 pass
             last_reap = time.monotonic()
+        # Periodically reclaim orphaned artifact FILES on disk (C1) — the disk-side
+        # complement to the set-based row purge. One bounded kind per call (round-
+        # robin), guarded so it can never kill the loop. Hourly per its docstring.
+        if time.monotonic() - last_gc >= gc_interval:
+            try:
+                with engine.connect() as conn, Session(bind=conn) as s:
+                    sweep_orphan_artifacts(s, get_settings().data_dir)
+                    s.commit()
+            except Exception:  # noqa: BLE001 - GC must not stop the worker
+                pass
+            last_gc = time.monotonic()
         if not worker_tick(engine, worker_id, health):
             time.sleep(idle_sleep)

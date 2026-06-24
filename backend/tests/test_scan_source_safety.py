@@ -264,3 +264,45 @@ def test_unchanged_existing_video_no_probe_no_hash(tmp_path):
         assert vid.status == "ready"
         assert vid.content_hash == "realhashrealhash"
         assert vid.deleted is False
+
+
+# ── (f) C3: rescanning an UNAVAILABLE source whose mount returned recovers it ─
+
+def test_rescan_recovers_unavailable_source(tmp_path):
+    """A source parked at status='unavailable' (offline mount) whose root is now a
+    readable directory with files must RE-CLAIM and recover on rescan: discovery
+    re-runs and the source releases back to 'idle' (C3 — master recovered it; the
+    port wedged it because 'unavailable' wasn't a claimable state)."""
+    eng, Session = _setup(tmp_path)
+    srcdir = tmp_path / "media"
+    srcdir.mkdir()
+    live_file = srcdir / "live.mp4"
+    live_file.write_bytes(b"\x00" * 64)
+
+    with Session() as s:
+        # Seed the source ALREADY parked at 'unavailable' (a prior offline scan).
+        src = Source(label="recovered", root_path=str(srcdir), status="unavailable")
+        s.add(src); s.flush()
+        src_id = src.id
+        q.enqueue(s, JobType.SCAN_SOURCE, {"source_id": src_id})
+        s.commit()
+
+    # Run only the SCAN_SOURCE job (downstream PROBE etc. are irrelevant here).
+    with eng.connect() as conn:
+        run_once(conn, "w-test")
+
+    with Session() as s:
+        src = s.get(Source, src_id)
+        assert src.status == "idle", (
+            f"unavailable source must recover to 'idle' on a healthy rescan, "
+            f"got '{src.status}'"
+        )
+        # Discovery actually re-ran: the live file is now a non-deleted Video.
+        live_count = s.scalar(
+            select(func.count(Video.id)).where(
+                Video.source_id == src_id,
+                Video.abs_path == str(live_file),
+                Video.deleted == False,  # noqa: E712
+            )
+        )
+        assert live_count == 1, "rescan of recovered mount must upsert discovered files"

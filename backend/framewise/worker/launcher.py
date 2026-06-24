@@ -22,6 +22,7 @@ from framewise.media import handlers as media_handlers  # noqa: F401 (media pipe
 from framewise.faces import handlers as faces_handlers  # noqa: F401 (DETECT_FACES)
 from framewise.faces import reference_handler  # noqa: F401 (EMBED_REFERENCE)
 from framewise.faces import reference_search_handler  # noqa: F401 (MATCH_REFERENCE)
+from framewise.sources import rebuild_handler  # noqa: F401 (REBUILD_SOURCE orchestrator)
 
 
 def worker_id() -> str:

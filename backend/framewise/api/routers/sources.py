@@ -1,17 +1,25 @@
 from fastapi import APIRouter, Body
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
+from sqlalchemy import func, select, text
 
 from framewise.api.deps import get_engine
 from framewise.config import get_settings
-from framewise.contracts.enums import JobType
+from framewise.contracts.enums import JobType, VideoStatus
 from framewise.contracts.envelope import error, ok
-from framewise.db.models import Source
+from framewise.db.models import Source, Video
 from framewise.db.session import make_session_factory
 from framewise.jobs import queue as q
-from framewise.sources.service import SourceError, add_source, list_sources, purge_source
+from framewise.sources import source_ops
+from framewise.sources.purge import purge_source_derived
+from framewise.sources.service import SourceError, add_source, list_sources
 
 router = APIRouter()
+
+# Lease for the synchronous DELETE's DELETING claim. The delete runs to completion
+# in the request, but the lease lets the stale-op reclaim free a source whose
+# request died mid-delete (the chunked purge is resumable).
+_DELETE_LEASE_SECONDS = 600
 
 
 class SourceOut(BaseModel):
@@ -59,7 +67,11 @@ def post_source(sub_path: str = Body(..., embed=True),
             src = add_source(s, sub_path, label, roots=roots)
             # Auto-start processing: enqueue an initial scan so the worker
             # discovers + processes the source's videos without a manual rescan.
-            q.enqueue(s, JobType.SCAN_SOURCE, {"source_id": src.id}, priority=5)
+            # Coalesced so it routes through the same single-scan path as a manual
+            # rescan; the scan_source handler then serializes via source_ops.
+            # Source-scoped (I4) so it never collapses against another source's scan.
+            q.enqueue_coalesced(s, JobType.SCAN_SOURCE, {"source_id": src.id},
+                                priority=5, scope_source_id=src.id)
             s.commit()
             return ok(_out(src))
         except SourceError as exc:
@@ -83,39 +95,223 @@ def rescan(source_id: int):
         if not found:
             return JSONResponse(error("source_not_found", "no such source"),
                                 status_code=404)
-        q.enqueue(s, JobType.SCAN_SOURCE, {"source_id": source_id}, priority=5)
+        # Coalesce: collapse a burst of rescan requests into a single queued scan;
+        # the scan_source handler serializes the actual run via source_ops.
+        # Source-scoped (I4) so a queued scan for source A never drops source B's.
+        q.enqueue_coalesced(s, JobType.SCAN_SOURCE, {"source_id": source_id},
+                            priority=5, scope_source_id=source_id)
         s.commit()
     return ok({"queued": True})
 
 
-@router.delete("/sources/{source_id}",
-               responses={404: {"description": "Source not found"}})
-def delete_source(source_id: int):
+@router.post("/sources/{source_id}/force-clear",
+             responses={404: {"description": "Source not found"}})
+def force_clear_source(source_id: int):
+    """Operator wedge-breaker (§P1.1/§P1.10): unconditionally reset a source's op
+    back to IDLE and null its op fields, regardless of lease or live job. Recovers a
+    source stuck in a rebuild state (e.g. REBUILD_RESCANNING that can't release
+    because a video is parked on a down remote). 404 on a bad/unknown id."""
     Session = make_session_factory(get_engine())
     with Session() as s:
+        # An id outside the column's integer range can't resolve -> 404, not 500.
         try:
-            counts = purge_source(s, source_id, get_settings().data_dir, keep_source=False)
-            s.commit()
-        except SourceError:
-            return JSONResponse(error("source_not_found", "no such source"), status_code=404)
+            found = s.get(Source, source_id) is not None
         except (OverflowError, ValueError):
-            return JSONResponse(error("source_not_found", "no such source"), status_code=404)
-    return ok({"deleted": True, **counts})
+            found = False
+        if not found:
+            return JSONResponse(error("source_not_found", "no such source"),
+                                status_code=404)
+        source_ops.force_clear(s, source_id)
+        s.commit()
+    return ok({"cleared": True})
+
+
+@router.delete("/sources/{source_id}",
+               responses={404: {"description": "Source not found"},
+                          409: {"description": "Source busy"}})
+def delete_source(source_id: int):
+    """Delete a source: claim DELETING through the state engine (so it serializes
+    against scan/rebuild/another delete), purge its derived rows set-based +
+    chunked, then remove the Source row. A source busy with another op refuses
+    with 409 source_busy (its in-flight op_job_id is returned for coalescing)."""
+    Session = make_session_factory(get_engine())
+    with Session() as s:
+        # A source id outside the column's integer range can't exist -> 404.
+        try:
+            found = s.get(Source, source_id) is not None
+        except (OverflowError, ValueError):
+            found = False
+        if not found:
+            return JSONResponse(error("source_not_found", "no such source"),
+                                status_code=404)
+
+        # Claim DELETING via the engine (IDLE->DELETING). If it's busy with any
+        # other op, refuse — do NOT delete under someone else's lease.
+        worker_id = f"api-delete-{source_id}"
+        if not source_ops.claim(s, source_id, source_ops.SourceEvent.DELETE,
+                                worker_id=worker_id, job_id=None,
+                                lease_seconds=_DELETE_LEASE_SECONDS):
+            s.commit()
+            state, op_job_id = source_ops.current_op(s, source_id)
+            return JSONResponse(
+                error("source_busy",
+                      f"source is busy ({state.value}); try again when idle"),
+                status_code=409)
+        s.commit()
+
+    # Purge derived rows (chunked, set-based, commits per chunk), then delete the
+    # Source row. The DELETING claim fences this against a concurrent scan/rebuild.
+    with Session() as s:
+        purge_source_derived(s, source_id)
+        s.execute(Source.__table__.delete().where(Source.id == source_id))
+        s.commit()
+    return ok({"deleted": True})
+
+
+def _detection_parked_on_ml(s, source_id: int) -> bool:
+    """True iff this source's rescan is stalled waiting on a (down) remote ML: at
+    least one live (non-deleted) video is parked in DETECTING AND a DETECT_FACES job
+    for it sits QUEUED but not progressing. That is the shape a remote outage leaves —
+    the worker excludes DETECT_FACES while the remote is down, so the job stays queued
+    and the video stays DETECTING — and it's the only ML-pause signal cleanly derivable
+    from the DB (the worker's in-process RemoteHealth flag isn't visible to the API).
+
+    Derived set-based: the source's DETECTING (live) video ids, intersected against
+    queued DETECT_FACES jobs whose JSON payload ``video_id`` is one of them. The id
+    list is small (only DETECTING videos) and inlined as ints (no bound-var risk)."""
+    detecting_ids = [v for (v,) in s.execute(
+        select(Video.id).where(
+            Video.source_id == source_id,
+            Video.deleted == False,  # noqa: E712 — SQL boolean
+            Video.status == VideoStatus.DETECTING.value)).all()]
+    if not detecting_ids:
+        return False
+    dialect = s.bind.dialect.name
+    id_list = ", ".join(str(int(v)) for v in detecting_ids)  # ints, safe to inline
+    if dialect == "postgresql":
+        probe = (f"payload IS NOT NULL AND (payload::jsonb ->> 'video_id') IS NOT NULL "
+                 f"AND CAST(payload::jsonb ->> 'video_id' AS INTEGER) IN ({id_list})")
+    else:  # sqlite (and the test backend)
+        probe = f"json_extract(payload, '$.video_id') IN ({id_list})"
+    parked = s.execute(text(
+        f"SELECT 1 FROM jobs WHERE type=:t AND status='queued' AND ({probe}) LIMIT 1"),
+        {"t": JobType.DETECT_FACES.value}).first()
+    return parked is not None
+
+
+@router.get("/sources/{source_id}/rebuild",
+            responses={404: {"description": "Source not found"}})
+def rebuild_progress(source_id: int):
+    """Rebuild progress for the UI to poll while an async rebuild runs.
+
+    Read-only: derives everything from ``Source.status`` (the source_ops state) and a
+    single ``GROUP BY status`` over the source's videos. ``paused_reason`` is
+    ``"waiting on ML"`` when a rescanning source's detection is parked on a down remote
+    (see :func:`_detection_parked_on_ml`), else null. 404 on a bad/unknown id."""
+    Session = make_session_factory(get_engine())
+    with Session() as s:
+        # An id outside the column's integer range can't resolve -> 404, not 500.
+        try:
+            src = s.get(Source, source_id)
+        except (OverflowError, ValueError):
+            src = None
+        if src is None:
+            return JSONResponse(error("source_not_found", "no such source"),
+                                status_code=404)
+
+        # One GROUP BY status over the source's videos — O(distinct statuses), not
+        # one query per status. ready == VideoStatus.READY.
+        counts = dict(s.execute(
+            select(Video.status, func.count())
+            .where(Video.source_id == source_id)
+            .group_by(Video.status)).all())
+        videos_total = sum(counts.values())
+        videos_ready = counts.get(VideoStatus.READY.value, 0)
+
+        # Only meaningful during the rescan phase (purge does no detection); compute
+        # the ML-pause signal only then so the probe query is skipped otherwise.
+        paused_reason = None
+        if (src.status == source_ops.SourceState.REBUILD_RESCANNING.value
+                and _detection_parked_on_ml(s, source_id)):
+            paused_reason = "waiting on ML"
+
+        return ok({
+            "status": src.status,
+            "op_job_id": src.op_job_id,
+            "videos_total": videos_total,
+            "videos_ready": videos_ready,
+            "paused_reason": paused_reason,
+        })
+
+
+class RebuildBody(BaseModel):
+    # Defaults make a missing/blank field a typed 400 (confirm_required / bad mode)
+    # rather than a 422 validation error — the gate is part of the contract.
+    mode: str = "rescan"
+    confirm: str = ""
+
+
+# The async rebuild orchestrator self-leases on every claim; the API only needs a
+# short initial lease to fence the IDLE->REBUILD_PURGING claim until the worker
+# picks up the job (the stale-op reclaim then unfences a stuck claim).
+_REBUILD_LEASE_SECONDS = 300
+_REBUILD_CONFIRM = "REBUILD"
 
 
 @router.post("/sources/{source_id}/rebuild",
-             responses={404: {"description": "Source not found"}})
-def rebuild(source_id: int):
-    """Rebuild from scratch: purge all of the source's indexed data (keeping the
-    source registration) and re-scan. Destructive (confirm-gated in the UI)."""
+             responses={400: {"description": "Confirmation required"},
+                        404: {"description": "Source not found"}})
+def rebuild(source_id: int, body: RebuildBody = Body(default_factory=RebuildBody)):
+    """Async rebuild: typed-confirm gate, then claim IDLE->REBUILD_PURGING through the
+    state engine and enqueue the ``REBUILD_SOURCE`` orchestrator (202). A source
+    already busy (rebuilding or any other op) COALESCES — its in-flight op_job_id is
+    returned (200, ``already=true``) and no second job is queued. 404 on a bad id.
+
+    Destructive (the typed confirm gates it); the purge/rescan run asynchronously in
+    the worker — poll ``GET /sources/{id}/rebuild`` for progress."""
+    # Typed confirm gate — refuse anything but the exact token. Cheap, no DB.
+    if body.confirm != _REBUILD_CONFIRM:
+        return JSONResponse(
+            error("confirm_required",
+                  f"rebuild is destructive; resend with confirm=\"{_REBUILD_CONFIRM}\""),
+            status_code=400)
+
     Session = make_session_factory(get_engine())
     with Session() as s:
+        # An id outside the column's integer range can't resolve -> 404, not 500.
         try:
-            counts = purge_source(s, source_id, get_settings().data_dir, keep_source=True)
-            q.enqueue(s, JobType.SCAN_SOURCE, {"source_id": source_id}, priority=5)
-            s.commit()
-        except SourceError:
-            return JSONResponse(error("source_not_found", "no such source"), status_code=404)
+            found = s.get(Source, source_id) is not None
         except (OverflowError, ValueError):
-            return JSONResponse(error("source_not_found", "no such source"), status_code=404)
-    return ok({"rebuilt": True, **counts})
+            found = False
+        if not found:
+            return JSONResponse(error("source_not_found", "no such source"),
+                                status_code=404)
+
+        # Claim IDLE->REBUILD_PURGING via the engine. If unclaimable, the source is
+        # already busy (a rebuild already running, or a scan/delete in flight) ->
+        # COALESCE: return its in-flight op_job_id, enqueue nothing.
+        worker_id = f"api-rebuild-{source_id}"
+        claimed = source_ops.try_transition(
+            s, source_id, source_ops.SourceState.IDLE,
+            source_ops.SourceState.REBUILD_PURGING,
+            worker_id=worker_id, job_id=None,
+            lease_seconds=_REBUILD_LEASE_SECONDS)
+        if not claimed:
+            s.commit()
+            _, op_job_id = source_ops.current_op(s, source_id)
+            return ok({"job_id": op_job_id, "already": True})
+
+        # Won the claim. Enqueue the orchestrator, then record its id as op_job_id
+        # via the own-or-unowned CAS (we still own the op) so progress/coalesce can
+        # reference it. Single committed unit: claim + enqueue + op_job_id together.
+        job = q.enqueue(s, JobType.REBUILD_SOURCE,
+                        {"source_id": source_id, "mode": "rescan"}, priority=5)
+        # q.enqueue already flushes (assigning job.id) — no extra flush needed.
+        source_ops.try_transition(
+            s, source_id, source_ops.SourceState.REBUILD_PURGING,
+            source_ops.SourceState.REBUILD_PURGING,
+            worker_id=worker_id, job_id=job.id,
+            lease_seconds=_REBUILD_LEASE_SECONDS)
+        s.commit()
+        return JSONResponse(
+            ok({"job_id": job.id, "status": "rebuild_purging"}), status_code=202)

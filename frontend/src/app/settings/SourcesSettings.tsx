@@ -1,16 +1,44 @@
 import { useState } from "react";
 import { toast } from "sonner";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import {
   useAddSource,
   useDeleteSource,
+  useRebuildProgress,
   useRebuildSource,
   useRescanSource,
   useSources,
 } from "../../hooks/queries/sources";
 import { Panel } from "./Panel";
+
+const REBUILD_CONFIRM_WORD = "REBUILD";
+
+function RebuildBadge({ sourceId }: { sourceId: number }) {
+  const { data } = useRebuildProgress(sourceId, {
+    enabled: true,
+  });
+  if (!data?.status.startsWith("rebuild_")) return null;
+  const label =
+    data.videos_total > 0
+      ? `rebuilding · ${data.videos_ready}/${data.videos_total}`
+      : "rebuilding";
+  return (
+    <Badge variant="secondary" className="text-xs">
+      {label}
+    </Badge>
+  );
+}
 
 export function SourcesSettings() {
   const [subPath, setSubPath] = useState("");
@@ -49,7 +77,21 @@ export function SourcesSettings() {
     label: string;
   } | null>(null);
 
+  // Typed confirm state for rebuild dialog
+  const [rebuildConfirmText, setRebuildConfirmText] = useState("");
+
   const sources = data?.items ?? [];
+
+  function handleDialogOpenChange(open: boolean) {
+    if (!open) {
+      setPending(null);
+      setRebuildConfirmText("");
+    }
+  }
+
+  function isRebuilding(status: string) {
+    return status.startsWith("rebuild_");
+  }
 
   return (
     <div className="space-y-6">
@@ -72,7 +114,8 @@ export function SourcesSettings() {
                   </p>
                 )}
               </div>
-              <div className="flex gap-2">
+              <div className="flex items-center gap-2">
+                {isRebuilding(s.status) && <RebuildBadge sourceId={s.id} />}
                 <Button
                   type="button"
                   variant="outline"
@@ -86,6 +129,7 @@ export function SourcesSettings() {
                   type="button"
                   variant="outline"
                   size="sm"
+                  disabled={isRebuilding(s.status)}
                   onClick={() =>
                     setPending({ kind: "rebuild", id: s.id, label: s.label })
                   }
@@ -152,30 +196,74 @@ export function SourcesSettings() {
         </form>
       </Panel>
 
+      {/* Delete confirm — simple ConfirmDialog */}
       <ConfirmDialog
-        open={pending !== null}
+        open={pending?.kind === "delete"}
         onOpenChange={(o) => {
           if (!o) setPending(null);
         }}
-        destructive={pending?.kind === "delete"}
-        title={
-          pending?.kind === "delete"
-            ? `Delete "${pending.label}"?`
-            : `Rebuild "${pending?.label ?? ""}"?`
-        }
-        description={
-          pending?.kind === "delete"
-            ? "This removes all indexed data for the source. Your video files are NOT touched."
-            : "This purges all of the source's indexed data and re-processes every file from scratch."
-        }
-        confirmLabel={
-          pending?.kind === "delete" ? "Delete source" : "Rebuild source"
-        }
+        destructive
+        title={`Delete "${pending?.label ?? ""}"?`}
+        description="This removes all indexed data for the source. Your video files are NOT touched."
+        confirmLabel="Delete source"
         onConfirm={() => {
           if (pending?.kind === "delete") del.mutate(pending.id);
-          else if (pending?.kind === "rebuild") rebuild.mutate(pending.id);
         }}
       />
+
+      {/* Rebuild confirm — typed confirm dialog ("REBUILD") */}
+      <Dialog
+        open={pending?.kind === "rebuild"}
+        onOpenChange={handleDialogOpenChange}
+      >
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>
+              Rebuild &ldquo;{pending?.kind === "rebuild" ? pending.label : ""}
+              &rdquo;?
+            </DialogTitle>
+            <DialogDescription>
+              This purges all of the source&apos;s indexed data and re-processes
+              every file from scratch. Type{" "}
+              <strong>{REBUILD_CONFIRM_WORD}</strong> to confirm.
+            </DialogDescription>
+          </DialogHeader>
+          <Input
+            value={rebuildConfirmText}
+            onChange={(e) => setRebuildConfirmText(e.target.value)}
+            placeholder={`Type ${REBUILD_CONFIRM_WORD} to confirm`}
+            autoComplete="off"
+          />
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => handleDialogOpenChange(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              disabled={rebuildConfirmText !== REBUILD_CONFIRM_WORD}
+              onClick={() => {
+                if (
+                  pending?.kind === "rebuild" &&
+                  rebuildConfirmText === REBUILD_CONFIRM_WORD
+                ) {
+                  rebuild.mutate({
+                    id: pending.id,
+                    confirm: rebuildConfirmText,
+                  });
+                  handleDialogOpenChange(false);
+                }
+              }}
+            >
+              Rebuild source
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

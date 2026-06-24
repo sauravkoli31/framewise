@@ -30,3 +30,44 @@ def test_enqueue_coalesced_enqueues_again_once_not_queued(tmp_path):
         assert b is not None
         n = s.execute(text("SELECT count(*) FROM jobs WHERE type='recluster' AND status='queued'")).scalar()
         assert n == 1
+
+
+def _queued_scans_for(s, source_id: int) -> int:
+    return s.execute(text(
+        "SELECT count(*) FROM jobs WHERE type='scan_source' AND status='queued' "
+        "AND json_extract(payload, '$.source_id') = :sid"), {"sid": source_id}).scalar()
+
+
+def test_source_scoped_coalesce_keeps_distinct_sources(tmp_path):
+    """I4: with scope_source_id, a queued SCAN_SOURCE for source A must NOT drop a
+    scan request for source B — both must end up queued. The pre-fix global-by-type
+    coalesce wrongly collapsed them."""
+    Session = _session(tmp_path)
+    with Session() as s:
+        a = q.enqueue_coalesced(s, JobType.SCAN_SOURCE, {"source_id": 1},
+                                priority=5, scope_source_id=1)
+        b = q.enqueue_coalesced(s, JobType.SCAN_SOURCE, {"source_id": 2},
+                                priority=5, scope_source_id=2)
+        s.commit()
+        assert a is not None, "source A scan must be enqueued"
+        assert b is not None, "source B scan must NOT be coalesced away by source A's"
+        assert _queued_scans_for(s, 1) == 1
+        assert _queued_scans_for(s, 2) == 1
+        total = s.execute(text(
+            "SELECT count(*) FROM jobs WHERE type='scan_source' AND status='queued'"
+        )).scalar()
+        assert total == 2
+
+
+def test_source_scoped_coalesce_collapses_same_source(tmp_path):
+    """I4: a duplicate SCAN_SOURCE request for the SAME source still coalesces to a
+    single queued job (per-source de-dup is preserved)."""
+    Session = _session(tmp_path)
+    with Session() as s:
+        a = q.enqueue_coalesced(s, JobType.SCAN_SOURCE, {"source_id": 1},
+                                priority=5, scope_source_id=1)
+        dup = q.enqueue_coalesced(s, JobType.SCAN_SOURCE, {"source_id": 1},
+                                  priority=5, scope_source_id=1)
+        s.commit()
+        assert a is not None and dup is None, "same-source duplicate must coalesce"
+        assert _queued_scans_for(s, 1) == 1

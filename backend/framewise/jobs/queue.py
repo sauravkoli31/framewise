@@ -24,14 +24,40 @@ def enqueue(session: Session, job_type: JobType, payload: dict,
 
 
 def enqueue_coalesced(session: Session, job_type: JobType, payload: dict,
-                      priority: int = 100) -> "Job | None":
-    """Enqueue only if no job of this type is already QUEUED. Collapses bursty
-    re-enqueues (e.g. a per-video RECLUSTER fired after every video) into a
-    single pending job. A job already RUNNING does not block a new enqueue —
-    the new one will cluster faces added after that run started."""
-    exists = session.execute(
-        text("SELECT 1 FROM jobs WHERE type=:t AND status='queued' LIMIT 1"),
-        {"t": job_type.value}).first()
+                      priority: int = 100, *,
+                      scope_source_id: int | None = None) -> "Job | None":
+    """Enqueue only if no MATCHING job of this type is already QUEUED.
+
+    Coalescing collapses bursty re-enqueues into a single pending job. Two scopes:
+
+    - **Global** (``scope_source_id=None``, the default): collapse against ANY queued
+      job of this type — correct for genuinely library-wide types (e.g. RECLUSTER:
+      one pending recluster subsumes every per-video request).
+
+    - **Source-scoped** (``scope_source_id=<id>``): collapse ONLY against a queued
+      job of this type whose payload ``source_id`` equals ``scope_source_id`` (I4).
+      Per-source job types (SCAN_SOURCE, REBUILD_SOURCE) MUST use this — otherwise a
+      queued scan for source A would wrongly drop a scan request for source B, and
+      concurrent REBUILD_SOURCE continuations for different sources would stall.
+
+    A job already RUNNING does not block a new enqueue — the new one picks up work
+    added after that run started. Returns the new Job, or None if coalesced away."""
+    if scope_source_id is None:
+        exists = session.execute(
+            text("SELECT 1 FROM jobs WHERE type=:t AND status='queued' LIMIT 1"),
+            {"t": job_type.value}).first()
+    else:
+        # Match the queued job's payload source_id (dialect-aware JSON extraction).
+        # sid is an int (route/handler arg) so it is safe to bind as a parameter.
+        dialect = session.bind.dialect.name
+        if dialect == "postgresql":
+            sid_expr = "CAST(payload::jsonb ->> 'source_id' AS INTEGER)"
+        else:  # sqlite (and the test backend)
+            sid_expr = "json_extract(payload, '$.source_id')"
+        exists = session.execute(
+            text(f"SELECT 1 FROM jobs WHERE type=:t AND status='queued' "
+                 f"AND {sid_expr} = :sid LIMIT 1"),
+            {"t": job_type.value, "sid": scope_source_id}).first()
     if exists:
         return None
     return enqueue(session, job_type, payload, priority)

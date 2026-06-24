@@ -23,6 +23,11 @@ class Source(Base):
     type: Mapped[str] = mapped_column(String, default="local")
     status: Mapped[str] = mapped_column(String, default="idle")
     last_scanned_at: Mapped[datetime | None] = mapped_column(default=None)
+    # source_ops state-engine columns: lease-fenced owner/expiry/job for the
+    # serialized scan/rebuild/delete op currently claiming this source.
+    op_worker_id: Mapped[str | None] = mapped_column(String, default=None)
+    op_lease_until: Mapped[datetime | None] = mapped_column(default=None)
+    op_job_id: Mapped[int | None] = mapped_column(default=None)
 
 
 class Video(Base):
@@ -42,7 +47,7 @@ class Video(Base):
     size: Mapped[int | None] = mapped_column(BigInteger, default=None)  # file bytes; >2GB overflows INT4 on Postgres
     fs_created: Mapped[datetime | None] = mapped_column(default=None)
     fs_modified: Mapped[datetime | None] = mapped_column(default=None)
-    thumbnail_sha: Mapped[str | None] = mapped_column(String, default=None)
+    thumbnail_sha: Mapped[str | None] = mapped_column(String, default=None, index=True)
     playable: Mapped[bool] = mapped_column(Boolean, default=False)
     pipeline_version: Mapped[int] = mapped_column(Integer, default=1)
     status: Mapped[str] = mapped_column(String, default="pending")
@@ -61,7 +66,7 @@ class PreviewFrame(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     video_id: Mapped[int] = mapped_column(ForeignKey("videos.id"), index=True)
     ts_seconds: Mapped[float] = mapped_column(Float)
-    image_sha: Mapped[str] = mapped_column(String)
+    image_sha: Mapped[str] = mapped_column(String, index=True)
 
 
 class DetectionFrame(Base):
@@ -69,7 +74,7 @@ class DetectionFrame(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     video_id: Mapped[int] = mapped_column(ForeignKey("videos.id"), index=True)
     ts_seconds: Mapped[float] = mapped_column(Float)
-    image_sha: Mapped[str] = mapped_column(String)
+    image_sha: Mapped[str] = mapped_column(String, index=True)
 
 
 class Person(Base):
@@ -91,8 +96,8 @@ class PersonReference(Base):
     image_w: Mapped[int | None] = mapped_column(nullable=True)
     image_h: Mapped[int | None] = mapped_column(nullable=True)
     embedding: Mapped[bytes | None] = mapped_column(LargeBinary, default=None)
-    crop_sha: Mapped[str | None] = mapped_column(String, default=None)
-    image_sha: Mapped[str | None] = mapped_column(String, default=None)
+    crop_sha: Mapped[str | None] = mapped_column(String, default=None, index=True)
+    image_sha: Mapped[str | None] = mapped_column(String, default=None, index=True)
     det_score: Mapped[float | None] = mapped_column(Float, default=None)
     quality_flags: Mapped[int | None] = mapped_column(Integer, default=None)
     faces_detected: Mapped[int | None] = mapped_column(Integer, default=None)
@@ -127,7 +132,7 @@ class FaceCluster(Base):
     version: Mapped[int] = mapped_column(Integer, default=1)
     superseded_by: Mapped[int | None] = mapped_column(default=None)
     hero_face_id: Mapped[int | None] = mapped_column(default=None)
-    hero_sha: Mapped[str | None] = mapped_column(String, default=None)
+    hero_sha: Mapped[str | None] = mapped_column(String, default=None, index=True)
 
 
 class Face(Base):
@@ -138,7 +143,7 @@ class Face(Base):
     det_index: Mapped[int] = mapped_column(Integer, default=0)
     bbox: Mapped[str] = mapped_column(String)
     det_score: Mapped[float] = mapped_column(Float)
-    crop_sha: Mapped[str] = mapped_column(String)
+    crop_sha: Mapped[str] = mapped_column(String, index=True)
     embedding: Mapped[bytes | None] = mapped_column(LargeBinary, default=None)
     quality_flags: Mapped[int] = mapped_column(Integer, default=0)
     aligned: Mapped[bool] = mapped_column(Boolean, default=False)
