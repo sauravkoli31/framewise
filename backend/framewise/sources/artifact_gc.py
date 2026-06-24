@@ -39,7 +39,7 @@ from pathlib import Path
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from framewise.contracts.paths import ArtifactKind, is_valid_sha
+from framewise.contracts.paths import ArtifactKind, artifact_path, is_valid_sha
 from framewise.jobs.logs import log_event
 from framewise.sources.purge import orphan_shas
 
@@ -78,21 +78,29 @@ def _any_source_busy(session: Session) -> bool:
     return row is not None
 
 
-def _disk_shas(kind_dir: Path) -> list[str]:
-    """The valid artifact shas present on disk in ``kind_dir`` (``<sha>.jpg``).
+def _disk_shas(kind_dir: Path, kind: ArtifactKind, data_dir: Path) -> list[str]:
+    """The valid artifact shas present on disk in ``kind_dir``.
+
+    The expected filename suffix is derived from ``artifact_path`` (via a sentinel
+    sha) so the extension is never hardcoded here — a future change to
+    ``artifact_path``'s scheme propagates automatically.
 
     Filters to ``is_valid_sha`` so a stray temp file / non-artifact never enters the
     orphan computation (and the sha-validating ``artifact_path`` never raises on it)."""
     if not kind_dir.is_dir():
         return []
+    # Derive the extension from artifact_path using a synthetic valid sha so we
+    # never hardcode ".jpg" here.  The sentinel sha is 64 zeros — always valid.
+    _SENTINEL_SHA = "0" * 64
+    _artifact_suffix = artifact_path(data_dir, kind, _SENTINEL_SHA).suffix  # e.g. ".jpg"
     shas: list[str] = []
     for entry in os.scandir(kind_dir):
         if not entry.is_file():
             continue
         name = entry.name
-        if not name.endswith(".jpg"):
+        if not name.endswith(_artifact_suffix):
             continue
-        sha = name[:-len(".jpg")]
+        sha = name[:-len(_artifact_suffix)]
         if is_valid_sha(sha):
             shas.append(sha)
     return shas
@@ -140,7 +148,7 @@ def sweep_orphan_artifacts(
     grace_cutoff = now - grace_hours * 3600
     kind_dir = data_dir / kind.value
 
-    on_disk = _disk_shas(kind_dir)
+    on_disk = _disk_shas(kind_dir, kind, data_dir)
     examined = len(on_disk)
     if examined == 0:
         summary = {"kind": kind.value, "unlinked": 0, "examined": 0}
@@ -165,7 +173,7 @@ def sweep_orphan_artifacts(
     # rescan's freshly-written file whose row isn't committed yet — keep it.
     eligible: list[Path] = []
     for sha in orphans:
-        path = kind_dir / f"{sha}.jpg"
+        path = artifact_path(data_dir, kind, sha)
         try:
             mtime = path.stat().st_mtime
         except OSError:
