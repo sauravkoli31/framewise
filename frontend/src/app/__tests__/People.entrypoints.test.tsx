@@ -24,7 +24,10 @@ function renderPeople() {
   const r = createMemoryRouter(
     [
       { path: "/people", element: <People /> },
-      { path: "/people/:id", element: <div data-testid="person-detail-page" /> },
+      {
+        path: "/people/:id",
+        element: <div data-testid="person-detail-page" />,
+      },
       { path: "/library", element: <div data-testid="library-page" /> },
     ],
     { initialEntries: ["/people"] },

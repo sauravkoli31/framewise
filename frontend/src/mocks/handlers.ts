@@ -370,7 +370,22 @@ export const handlers = [
     HttpResponse.json({ ok: true, data: { queued: true } }),
   ),
   http.post("/api/sources/:id/rebuild", () =>
-    HttpResponse.json({ ok: true, data: { rebuilt: true } }),
+    HttpResponse.json({
+      ok: true,
+      data: { job_id: 1, status: "rebuild_purging" },
+    }),
+  ),
+  http.get("/api/sources/:id/rebuild", () =>
+    HttpResponse.json({
+      ok: true,
+      data: {
+        status: "idle",
+        op_job_id: null,
+        videos_total: 0,
+        videos_ready: 0,
+        paused_reason: null,
+      },
+    }),
   ),
   http.delete("/api/sources/:id", () =>
     HttpResponse.json({ ok: true, data: { deleted: true } }),

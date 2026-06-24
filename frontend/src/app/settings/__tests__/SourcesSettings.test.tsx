@@ -142,19 +142,42 @@ test("delete source calls the API after in-app confirm", async () => {
   await waitFor(() => expect(deleted).toBe(true));
 });
 
-test("rebuild source calls the API after in-app confirm", async () => {
+test("rebuild source calls the API after typed confirm ('REBUILD')", async () => {
   let rebuilt = false;
   server.use(
     http.post("/api/sources/1/rebuild", () => {
       rebuilt = true;
-      return HttpResponse.json({ ok: true, data: { rebuilt: true } });
+      return HttpResponse.json({
+        ok: true,
+        data: { job_id: 1, status: "rebuild_purging" },
+      });
     }),
+    http.get("/api/sources/1/rebuild", () =>
+      HttpResponse.json({
+        ok: true,
+        data: {
+          status: "rebuild_purging",
+          op_job_id: 1,
+          videos_total: 5,
+          videos_ready: 0,
+          paused_reason: null,
+        },
+      }),
+    ),
   );
   renderSources();
   fireEvent.click(await screen.findByRole("button", { name: "Rebuild" }));
-  fireEvent.click(
-    await screen.findByRole("button", { name: "Rebuild source" }),
-  );
+  // Confirm button starts disabled (typed-confirm gate)
+  const confirmBtn = await screen.findByRole("button", {
+    name: "Rebuild source",
+  });
+  expect(confirmBtn).toBeDisabled();
+  // Type the magic word
+  fireEvent.change(screen.getByPlaceholderText("Type REBUILD to confirm"), {
+    target: { value: "REBUILD" },
+  });
+  expect(confirmBtn).not.toBeDisabled();
+  fireEvent.click(confirmBtn);
   await waitFor(() => expect(rebuilt).toBe(true));
 });
 

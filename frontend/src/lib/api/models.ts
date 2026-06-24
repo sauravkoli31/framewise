@@ -400,6 +400,14 @@ export interface PersonDetail {
   video_count: number;
 }
 
+export interface RebuildProgress {
+  status: string;
+  op_job_id: number | null;
+  videos_total: number;
+  videos_ready: number;
+  paused_reason: string | null;
+}
+
 export interface ProgressStep {
   name: "PROBE" | "THUMBNAIL" | "SAMPLE_FRAMES" | "DETECT_FACES" | "CLUSTER";
   state: "done" | "running" | "pending" | "failed";
