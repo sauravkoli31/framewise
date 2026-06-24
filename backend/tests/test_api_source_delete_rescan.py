@@ -7,6 +7,7 @@ from framewise.db.session import make_session_factory
 
 
 def _client(monkeypatch, tmp_path):
+    monkeypatch.setenv("FRAMEWISE_DATABASE_URL", f"sqlite:///{tmp_path}/t.db")
     monkeypatch.setenv("FRAMEWISE_DATA_DIR", str(tmp_path / "data"))
     monkeypatch.setenv("FRAMEWISE_SOURCE_ROOTS", str(tmp_path / "m")); (tmp_path / "m").mkdir()
     monkeypatch.setenv("FRAMEWISE_ALLOWED_ORIGINS", "http://localhost")
@@ -37,14 +38,31 @@ def test_delete_source_endpoint(monkeypatch, tmp_path):
 
 
 def test_rebuild_endpoint(monkeypatch, tmp_path):
+    """The rebuild endpoint is now ASYNC: a typed-confirm gate, then it claims
+    REBUILD_PURGING and enqueues the REBUILD_SOURCE orchestrator (202). The purge +
+    rescan run in the worker; nothing is deleted synchronously here."""
     client, eng = _client(monkeypatch, tmp_path); sid = _seed(eng); h = {"origin": "http://localhost"}
     try:
-        r = client.post(f"/api/sources/{sid}/rebuild", json={}, headers=h)
-        assert r.status_code == 200 and r.json()["data"]["rebuilt"] is True
+        # No/blank confirm -> 400 confirm_required (no claim, no job).
+        bad = client.post(f"/api/sources/{sid}/rebuild", json={"mode": "rescan"}, headers=h)
+        assert bad.status_code == 400 and bad.json()["error"]["code"] == "confirm_required"
+
+        r = client.post(f"/api/sources/{sid}/rebuild",
+                        json={"mode": "rescan", "confirm": "REBUILD"}, headers=h)
+        assert r.status_code == 202
+        data = r.json()["data"]
+        assert data["status"] == "rebuild_purging" and isinstance(data["job_id"], int)
         with make_session_factory(eng)() as s:
             assert s.get(Source, sid) is not None                          # source kept
-            assert s.scalar(select(func.count()).select_from(Video)) == 0   # videos purged
-            assert s.scalar(select(func.count()).select_from(Job).where(Job.type == "scan_source")) == 1  # re-enqueued
-        assert client.post("/api/sources/9999/rebuild", json={}, headers=h).status_code == 404
+            assert s.get(Source, sid).status == "rebuild_purging"          # claimed
+            # videos are NOT purged synchronously anymore — the worker does it.
+            assert s.scalar(select(func.count()).select_from(Video)) == 1
+            # exactly one REBUILD_SOURCE orchestrator job queued.
+            assert s.scalar(select(func.count()).select_from(Job).where(
+                Job.type == "rebuild_source")) == 1
+        # bad id -> 404 (with a valid confirm so the gate passes first).
+        assert client.post("/api/sources/9999/rebuild",
+                           json={"mode": "rescan", "confirm": "REBUILD"},
+                           headers=h).status_code == 404
     finally:
         get_engine.cache_clear()

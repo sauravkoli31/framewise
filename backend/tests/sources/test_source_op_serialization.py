@@ -13,17 +13,14 @@ busy source refuses conflicting work:
   * auto-scan-on-create enqueues a (coalesced) SCAN_SOURCE that the handler then
     serializes via the same claim.
 
-PORT NOTE (Task 4 scope): the scan-handler tests below exercise the source_ops
-serialization that THIS task fuses into ``scan_source``. The API-level DELETE
-serialization (claim DELETING + 409 ``source_busy`` from the sources router) is
-PHASE 5 (the async-rebuild API port) and is deliberately deferred — master's
-current synchronous ``delete_source`` route does not yet claim through the engine.
-``test_delete_while_rebuilding_is_409_and_keeps_data`` is skipped until Phase 5
-wires that into the router; the scan/rebuild/delete-serialization invariant is
-proven HERE at the handler/state-engine level (scan no-ops while a rebuild owns
-the source) and in ``test_rebuild_handler.py`` (lost-ownership aborts).
+PORT NOTE (Task 5): the API-level DELETE serialization (claim DELETING + 409
+``source_busy`` from the sources router) is now wired — the sources router's
+``delete_source`` claims DELETING through the state engine and refuses a busy
+source with 409, so ``test_delete_while_rebuilding_is_409_and_keeps_data`` is
+un-skipped and passing. The scan/rebuild/delete-serialization invariant is also
+proven at the handler/state-engine level (scan no-ops while a rebuild owns the
+source) and in ``test_rebuild_handler.py`` (lost-ownership aborts).
 """
-import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 
@@ -71,11 +68,6 @@ def _seed_source_with_video(eng, *, status="idle", root="/a"):
 
 # --- (a) DELETE while rebuild_purging -> 409 source_busy, no deletion --------
 
-@pytest.mark.skip(reason="Phase 5 (API): sources router claim-DELETING + 409 "
-                         "source_busy is not in Task 4 scope; the scan/rebuild/"
-                         "delete serialization invariant is proven at the handler/"
-                         "state-engine level by the scan-handler tests below and "
-                         "by test_rebuild_handler.py.")
 def test_delete_while_rebuilding_is_409_and_keeps_data(monkeypatch, tmp_path):
     client, eng = _client(monkeypatch, tmp_path)
     try:
