@@ -409,7 +409,7 @@ export function Review() {
         .map(({ it, i }) => ({
           cluster_id: it.cluster_id,
           position: i + 1,
-          size: it.size,
+          videos: it.videos,
         })),
     [items, skipSet],
   );

@@ -4,9 +4,10 @@ import { Button } from "@/components/ui/button";
 /** Minimal shape ReviewNav needs to label a skipped cluster in the jump menu. */
 export interface SkippedItem {
   cluster_id: number;
-  /** Position (1-based) shown in the menu, e.g. "Group 3 · 5 faces". */
+  /** Position (1-based) shown in the menu, e.g. "Group 3 · 2 videos". */
   position: number;
-  size: number;
+  /** Distinct videos this group is seen in (the surfaced metric). */
+  videos: number;
 }
 
 /**
@@ -100,7 +101,8 @@ export function ReviewNav({
                       onJump(s.cluster_id);
                     }}
                   >
-                    Group {s.position} · {s.size} faces
+                    Group {s.position} · {s.videos} video
+                    {s.videos === 1 ? "" : "s"}
                   </button>
                 </div>
               ))}
