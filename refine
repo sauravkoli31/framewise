@@ -1,3 +1,2 @@
-- add image size slider in review page and people page for end users to select the optimal size of the image preview
-- CUrrently its auto applying Person 1,2,3 and hence all images are tagged which should not be the case. It also shows up in People and Review pages search bar.
-- The above issue causes no image in review and hence the banner is never visible
+- Use websockets instead of api calls to get updates about the video processing in activity and processing pages
+- The websockets only needs to open if its processing. An api call can tell us that
