@@ -76,8 +76,8 @@ function ReviewGroupTile({
 }: ReviewGroupTileProps) {
   // Prefer the hero sha (full-face hero) over the first sample crop.
   const imgSha = item.hero_sha ?? item.sample_crops[0] ?? "";
-  // The count badge shows both face count and video count for the review grid.
-  const countLabel = `${item.size} face${item.size === 1 ? "" : "s"} · ${item.videos} video${item.videos === 1 ? "" : "s"}`;
+  // The tile's headline metric is the number of distinct videos this group is
+  // seen in — faces are the selection mechanism, not the metric users care about.
 
   return (
     <div className="relative">
@@ -126,11 +126,11 @@ function ReviewGroupTile({
       <CandidateTile
         imgSha={imgSha}
         kind={item.hero_sha ? "hero_crops" : "crops"}
-        count={item.size}
+        count={item.videos}
+        countNoun="video"
         selected={false}
         onToggle={() => onOpen(item.cluster_id)}
-        label={countLabel}
-        aria-label={`Review group of ${item.size} face${item.size === 1 ? "" : "s"} across ${item.videos} video${item.videos === 1 ? "" : "s"}`}
+        aria-label={`Review group seen in ${item.videos} video${item.videos === 1 ? "" : "s"}`}
         data-testid="review-tile"
         disabled={disabled}
       />

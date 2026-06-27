@@ -51,6 +51,7 @@ function queueOf(
     id: number;
     version?: number;
     size?: number;
+    videos?: number;
     hero?: string | null;
     sample?: string;
   }>
@@ -66,7 +67,7 @@ function queueOf(
           status: "unreviewed",
           sample_crops: c.sample ? [c.sample] : [],
           hero_sha: c.hero === undefined ? SHA : c.hero,
-          videos: 1,
+          videos: c.videos ?? 1,
         })),
         next_cursor: null,
         total: clusters.length,
@@ -95,13 +96,14 @@ test("landing renders a grid of all group tiles and does NOT fetch faces", async
   await waitFor(() => expect(facesHit).toBe(false));
 });
 
-test("each tile shows a faces · videos badge", async () => {
-  server.use(queueOf({ id: 1, size: 4 }, { id: 2, size: 9 }));
+test("each tile shows the video count, not the face count", async () => {
+  server.use(queueOf({ id: 1, size: 4, videos: 3 }, { id: 2, size: 9, videos: 1 }));
   renderReview();
   const grid = await screen.findByTestId("review-grid");
   const tiles = within(grid).getAllByTestId("review-tile");
-  expect(tiles[0]).toHaveTextContent("4 faces · 1 video");
-  expect(tiles[1]).toHaveTextContent("9 faces · 1 video");
+  expect(tiles[0]).toHaveTextContent("3 videos");
+  expect(tiles[0]).not.toHaveTextContent("face");
+  expect(tiles[1]).toHaveTextContent("1 video");
 });
 
 test("clicking a tile expands: faces load and all start selected", async () => {
@@ -233,7 +235,7 @@ test("general review: 'Best match' sorts groups by closest matching person", asy
               status: "unreviewed",
               sample_crops: ["aa"],
               hero_sha: SHA,
-              videos: 1,
+              videos: 10,
               suggestions: [],
             },
             {
@@ -243,7 +245,7 @@ test("general review: 'Best match' sorts groups by closest matching person", asy
               status: "unreviewed",
               sample_crops: ["cc"],
               hero_sha: SHA,
-              videos: 1,
+              videos: 8,
               suggestions: [
                 { person_id: 2, name: "Dad", score: 0.7, confidence: "likely" },
               ],
@@ -255,7 +257,7 @@ test("general review: 'Best match' sorts groups by closest matching person", asy
               status: "unreviewed",
               sample_crops: ["bb"],
               hero_sha: SHA,
-              videos: 1,
+              videos: 5,
               suggestions: [
                 {
                   person_id: 1,
@@ -279,11 +281,11 @@ test("general review: 'Best match' sorts groups by closest matching person", asy
       .getAllByTestId("review-tile")
       .map((t) => t.getAttribute("aria-label") ?? "");
   // Default ("Largest") keeps the server order — biggest group first.
-  expect(order()[0]).toMatch(/of 10 faces/);
+  expect(order()[0]).toMatch(/seen in 10 videos/);
   fireEvent.click(screen.getByRole("button", { name: /best match/i }));
   // Strongest match (0.95) first; the un-suggested group sinks to the bottom.
-  await waitFor(() => expect(order()[0]).toMatch(/of 5 faces/));
-  expect(order()[2]).toMatch(/of 10 faces/);
+  await waitFor(() => expect(order()[0]).toMatch(/seen in 5 videos/));
+  expect(order()[2]).toMatch(/seen in 10 videos/);
 });
 
 function queueWithStrongMatch() {

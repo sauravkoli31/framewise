@@ -107,3 +107,28 @@ test("renders optional label when provided", () => {
   );
   expect(screen.getByText("Strong match")).toBeInTheDocument();
 });
+
+test("count badge uses the provided noun (countNoun='video')", () => {
+  render(
+    <CandidateTile
+      imgSha="aabbcc"
+      count={3}
+      countNoun="video"
+      selected={false}
+      onToggle={vi.fn()}
+    />,
+  );
+  expect(screen.getByText("3 videos")).toBeInTheDocument();
+});
+
+test("count badge defaults to the 'face' noun", () => {
+  render(
+    <CandidateTile
+      imgSha="aabbcc"
+      count={1}
+      selected={false}
+      onToggle={vi.fn()}
+    />,
+  );
+  expect(screen.getByText("1 face")).toBeInTheDocument();
+});

@@ -51,3 +51,37 @@ def test_review_list_and_name_and_undo(monkeypatch, tmp_path):
         assert u.status_code == 200
     finally:
         get_engine.cache_clear()
+
+
+def test_review_item_reports_distinct_video_count(monkeypatch, tmp_path):
+    """`videos` is the count of DISTINCT videos a cluster's faces appear in,
+    not the face count: 3 faces spread across 2 videos -> videos=2, size=3."""
+    client, eng = _client(monkeypatch, tmp_path)
+    try:
+        from framewise.db.session import make_session_factory
+        with make_session_factory(eng)() as s:
+            src = Source(label="s", root_path="/x"); s.add(src); s.flush()
+            v1 = Video(source_id=src.id, abs_path="/a", content_hash="h1", filename="a")
+            v2 = Video(source_id=src.id, abs_path="/b", content_hash="h2", filename="b")
+            s.add(v1); s.add(v2); s.flush()
+            f1 = DetectionFrame(video_id=v1.id, ts_seconds=1, image_sha="a" * 64)
+            f2 = DetectionFrame(video_id=v2.id, ts_seconds=1, image_sha="b" * 64)
+            s.add(f1); s.add(f2); s.flush()
+            p = Person(name="P"); s.add(p); s.flush()
+            c = FaceCluster(person_id=p.id, size=3, status="unreviewed", version=1)
+            s.add(c); s.flush()
+            e = l2_normalize(np.array([1.0] + [0.0] * 511, dtype=np.float32))
+            # 2 faces in v1, 1 face in v2 -> 3 faces across 2 distinct videos
+            for vid, fr, di in [(v1.id, f1.id, 0), (v1.id, f1.id, 1), (v2.id, f2.id, 0)]:
+                s.add(Face(video_id=vid, frame_id=fr, det_index=di, bbox="[]",
+                           det_score=0.9, crop_sha=f"{(vid * 10 + di):064d}",
+                           embedding=pack_embedding(e), quality_flags=0,
+                           aligned=True, person_id=p.id, cluster_id=c.id))
+            s.commit()
+            cid = c.id
+        item = next(it for it in client.get("/api/clusters/review").json()["data"]["items"]
+                    if it["cluster_id"] == cid)
+        assert item["videos"] == 2
+        assert item["size"] == 3
+    finally:
+        get_engine.cache_clear()

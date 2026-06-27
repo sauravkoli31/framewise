@@ -13,6 +13,9 @@ export interface CandidateTileProps {
   kind?: "crops" | "hero_crops";
   /** Face / sample count shown in the badge. */
   count: number;
+  /** Noun for the count badge: "face" -> "7 faces", "video" -> "7 videos".
+   *  Defaults to "face" so existing callers are unchanged. */
+  countNoun?: string;
   /** Whether this tile is currently selected. */
   selected: boolean;
   /** Called when the tile button is clicked. */
@@ -39,6 +42,7 @@ export function CandidateTile({
   imgSha,
   kind = "crops",
   count,
+  countNoun = "face",
   selected,
   onToggle,
   label,
@@ -65,7 +69,7 @@ export function CandidateTile({
       {src ? (
         <img
           src={src}
-          alt={`Candidate face — ${count} face${count === 1 ? "" : "s"}`}
+          alt={`Candidate face — ${count} ${countNoun}${count === 1 ? "" : "s"}`}
           loading="lazy"
           className="aspect-[3/4] w-full object-cover"
         />
@@ -95,7 +99,7 @@ export function CandidateTile({
       {/* Count badge */}
       <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent p-2 pt-6">
         <Badge variant="secondary" className="text-[13px]">
-          {count} face{count === 1 ? "" : "s"}
+          {count} {countNoun}{count === 1 ? "" : "s"}
         </Badge>
       </div>
     </button>
