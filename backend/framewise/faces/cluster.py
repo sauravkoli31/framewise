@@ -47,7 +47,11 @@ def assign_online(session: Session, video_id: int,
     """Assign each unassigned, quality-passing face of `video_id` to the existing
     person whose nearest REPRESENTATIVE has cosine >= threshold (max over the
     person's k KMeans-medoid reps). Vectorized: one matmul over all reps with a
-    rep->person index, then per-person max. Returns the number assigned."""
+    rep->person index, then per-person max. Also joins the face to that person's
+    best-matching cluster (by stored centroid) so per-video tiles and the
+    cluster's distinct-video count include auto-assigned appearances — a face
+    with person_id set but cluster_id NULL is invisible to both. Returns the
+    number assigned."""
     reps = person_representatives(session)
     if not reps:
         return 0
@@ -59,6 +63,13 @@ def assign_online(session: Session, video_id: int,
         select(Face).where(Face.video_id == video_id, Face.person_id.is_(None),
                            Face.embedding.is_not(None), Face.quality_flags == 0)
     ).all()
+    # person -> [(cluster_id, unit centroid | None)] for cluster attachment
+    person_clusters: dict[int, list[tuple[int, np.ndarray | None]]] = {}
+    for cid, pid, packed in session.execute(
+            select(FaceCluster.id, FaceCluster.person_id, FaceCluster.centroid)
+            .where(FaceCluster.person_id.in_(pids))).all():
+        person_clusters.setdefault(pid, []).append(
+            (cid, unpack_embedding(packed) if packed is not None else None))
     assigned = 0
     for f in faces:
         vec = unpack_embedding(f.embedding)
@@ -70,7 +81,12 @@ def assign_online(session: Session, video_id: int,
             if ps >= best_sim:
                 best_i, best_sim = i, ps
         if best_i >= 0:
-            f.person_id = pids[best_i]
+            pid = pids[best_i]
+            f.person_id = pid
+            cands = person_clusters.get(pid, [])
+            if cands:   # most-similar centroid wins; centroid-less legacy rows last
+                f.cluster_id = max(
+                    cands, key=lambda t: -1.0 if t[1] is None else float(t[1] @ vec))[0]
             assigned += 1
     session.flush()
     return assigned

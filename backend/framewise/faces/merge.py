@@ -96,13 +96,19 @@ def auto_merge_persons(session: Session, *, merge_threshold: float = cfg.MERGE_C
     blocked = _blocked_person_pairs(session)
     idx = {p: i for i, p in enumerate(pids)}
 
-    # person-person max-rep similarity matrix
+    # person-person max-rep similarity matrix. One matmul of each person's reps
+    # against the stacked rep matrix + a per-person segment max — O(P) numpy
+    # calls instead of the former O(P^2) per-pair Python loop (this runs under
+    # the recluster advisory lock, so wall-clock here serializes all workers).
     n = len(pids)
-    S = np.zeros((n, n), dtype=np.float32)
+    rep_mat = np.concatenate([reps[p] for p in pids], axis=0)   # (sum_k, DIM)
+    counts = np.array([len(reps[p]) for p in pids])
+    starts = np.concatenate(([0], np.cumsum(counts)[:-1]))      # segment offsets
+    S = np.empty((n, n), dtype=np.float32)
     for i in range(n):
-        for j in range(i + 1, n):
-            sim = float(np.max(reps[pids[i]] @ reps[pids[j]].T))
-            S[i, j] = S[j, i] = sim
+        best_per_rep = (reps[pids[i]] @ rep_mat.T).max(axis=0)  # (sum_k,)
+        S[i] = np.maximum.reduceat(best_per_rep, starts)        # max per person
+    np.fill_diagonal(S, 0.0)   # self-similarity is never read; keep prior zeros
 
     groups = complete_linkage_groups(
         S, threshold=merge_threshold,

@@ -210,10 +210,14 @@ def test_create_person_legacy_single_reference_id(tmp_path):
     with Session() as s:
         assert s.get(PersonReference, r1_id).person_id == pid
 
-    # undo should also detach the single ref
+    # undo should also detach the single (fresh, unattached) ref
+    with Session() as s:
+        r2 = _mk_ref(s, "k" * 64, axis=1)
+        r2_id = r2.id
+        s.commit()
     with Session() as s:
         result2 = rv.create_person_from_reference(
-            s, name="Legacy2", reference_id=r1_id,
+            s, name="Legacy2", reference_id=r2_id,
             cluster_ids=[], versions=[], set_cover=False,
         )
         token = result2["undo_token"]
@@ -224,7 +228,67 @@ def test_create_person_legacy_single_reference_id(tmp_path):
         s.commit()
 
     with Session() as s:
-        assert s.get(PersonReference, r1_id).person_id is None
+        assert s.get(PersonReference, r2_id).person_id is None
+
+
+def test_create_person_rejects_already_attached_reference(tmp_path):
+    """A reference attached to person X must not be silently re-parented by a
+    second create (the attach endpoints already reject this; create must too),
+    and the failed attempt must leave the original attachment intact."""
+    eng, Session = _make_session(tmp_path)
+    with Session() as s:
+        r1 = _mk_ref(s, "l" * 64, axis=0)
+        r1_id = r1.id
+        s.commit()
+
+    with Session() as s:
+        result = rv.create_person_from_reference(
+            s, name="Owner", reference_id=r1_id,
+            cluster_ids=[], versions=[], set_cover=True,
+        )
+        s.commit()
+        owner_pid = result["person_id"]
+
+    with Session() as s:
+        with pytest.raises(rv.ReviewError, match="reference_already_attached"):
+            rv.create_person_from_reference(
+                s, name="Thief", reference_id=r1_id,
+                cluster_ids=[], versions=[], set_cover=True,
+            )
+        s.rollback()
+
+    with Session() as s:
+        assert s.get(PersonReference, r1_id).person_id == owner_pid
+
+
+def test_attach_undo_restores_prior_owner(tmp_path):
+    """Undoing an attach restores the reference's PRIOR person_id instead of
+    unconditionally detaching (a ref re-attached to its own person must survive
+    the undo attached)."""
+    eng, Session = _make_session(tmp_path)
+    with Session() as s:
+        person = Person(name="Keeper")
+        s.add(person)
+        s.flush()
+        r1 = _mk_ref(s, "m" * 64, axis=0)
+        r1.person_id = person.id            # already attached to this person
+        pid, r1_id = person.id, r1.id
+        s.commit()
+
+    with Session() as s:
+        res = rv.attach_reference(
+            s, person_id=pid, reference_id=r1_id,
+            cluster_ids=[], versions=[], set_cover=True,
+        )
+        token = res["undo_token"]
+        s.commit()
+
+    with Session() as s:
+        rv.undo(s, token)
+        s.commit()
+
+    with Session() as s:
+        assert s.get(PersonReference, r1_id).person_id == pid
 
 
 def test_attach_reference_legacy_single_reference_id(tmp_path):

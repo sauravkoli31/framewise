@@ -76,22 +76,26 @@ def load_candidates(
         Face.id.in_(list(all_medoid_ids)),
         Face.quality_flags == 0,
         Face.embedding.is_not(None),
+        Face.ignored == False,  # noqa: E712 — an untagged medoid must not score its old cluster
     )
     faces_by_id: dict[int, Face] = {f.id: f for f in session.scalars(face_stmt).all()}
 
     # ------------------------------------------------------------------
-    # 4. For video_count: count distinct video_ids among ALL faces that
-    #    belong to each cluster (not just medoids).
+    # 4. Live counts among ALL faces that belong to each cluster (not just
+    #    medoids): distinct video_ids for video_count, and face rows for size —
+    #    FaceCluster.size is frozen at creation and goes stale after ejects.
     # ------------------------------------------------------------------
     cluster_ids_list = [c.id for c in clusters]
     vc_stmt = (
-        select(Face.cluster_id, func.count(Face.video_id.distinct()).label("vc"))
+        select(Face.cluster_id,
+               func.count(Face.video_id.distinct()).label("vc"),
+               func.count(Face.id).label("fc"))
         .where(Face.cluster_id.in_(cluster_ids_list))
         .group_by(Face.cluster_id)
     )
-    video_counts: dict[int, int] = {
-        row.cluster_id: row.vc for row in session.execute(vc_stmt).all()
-    }
+    vc_rows = session.execute(vc_stmt).all()
+    video_counts: dict[int, int] = {row.cluster_id: row.vc for row in vc_rows}
+    face_counts: dict[int, int] = {row.cluster_id: row.fc for row in vc_rows}
 
     # ------------------------------------------------------------------
     # 5. Build ClusterCand for each cluster that has usable medoid vecs.
@@ -112,7 +116,7 @@ def load_candidates(
         results.append(ClusterCand(
             cluster_id=c.id,
             version=c.version,
-            size=c.size,
+            size=face_counts.get(c.id, 0),
             hero_sha=c.hero_sha,
             sample_crops=sample_crops,
             video_count=video_counts.get(c.id, 0),

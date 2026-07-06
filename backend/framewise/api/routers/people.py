@@ -52,9 +52,11 @@ def list_people():
                    func.count(Face.id), func.count(func.distinct(Face.video_id)))
             .outerjoin(Face, (Face.person_id == Person.id) & (Face.ignored == False))  # noqa: E712
             .where(Person.id.in_(confirmed_person_ids_subq()))
-            # Person.id.desc() is a stable tiebreaker so equal-face-count persons
-            # (incl. all reference-only ones, face_count=0) have a deterministic order.
-            .group_by(Person.id).order_by(func.count(Face.id).desc(), Person.id.desc())
+            # Order by the number the card displays (distinct videos), face count
+            # as a finer tiebreak, then Person.id.desc() so equal-count persons
+            # (incl. all reference-only ones, video_count=0) order deterministically.
+            .group_by(Person.id).order_by(func.count(func.distinct(Face.video_id)).desc(),
+                                          func.count(Face.id).desc(), Person.id.desc())
         ).all()
         # Cover resolution: prefer the explicit Person.cover_crop_sha override
         # (e.g. a reference photo) and ONLY batch-look-up face crops for the rows

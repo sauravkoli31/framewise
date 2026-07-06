@@ -4,6 +4,9 @@ from framewise.faces import cluster_config as cfg
 
 def test_threshold_invariants():
     assert cfg.MERGE_COS >= cfg.CLUSTER_COS          # never merge below the grouping bar
+    # two-stage correctness: intra-video consolidation must be no stricter than
+    # the cross-video grouping bar (else stage 1 fragments what stage 2 merges)
+    assert cfg.INTRA_CLUSTER_COS <= cfg.CLUSTER_COS
     assert 1 <= cfg.REP_K <= 10
     assert cfg.REP_MIN_SUPPORT >= 1
     assert cfg.HDBSCAN_MIN_CLUSTER_SIZE >= 2
