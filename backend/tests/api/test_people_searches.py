@@ -192,3 +192,48 @@ def test_get_search_not_found(monkeypatch, tmp_path):
         assert r.json()["error"]["code"] == "not_found"
     finally:
         _clear()
+
+
+def test_get_search_overflow_id_is_404_not_500(monkeypatch, tmp_path):
+    """An id past the signed-64 bind range must map to not_found, not an
+    OverflowError 500 (mirrors the other routers' s.get guards)."""
+    client, eng = make_client(monkeypatch, tmp_path)
+    try:
+        r = client.get(f"/api/people/searches/{2**63}")
+        assert r.status_code == 404
+        assert r.json()["error"]["code"] == "not_found"
+    finally:
+        _clear()
+
+
+# ---------------------------------------------------------------------------
+# GET on the POST-only collections — 405 (contract), not a 422 from the
+# /people/{person_id} int-coercion capture
+# ---------------------------------------------------------------------------
+
+def test_get_on_post_only_collections_is_405(monkeypatch, tmp_path):
+    client, eng = make_client(monkeypatch, tmp_path)
+    try:
+        for path in ("/api/people/references", "/api/people/searches"):
+            r = client.get(path)
+            assert r.status_code == 405, f"{path}: {r.status_code} {r.text}"
+            assert r.headers.get("allow") == "POST"
+    finally:
+        _clear()
+
+
+def test_create_search_out_of_range_ids_400_not_500(monkeypatch, tmp_path):
+    """reference_ids / person_id past the signed-64 bind range can't exist —
+    they must map to the existing bad_request 400s, not an OverflowError 500."""
+    client, eng = make_client(monkeypatch, tmp_path)
+    try:
+        r = client.post("/api/people/searches", json={"reference_ids": [2**64]})
+        assert r.status_code == 400, r.text
+        assert r.json()["error"]["code"] == "bad_request"
+        rid = _add_ref(eng, status="ready")
+        r = client.post("/api/people/searches",
+                        json={"reference_ids": [rid], "person_id": 2**64})
+        assert r.status_code == 400, r.text
+        assert r.json()["error"]["code"] == "bad_request"
+    finally:
+        _clear()

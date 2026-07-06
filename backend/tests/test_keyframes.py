@@ -169,6 +169,53 @@ def test_extract_keyframe_jpegs_software_fallback_on_hwaccel_failure(tmp_path, m
     assert any("-hwaccel" not in c for c in calls)  # then software
 
 
+def test_extract_keyframe_jpegs_frame_ceiling_in_command(tmp_path, monkeypatch):
+    # The ceiling must bound ffmpeg's OUTPUT (`-frames:v`, an output option so
+    # it must follow -i) — capping after the fact would still buffer the whole
+    # decoded stream in stdout on all-intra footage.
+    captured = {}
+
+    class _R:
+        stdout = b""
+        stderr = b""
+
+    def fake_run(cmd, *a, **kw):
+        captured["cmd"] = cmd
+        return _R()
+
+    monkeypatch.setattr(K, "_ffmpeg", lambda: "ffmpeg")
+    monkeypatch.setattr(K.subprocess, "run", fake_run)
+
+    K.extract_keyframe_jpegs(tmp_path / "x.mp4", width=320, hwaccel=None,
+                             frame_ceiling=123)
+    cmd = captured["cmd"]
+    assert cmd[cmd.index("-frames:v") + 1] == "123"
+    assert cmd.index("-frames:v") > cmd.index("-i")
+
+    K.extract_keyframe_jpegs(tmp_path / "x.mp4", width=320, hwaccel=None)
+    assert "-frames:v" not in captured["cmd"]
+
+
+def test_extract_keyframe_jpegs_ceiling_no_change_for_sparse_keyframes(tmp_path):
+    # Normal GOP footage has far fewer keyframes than the ceiling, so a
+    # bounded pass must return exactly what an unbounded pass returns.
+    clip = _make_keyframe_clip(tmp_path / "kf3.mp4", seconds=6, fps=10, gop=10)
+    unbounded = K.extract_keyframe_jpegs(clip, width=320, hwaccel=None)
+    bounded = K.extract_keyframe_jpegs(clip, width=320, hwaccel=None,
+                                       frame_ceiling=100)
+    assert bounded == unbounded
+
+
+def test_extract_keyframe_jpegs_ceiling_bounds_all_intra(tmp_path):
+    # gop=1 -> every frame is a keyframe (the ProRes/screen-recording
+    # pathological case where `-skip_frame nokey` skips nothing); the ceiling
+    # must cap output at 10 frames instead of buffering all 60.
+    clip = _make_keyframe_clip(tmp_path / "intra.mp4", seconds=6, fps=10, gop=1)
+    out = K.extract_keyframe_jpegs(clip, width=320, hwaccel=None,
+                                   frame_ceiling=10)
+    assert len(out) == 10
+
+
 def test_extract_keyframe_jpegs_pairs_to_shorter_on_count_mismatch(tmp_path, monkeypatch):
     # Defensive: if ffmpeg's stdout JPEG count and stderr pts count ever
     # diverge, pairing truncates to the shorter list without erroring.

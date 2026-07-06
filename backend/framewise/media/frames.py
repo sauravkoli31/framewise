@@ -1,3 +1,4 @@
+import math
 import os
 import shutil
 import subprocess
@@ -34,7 +35,11 @@ def _grab(path: Path, ts: float, width: int) -> bytes:
     which happens for short clips and low-fps videos when an even-sampling
     timestamp lands past the last decodable frame — makes ffmpeg emit nothing or
     exit non-zero. Fall back to progressively earlier timestamps so a frame is
-    always produced for any non-empty video (ts=0 always has a frame)."""
+    always produced for any non-empty video (ts=0 always has a frame).
+
+    A hung seek (TimeoutExpired) must retry like a failed one: letting it
+    propagate would abort _extract_frames' executor map and fail the whole
+    SAMPLE_FRAMES job when an earlier timestamp could still succeed."""
     for attempt_ts in (ts, max(0.0, ts - 0.5), 0.0):
         try:
             out = subprocess.run(
@@ -45,7 +50,7 @@ def _grab(path: Path, ts: float, width: int) -> bytes:
             )
             if out.stdout:
                 return out.stdout
-        except subprocess.CalledProcessError:
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
             continue
     raise RuntimeError(f"could not extract a frame from {path} near ts={ts}")
 
@@ -93,7 +98,15 @@ def sample_detection_frames(path: Path, duration: float, data_dir: Path,
     if duration <= 0:
         return []
 
-    keyframes = extract_keyframe_jpegs(path, width, hwaccel=detect_hwaccel())
+    # Bound the keyframe pass so all-intra footage (every frame a keyframe)
+    # can't buffer the whole video in RAM. Normal GOP footage emits keyframes
+    # at <= ~1/s, so a ceiling of ceil(duration) never truncates it and the
+    # selection below sees the exact same list as an unbounded pass; the
+    # 4*max_frames floor keeps enough surplus on short clips for the even
+    # stride thinning to still spread across what was collected.
+    ceiling = max(4 * max_frames, math.ceil(duration))
+    keyframes = extract_keyframe_jpegs(path, width, hwaccel=detect_hwaccel(),
+                                       frame_ceiling=ceiling)
     sel = select_detection_frames(
         [ts for ts, _ in keyframes], duration,
         cap=max_frames, floor_step=DETECTION_FLOOR_STEP, floor_max=DETECTION_FLOOR_MAX)

@@ -99,6 +99,7 @@ def rename_person(person_id: int, name: str = Body(..., embed=True)):
 
 @router.post("/people/references",
              responses={200: {"description": "Reference accepted; embed job enqueued"},
+                        400: {"description": "Not multipart / missing 'file' field"},
                         413: {"description": "Upload exceeds the size cap"},
                         415: {"description": "Not a JPEG/PNG image"}})
 async def upload_reference(request: Request):
@@ -191,10 +192,18 @@ def create_search(body: CreateSearchBody):
         return JSONResponse(
             error("bad_request", f"max {MAX_SEARCH_REFERENCES} photos"), status_code=400)
     with make_session_factory(get_engine())() as s:
-        if body.person_id is not None and s.get(Person, body.person_id) is None:
-            return JSONResponse(error("bad_request", "unknown person"), status_code=400)
+        if body.person_id is not None:
+            try:
+                person = s.get(Person, body.person_id)
+            except (OverflowError, ValueError):
+                person = None   # id past the signed-64 bind range can't exist
+            if person is None:
+                return JSONResponse(error("bad_request", "unknown person"), status_code=400)
+        # Drop ids outside the signed-64 bind range from the lookup (they would
+        # OverflowError at bind time); they then fail the not-found check below.
+        bindable = [r for r in body.reference_ids if -(2**63) <= r < 2**63]
         found = {r.id: r for r in s.scalars(
-            select(PersonReference).where(PersonReference.id.in_(body.reference_ids)))}
+            select(PersonReference).where(PersonReference.id.in_(bindable)))}
         for rid in body.reference_ids:
             if rid not in found:
                 return JSONResponse(
@@ -226,7 +235,10 @@ def create_search(body: CreateSearchBody):
                        404: {"description": "Search not found"}})
 def get_search(search_id: int):
     with make_session_factory(get_engine())() as s:
-        search = s.get(ReferenceSearch, search_id)
+        try:
+            search = s.get(ReferenceSearch, search_id)
+        except (OverflowError, ValueError):
+            search = None
         if search is None:
             return JSONResponse(error("not_found", "search not found"), status_code=404)
         percent = round(100 * search.scanned / search.total) if search.total else 0
@@ -289,6 +301,18 @@ def reference_matches(reference_id: int, person_id: int | None = None,
             "video_count": m.video_count,
         } for m in matches]
     return ok({"items": items})
+
+
+# GET /people/references and GET /people/searches: those collections are
+# POST-only, but without an explicit GET route the `{person_id}` capture below
+# fully matches the path (person_id="references"/"searches") and turns the
+# RFC-required 405 into a 422 int-coercion error. Hidden from the schema —
+# they document nothing; they only restore Starlette's 405 + Allow behaviour.
+@router.get("/people/references", include_in_schema=False)
+@router.get("/people/searches", include_in_schema=False)
+def _post_only_collection():
+    return JSONResponse(error("method_not_allowed", "method not allowed"),
+                        status_code=405, headers={"Allow": "POST"})
 
 
 # Defined AFTER the literal-prefix `/people/references/...` routes so the

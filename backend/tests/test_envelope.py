@@ -12,6 +12,15 @@ def test_cursor_roundtrip():
     assert decode_cursor(None) is None
 
 
+def test_decode_cursor_rejects_out_of_range_offsets():
+    # Values encode_cursor could never have produced decode to None (callers
+    # map None to offset 0) instead of feeding the DB a bad OFFSET bind.
+    assert decode_cursor(encode_cursor(-1)) is None
+    assert decode_cursor(encode_cursor(2**63)) is None
+    assert decode_cursor(encode_cursor(0)) == 0
+    assert decode_cursor(encode_cursor(2**63 - 1)) == 2**63 - 1
+
+
 def test_page_model():
     p = Page(items=[1, 2], next_cursor="abc")
     assert p.model_dump() == {"items": [1, 2], "next_cursor": "abc"}

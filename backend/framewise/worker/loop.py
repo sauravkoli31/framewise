@@ -23,6 +23,10 @@ def run_once(conn: Connection, worker_id: str,
     if job is None:
         return False
     vid = job["payload"].get("video_id") if isinstance(job["payload"], dict) else None
+    # Fence every terminal write on the claim's lease_epoch + this worker's id:
+    # if the job was reclaimed and re-claimed while we ran, our write must not
+    # clobber the live claim's state (queue._warn_if_stale logs the drop).
+    epoch = job["lease_epoch"]
     log_event(conn, job["type"], "started", job_id=job["id"], video_id=vid)
     t0 = datetime.now(timezone.utc)
     handler = HANDLERS.get(JobType(job["type"]))
@@ -31,19 +35,19 @@ def run_once(conn: Connection, worker_id: str,
             raise RuntimeError(f"no handler for {job['type']}")
         handler(job["payload"], {"conn": conn, "job_id": job["id"], "video_id": vid,
                                  "worker_id": worker_id})
-        q.complete(conn, job["id"])
+        q.complete(conn, job["id"], lease_epoch=epoch, worker_id=worker_id)
         dt = (datetime.now(timezone.utc) - t0).total_seconds()
         log_event(conn, job["type"], f"done in {dt:.1f}s", job_id=job["id"], video_id=vid)
     except RemoteUnavailable as exc:
         # Infra outage: hand the job back unpenalized and mark the remote down so
         # the next ticks skip DETECT_FACES until it recovers.
-        q.release(conn, job["id"])
+        q.release(conn, job["id"], lease_epoch=epoch, worker_id=worker_id)
         if health is not None:
             health.healthy, health.last_error = False, str(exc)
         log_event(conn, job["type"], f"remote unavailable, released: {exc}",
                   level="warning", job_id=job["id"], video_id=vid)
     except Exception as exc:  # noqa: BLE001
-        q.fail(conn, job["id"], str(exc))
+        q.fail(conn, job["id"], str(exc), lease_epoch=epoch, worker_id=worker_id)
         log_event(conn, job["type"], str(exc), level="error", job_id=job["id"], video_id=vid)
     return True
 

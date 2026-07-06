@@ -17,10 +17,19 @@ def encode_cursor(offset: int) -> str:
     return base64.urlsafe_b64encode(str(offset).encode()).decode()
 
 
+_INT64_MAX = 2**63 - 1  # OFFSET binds are signed 64-bit on SQLite and Postgres
+
+
 def decode_cursor(cursor: str | None) -> int | None:
+    """Decode an offset cursor. Values encode_cursor could never have produced
+    (negative, or past the signed-64 bind range) decode to None so callers'
+    invalid-cursor fallback (offset 0) applies instead of a DB error/overflow."""
     if cursor is None:
         return None
-    return int(base64.urlsafe_b64decode(cursor.encode()).decode())
+    offset = int(base64.urlsafe_b64decode(cursor.encode()).decode())
+    if offset < 0 or offset > _INT64_MAX:
+        return None
+    return offset
 
 
 class Page(BaseModel, Generic[T]):

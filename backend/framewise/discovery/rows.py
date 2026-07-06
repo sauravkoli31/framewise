@@ -22,12 +22,23 @@ def unwatched(session: Session, limit: int = 24) -> list[Video]:
         _base(select(Video)).where(Video.id.not_in(watched)).order_by(Video.added_at.desc()).limit(limit)))
 
 
+def _on_this_day_stmt(dialect: str, d: datetime, limit: int):
+    # Month-day extraction is dialect-specific: SQLAlchemy emits func.strftime
+    # verbatim on every backend, and Postgres has no strftime (UndefinedFunction
+    # → the whole feed 500s under FRAMEWISE_DATABASE_URL). Same dialect branch
+    # as sources/service.py and faces/handlers.py.
+    if dialect == "postgresql":
+        mmdd = func.to_char(Video.fs_created, "MM-DD")
+    else:
+        mmdd = func.strftime("%m-%d", Video.fs_created)
+    return (_base(select(Video))
+            .where(Video.fs_created.is_not(None), mmdd == d.strftime("%m-%d"))
+            .order_by(Video.fs_created.desc()).limit(limit))
+
+
 def on_this_day(session: Session, limit: int = 24, today: datetime | None = None) -> list[Video]:
     d = today or datetime.now(timezone.utc)
-    return list(session.scalars(
-        _base(select(Video)).where(Video.fs_created.is_not(None),
-            func.strftime("%m-%d", Video.fs_created) == d.strftime("%m-%d"))
-        .order_by(Video.fs_created.desc()).limit(limit)))
+    return list(session.scalars(_on_this_day_stmt(session.bind.dialect.name, d, limit)))
 
 
 def same_folder(session: Session, video_id: int, limit: int = 24) -> list[Video]:

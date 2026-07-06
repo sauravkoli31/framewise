@@ -349,3 +349,35 @@ def test_q_plus_filetype_plus_size_combine_with_AND(monkeypatch, tmp_path):
         assert r == [d["v3"]]
     finally:
         get_engine.cache_clear()
+
+
+# --- pagination robustness (out-of-range page / hostile cursors) -------------
+
+def test_huge_page_returns_empty_200_not_500(monkeypatch, tmp_path):
+    """An absurd `page` must clamp (empty page), not overflow the OFFSET bind."""
+    client, eng = _client(monkeypatch, tmp_path)
+    try:
+        _seed(eng)
+        r = client.get(f"/api/videos?page={10**30}")
+        assert r.status_code == 200, r.text
+        d = r.json()["data"]
+        assert d["items"] == [] and d["next_cursor"] is None
+    finally:
+        get_engine.cache_clear()
+
+
+def test_negative_and_huge_cursors_fall_back_to_first_page(monkeypatch, tmp_path):
+    """base64('-1') would emit a negative OFFSET (a Postgres error); a huge
+    cursor would overflow the bind. Both must decode as invalid -> offset 0."""
+    import base64
+    client, eng = _client(monkeypatch, tmp_path)
+    try:
+        _seed(eng)
+        first = _ids(client.get("/api/videos"))
+        for raw in (b"-1", str(10**30).encode()):
+            cur = base64.urlsafe_b64encode(raw).decode()
+            r = client.get(f"/api/videos?cursor={cur}")
+            assert r.status_code == 200, r.text
+            assert _ids(r) == first          # treated as no/invalid cursor
+    finally:
+        get_engine.cache_clear()

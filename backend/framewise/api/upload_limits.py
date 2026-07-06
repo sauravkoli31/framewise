@@ -88,6 +88,10 @@ async def read_capped_upload(request: Request, field: str, max_bytes: int) -> Up
         form = await parser.parse()
     except MultiPartException:
         raise UploadMalformed() from None
+    except KeyError:
+        # No Content-Type header at all — starlette's parser looks it up with
+        # a bare dict access, so a body-less POST would otherwise 500.
+        raise UploadMalformed() from None
 
     try:
         upload = form[field]

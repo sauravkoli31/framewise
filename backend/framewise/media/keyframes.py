@@ -132,8 +132,8 @@ def detect_hwaccel() -> str | None:
     return next((h for h in _HWACCEL_PREFERENCE if h in avail), None)
 
 
-def extract_keyframe_jpegs(path: Path, width: int, *,
-                           hwaccel: str | None) -> list[tuple[float, bytes]]:
+def extract_keyframe_jpegs(path: Path, width: int, *, hwaccel: str | None,
+                           frame_ceiling: int | None = None) -> list[tuple[float, bytes]]:
     """Decode ONLY the video's keyframes in a single ffmpeg pass and return
     (pts_seconds, jpeg_bytes) per keyframe, in ascending time order.
 
@@ -141,13 +141,22 @@ def extract_keyframe_jpegs(path: Path, width: int, *,
     decode). The frames are scaled to `width` and piped back as a concatenated
     MJPEG stream on stdout; `showinfo` prints each frame's pts_time to stderr in
     the same (decode) order, so we pair stdout JPEGs with stderr timestamps by
-    index. On a hardware-decode failure we retry once in software."""
+    index. On a hardware-decode failure we retry once in software.
+
+    `frame_ceiling` bounds ffmpeg's OUTPUT frame count (`-frames:v`): the whole
+    MJPEG stream is buffered in stdout, and on all-intra footage (ProRes, many
+    screen recordings) `-skip_frame nokey` skips nothing, so an unbounded pass
+    would buffer every decoded frame (multi-GB). Callers must pick a ceiling
+    that exceeds the keyframe count of normal GOP footage so it only truncates
+    the pathological all-intra case."""
     cmd = [_ffmpeg(), "-hide_banner", "-nostdin"]
     if hwaccel:
         cmd += ["-hwaccel", hwaccel]
     cmd += ["-skip_frame", "nokey", "-i", str(path),
-            "-an", "-fps_mode", "passthrough",
-            "-vf", f"scale={width}:-2,showinfo",
+            "-an", "-fps_mode", "passthrough"]
+    if frame_ceiling is not None:
+        cmd += ["-frames:v", str(frame_ceiling)]
+    cmd += ["-vf", f"scale={width}:-2,showinfo",
             "-f", "image2pipe", "-vcodec", "mjpeg", "pipe:1"]
     try:
         out = subprocess.run(cmd, check=True, capture_output=True, timeout=600)
@@ -155,7 +164,8 @@ def extract_keyframe_jpegs(path: Path, width: int, *,
         # Retry once in software before giving up (a hung/failed GPU decode
         # should not fail the whole job when CPU decode can still succeed).
         if hwaccel:
-            return extract_keyframe_jpegs(path, width, hwaccel=None)
+            return extract_keyframe_jpegs(path, width, hwaccel=None,
+                                          frame_ceiling=frame_ceiling)
         raise
     jpegs = split_mjpeg_stream(out.stdout)
     pts = parse_showinfo_pts(out.stderr.decode("utf-8", "replace"))

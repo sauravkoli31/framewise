@@ -23,18 +23,52 @@ def _is_safe_test_db(url: str) -> bool:
     return _db_name(u).endswith("_test") or "test" in _db_name(u)
 
 
+# Deployment-specific FRAMEWISE_* settings that `backend/.env` supplies to the
+# app but must never leak into the test process (they override test-intended
+# defaults even when a test delenv's the OS var, because pydantic-settings
+# re-reads the env file on every Settings() instantiation).
+_ENV_FILE_LEAK_KEYS = (
+    "FRAMEWISE_DATABASE_URL",
+    "FRAMEWISE_ML_REMOTE_URI",
+    "FRAMEWISE_ML_REMOTE_TOKEN",
+    "FRAMEWISE_SOURCE_ROOTS",
+)
+
+
+def _neutralize_env_file() -> None:
+    """Stop `backend/.env` from configuring the test process.
+
+    pytest runs from backend/, so Settings' relative `env_file=".env"` finds the
+    developer's live config (live Postgres URL, remote-ML URI/token, real source
+    roots). Tests that `monkeypatch.delenv(...)` an OS var still get the .env
+    value back through the dotenv source, so the only reliable neutralization is
+    to disable the env-file source for the whole test session and drop any
+    already-exported values. Tests keep full control via monkeypatch.setenv
+    (OS env beats defaults) or explicit Settings(...) kwargs."""
+    from framewise.config import Settings
+
+    Settings.model_config["env_file"] = None
+    for key in _ENV_FILE_LEAK_KEYS:
+        os.environ.pop(key, None)
+
+
 def pytest_configure(config):
     """Safety net: never let the test suite write to a non-test database.
 
     `backend/.env` points FRAMEWISE_DATABASE_URL at the live Postgres `framewise`
     DB, so any test that doesn't pin its own SQLite would write into real data
     (this happened once — the legacy API tests seeded hundreds of junk Source
-    rows into the live DB). Here we resolve the effective DB URL the app would
+    rows into the live DB). `_neutralize_env_file()` removes that leak at the
+    source, so in normal runs the redirect below never fires; it stays as
+    defense-in-depth for anyone whose shell still exports a live
+    FRAMEWISE_DATABASE_URL. Here we resolve the effective DB URL the app would
     use; if it's a non-test, non-SQLite database we redirect the WHOLE session to
     a throwaway SQLite (default) or hard-abort when FRAMEWISE_TEST_DB_STRICT=1.
 
     Tests that pin their own per-test SQLite still override this; the redirect
     only governs the default engine that unpinned tests would otherwise share."""
+    _neutralize_env_file()
+
     from framewise.config import get_settings
 
     url = get_settings().database_url or ""

@@ -111,7 +111,18 @@ test("full match flow: upload → find videos → banner → review CTA → moda
                 tier: "possible",
               },
             ],
-            clusters: [],
+            clusters: [
+              {
+                cluster_id: 7,
+                version: 1,
+                score: 0.72,
+                tier: "strong",
+                size: 4,
+                hero_sha: "herosha1",
+                sample_crops: ["cropsha1"],
+                video_count: 3,
+              },
+            ],
             counts: {
               videos: 3,
               strong: 1,

@@ -1,4 +1,5 @@
 import json
+import logging
 import os
 from datetime import datetime, timedelta, timezone
 from sqlalchemy import text
@@ -8,6 +9,8 @@ from sqlalchemy.orm import Session
 from framewise.contracts.enums import JobType
 from framewise.contracts.payloads import validate_payload
 from framewise.db.models import Job
+
+log = logging.getLogger(__name__)
 
 
 def _utcnow() -> datetime:
@@ -63,6 +66,35 @@ def enqueue_coalesced(session: Session, job_type: JobType, payload: dict,
     return enqueue(session, job_type, payload, priority)
 
 
+def enqueue_unless_pending(session: Session, job_type: JobType, payload: dict,
+                           priority: int = 100, *,
+                           video_id_key: str = "video_id") -> "Job | None":
+    """Enqueue only if no job of this type for the same video is already QUEUED
+    or RUNNING.
+
+    Per-video pipeline steps (PROBE, HASH_VIDEO) must not double-run: a second
+    rescan that arrives before the first scan's PROBE drains would otherwise
+    enqueue a duplicate and every downstream job (THUMBNAIL → SAMPLE_FRAMES →
+    DETECT_FACES) would run twice. Unlike ``enqueue_coalesced``, a RUNNING job
+    also blocks — the running job is doing exactly this video's work, so a new
+    enqueue adds nothing. ``video_id_key`` is a code-level constant (never user
+    input), so interpolating it into the JSON-extraction expression is safe.
+    Returns the new Job, or None if suppressed."""
+    vid = payload[video_id_key]
+    dialect = session.bind.dialect.name
+    if dialect == "postgresql":
+        vid_expr = f"CAST(payload::jsonb ->> '{video_id_key}' AS INTEGER)"
+    else:  # sqlite (and the test backend)
+        vid_expr = f"json_extract(payload, '$.{video_id_key}')"
+    exists = session.execute(
+        text(f"SELECT 1 FROM jobs WHERE type=:t AND status IN ('queued','running') "
+             f"AND {vid_expr} = :vid LIMIT 1"),
+        {"t": job_type.value, "vid": vid}).first()
+    if exists:
+        return None
+    return enqueue(session, job_type, payload, priority)
+
+
 def claim_next(conn: Connection, worker_id: str, lease_seconds: int,
                exclude_types: set | None = None) -> dict | None:
     lease_until = (_utcnow() + timedelta(seconds=lease_seconds)).isoformat()
@@ -90,23 +122,56 @@ def claim_next(conn: Connection, worker_id: str, lease_seconds: int,
             "attempts": row.attempts, "lease_epoch": row.lease_epoch}
 
 
-def release(conn: Connection, job_id: int) -> None:
+# Terminal writes (release/complete/fail) are fenced on the lease_epoch minted
+# by claim_next: a reclaimed job's stale worker holds an older epoch, so its
+# terminal UPDATE matches 0 rows instead of clobbering the live claim's state
+# (reachable in multi-worker Postgres mode). Epoch/worker_id are optional so
+# direct callers (tests, admin paths) that never claimed keep unfenced behavior.
+
+def _fence(job_id: int, lease_epoch: int | None,
+           worker_id: str | None) -> tuple[str, dict]:
+    sql, params = "", {"i": job_id}
+    if lease_epoch is not None:
+        sql += " AND lease_epoch=:ep"
+        params["ep"] = lease_epoch
+    if worker_id is not None:
+        sql += " AND worker_id=:fwid"
+        params["fwid"] = worker_id
+    return sql, params
+
+
+def _warn_if_stale(res, op: str, job_id: int, lease_epoch: int | None,
+                   worker_id: str | None) -> None:
+    if (lease_epoch is not None or worker_id is not None) and res.rowcount == 0:
+        log.warning("stale lease write ignored: %s job=%s epoch=%s worker=%s",
+                    op, job_id, lease_epoch, worker_id)
+
+
+def release(conn: Connection, job_id: int, lease_epoch: int | None = None,
+            worker_id: str | None = None) -> None:
     """Return a claimed job to the queue and undo the claim-time attempts bump,
     so an infra outage (RemoteUnavailable) costs zero retry budget."""
-    conn.execute(text("""
+    fence_sql, params = _fence(job_id, lease_epoch, worker_id)
+    res = conn.execute(text(f"""
         UPDATE jobs SET status='queued', attempts=attempts-1,
-            worker_id=NULL, lease_until=NULL WHERE id=:i
-    """), {"i": job_id})
+            worker_id=NULL, lease_until=NULL WHERE id=:i{fence_sql}
+    """), params)
     conn.commit()
+    _warn_if_stale(res, "release", job_id, lease_epoch, worker_id)
 
 
-def complete(conn: Connection, job_id: int) -> None:
-    conn.execute(text("UPDATE jobs SET status='done', finished_at=:n WHERE id=:i"),
-                 {"n": _utcnow().isoformat(), "i": job_id})
+def complete(conn: Connection, job_id: int, lease_epoch: int | None = None,
+             worker_id: str | None = None) -> None:
+    fence_sql, params = _fence(job_id, lease_epoch, worker_id)
+    res = conn.execute(
+        text(f"UPDATE jobs SET status='done', finished_at=:n WHERE id=:i{fence_sql}"),
+        {"n": _utcnow().isoformat(), **params})
     conn.commit()
+    _warn_if_stale(res, "complete", job_id, lease_epoch, worker_id)
 
 
-def fail(conn: Connection, job_id: int, error: str) -> None:
+def fail(conn: Connection, job_id: int, error: str,
+         lease_epoch: int | None = None, worker_id: str | None = None) -> None:
     # stamp finished_at only when the job becomes terminally failed (a requeue
     # keeps it NULL) so the activity "recent" list orders failures by when they
     # actually finished — NULL sorts last in a DESC ordering.
@@ -114,14 +179,16 @@ def fail(conn: Connection, job_id: int, error: str) -> None:
     # assign text->timestamp there (direct assignment elsewhere coerces fine), so
     # cast it for PG. SQLite has no `timestamp` cast type — leave its param bare.
     ts = "CAST(:n AS TIMESTAMP)" if conn.dialect.name == "postgresql" else ":n"
-    conn.execute(text(f"""
+    fence_sql, params = _fence(job_id, lease_epoch, worker_id)
+    res = conn.execute(text(f"""
         UPDATE jobs
         SET status=CASE WHEN attempts >= max_attempts THEN 'failed' ELSE 'queued' END,
             finished_at=CASE WHEN attempts >= max_attempts THEN {ts} ELSE NULL END,
             error=:e, worker_id=NULL, lease_until=NULL
-        WHERE id=:i
-    """), {"e": error, "n": _utcnow().isoformat(), "i": job_id})
+        WHERE id=:i{fence_sql}
+    """), {"e": error, "n": _utcnow().isoformat(), **params})
     conn.commit()
+    _warn_if_stale(res, "fail", job_id, lease_epoch, worker_id)
 
 
 def retry_failed(conn: Connection) -> int:
