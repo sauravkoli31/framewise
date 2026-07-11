@@ -62,6 +62,43 @@ def test_confirm_rebuild_on_idle_returns_202_and_queues(monkeypatch, tmp_path):
         get_engine.cache_clear()
 
 
+def test_rebuild_on_unavailable_source_claims_and_queues(monkeypatch, tmp_path):
+    """C3 regression: a source parked at status='unavailable' (offline mount,
+    op_job_id=None) must be RE-CLAIMABLE for rebuild — UNAVAILABLE is a non-busy
+    state and the transition table explicitly allows UNAVAILABLE->REBUILD_PURGING
+    so a wedged/offline source isn't permanently un-rebuildable. The route used to
+    hardcode an IDLE-only claim, so it fell into the coalesce branch and returned
+    {job_id: None, already: True} — the rebuild silently never happened. Now it
+    claims through source_ops.claim(REBUILD), enqueues, and transitions to
+    REBUILD_PURGING."""
+    client, eng = _client(monkeypatch, tmp_path)
+    try:
+        with make_session_factory(eng)() as s:
+            src = Source(label="off", root_path="/a", status="unavailable")
+            s.add(src); s.commit()
+            sid = src.id
+        r = client.post(f"/api/sources/{sid}/rebuild",
+                        json={"mode": "rescan", "confirm": "REBUILD"}, headers=_H)
+        assert r.status_code == 202, (
+            f"unavailable source must be rebuildable, got {r.status_code}: {r.text}")
+        data = r.json()["data"]
+        assert data["status"] == "rebuild_purging"
+        assert isinstance(data["job_id"], int)
+        assert data.get("already") is not True
+
+        with make_session_factory(eng)() as s:
+            src = s.get(Source, sid)
+            # claimed OUT of unavailable into rebuild_purging, op_job_id recorded.
+            assert src.status == "rebuild_purging"
+            assert src.op_job_id == data["job_id"]
+            jobs = list(s.scalars(select(Job).where(
+                Job.type == JobType.REBUILD_SOURCE.value)))
+            assert len(jobs) == 1
+            assert jobs[0].id == data["job_id"]
+    finally:
+        get_engine.cache_clear()
+
+
 def test_no_confirm_400(monkeypatch, tmp_path):
     client, eng = _client(monkeypatch, tmp_path)
     try:
