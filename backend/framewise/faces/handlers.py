@@ -11,6 +11,7 @@ Registered on import; the worker entrypoint imports this module.
 DATA_DIR is read from settings at import time; tests monkeypatch it.
 """
 import json
+import time
 from pathlib import Path
 
 import cv2
@@ -31,6 +32,11 @@ from sqlalchemy import delete, select
 # concurrent workers (recluster + auto_merge + hero + READY-flip all assume one
 # writer). Arbitrary constant; only needs to be unique among our advisory locks.
 RECLUSTER_LOCK_KEY = 815432
+
+# Heartbeat cadence (seconds of monotonic time) for renewing a long recluster's
+# job lease so ``reclaim_orphans`` doesn't requeue it mid-run. Mirrors _scan_body's
+# ~60s beat; a module constant so tests can force the cadence.
+_LEASE_HEARTBEAT_SECS = 60
 
 DATA_DIR: Path = get_settings().data_dir
 
@@ -112,6 +118,25 @@ def recluster_job(payload: dict, ctx: dict) -> None:
     from framewise.db.models import Video
     from framewise.faces.cluster import recluster
     from framewise.faces.hero import compute_cluster_heroes
+    from framewise.jobs import queue as q
+
+    # Lease heartbeat (issue #17): full-library recluster + auto_merge + hero I/O
+    # can outlast FRAMEWISE_JOB_LEASE_SECONDS; without renewal the periodic
+    # reclaim_orphans requeues this job while it's still running and a second
+    # worker re-runs it concurrently. renew_lease self-commits on a FRESH
+    # connection (opened from conn.engine), so it never commits or disturbs this
+    # handler's open transaction. No-op guard mirrors _scan_body: some call sites
+    # (and tests) invoke the handler with a minimal ctx (no job_id/conn).
+    conn = ctx.get("conn")
+    job_id = ctx.get("job_id")
+    last_beat = time.monotonic()
+
+    def _beat() -> None:
+        nonlocal last_beat
+        if conn is not None and time.monotonic() - last_beat > _LEASE_HEARTBEAT_SECS:
+            q.renew_lease(conn, job_id)
+            last_beat = time.monotonic()
+
     with Session(bind=ctx["conn"]) as s:
         # Serialize across concurrent workers on Postgres: hold a txn-scoped
         # advisory lock for the whole recluster body (released on commit). The
@@ -120,9 +145,14 @@ def recluster_job(payload: dict, ctx: dict) -> None:
         if s.bind.dialect.name == "postgresql":
             s.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": RECLUSTER_LOCK_KEY})
         recluster(s)
+        _beat()                     # clustering can be long on a big library
         from framewise.faces.merge import auto_merge_persons
         auto_merge_persons(s)
-        compute_cluster_heroes(s)
+        _beat()                     # auto-merge scans every person pair
+        # Hero selection is the longest phase (reads + crops a detection frame per
+        # cluster); pass _beat so it heartbeats between clusters and never gets
+        # reclaimed mid-pass (hero.py calls it once per cluster).
+        compute_cluster_heroes(s, heartbeat=_beat)
         # Flip any video still in CLUSTERING to READY. Plan-2b simplification:
         # single serialized worker makes this safe. Plan 2c makes it per-video-precise.
         s.execute(update(Video).where(Video.status == VS.CLUSTERING.value)
