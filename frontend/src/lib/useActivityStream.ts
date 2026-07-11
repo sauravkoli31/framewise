@@ -104,7 +104,17 @@ export function useActivityStream(): ActivityState {
 
     return () => {
       cancelled = true;
-      es?.close();
+      // Detach handlers before closing: `close()` stops future delivery, but
+      // an event already in flight at the moment of unmount could still
+      // invoke a stale handler afterward (e.g. in a test environment whose
+      // globals are about to be torn down). Nulling them out first is a
+      // no-op in normal browser usage and just adds a belt-and-suspenders
+      // guard against that.
+      if (es) {
+        es.onmessage = null;
+        es.onerror = null;
+        es.close();
+      }
     };
   }, [active, ready]);
 
