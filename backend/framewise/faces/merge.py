@@ -13,6 +13,7 @@ import numpy as np
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from framewise.contracts.enums import ClusterStatus
 from framewise.db.models import Face, FaceCluster, FaceConstraint, Person, PersonReference
 from framewise.faces import cluster_config as cfg
 from framewise.faces.core import complete_linkage_groups
@@ -27,7 +28,7 @@ log = logging.getLogger(__name__)
 def _confirmed_person_ids(session: Session) -> set[int]:
     named = set(session.scalars(
         select(FaceCluster.person_id)
-        .where(FaceCluster.status == "named", FaceCluster.person_id.is_not(None))))
+        .where(FaceCluster.status == ClusterStatus.NAMED.value, FaceCluster.person_id.is_not(None))))
     locked = set(session.scalars(
         select(Face.person_id)
         .where(Face.locked == True, Face.person_id.is_not(None))))  # noqa: E712

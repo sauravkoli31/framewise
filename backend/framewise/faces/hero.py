@@ -18,6 +18,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from framewise.config import get_settings
+from framewise.contracts.enums import ClusterStatus
 from framewise.contracts.paths import ArtifactKind, artifact_path
 from framewise.db.models import DetectionFrame, Face, FaceCluster
 from framewise.media.artifacts import save_image_bytes
@@ -145,7 +146,7 @@ def compute_cluster_heroes(s: Session,
     are materialized up front so committing mid-pass can't invalidate the cursor."""
     done = 0
     clusters = list(s.scalars(
-        select(FaceCluster).where(FaceCluster.status == "unreviewed",
+        select(FaceCluster).where(FaceCluster.status == ClusterStatus.UNREVIEWED.value,
                                   FaceCluster.hero_sha.is_(None))))
     for i, c in enumerate(clusters, start=1):
         res = pick_hero(s, c)

@@ -3,6 +3,7 @@ import secrets
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from framewise.contracts.enums import ClusterStatus
 from framewise.db.models import (
     ActionLog, Face, FaceCluster, FaceConstraint, Person, PersonReference,
 )
@@ -95,7 +96,7 @@ def name_cluster(session: Session, cluster_id: int, version: int,
         if rep is not None:
             session.add(FaceConstraint(face_a=f.id, face_b=rep, type="CANNOT"))
             snap["constraints"].append([f.id, rep])
-    c.status = "named"
+    c.status = ClusterStatus.NAMED.value
     c.version += 1
     c.person_id = person.id                 # point the cluster at the canonical person
     if name and person_id is None and c.medoid_face_ids:
@@ -132,7 +133,7 @@ def merge_clusters(session: Session, cluster_ids: list[int], versions: list[int]
         f.person_id = person.id
         f.locked = True
     for c in clusters:
-        c.status = "named"
+        c.status = ClusterStatus.NAMED.value
         c.version += 1
         c.person_id = person.id             # point each cluster at the canonical person
     if target_person_id is None and clusters[0].medoid_face_ids:
@@ -192,7 +193,7 @@ def mark_not_a_person(session: Session, cluster_id: int, version: int) -> dict:
         f.ignored = True
         f.person_id = None
         f.cluster_id = None
-    c.status = "ignored"
+    c.status = ClusterStatus.IGNORED.value
     c.version += 1
     token = _log(session, "not_a_person", snap)
     session.flush()
@@ -252,7 +253,7 @@ def bulk_assign(session: Session, cluster_ids: list[int], versions: list[int],
         f.person_id = person_id
         f.locked = True
     for c in clusters:
-        c.status = "named"
+        c.status = ClusterStatus.NAMED.value
         c.version += 1
         c.person_id = person_id             # point each cluster at the target person
     token = _log(session, "bulk_assign", snap)
@@ -309,7 +310,7 @@ def _confirm_clusters(session: Session, cluster_ids: list[int], versions: list[i
         f.person_id = person_id
         f.locked = True
     for c in clusters:
-        c.status = "named"
+        c.status = ClusterStatus.NAMED.value
         c.version += 1
         c.person_id = person_id
     return faces_snap, clusters_snap
