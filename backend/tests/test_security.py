@@ -44,3 +44,29 @@ def test_same_origin_mutation_allowed(monkeypatch, tmp_path):
         assert r.status_code == 200 and r.json()["data"]["queued"] is True
     finally:
         get_engine.cache_clear()
+
+
+def test_absent_origin_loopback_mutation_allowed(monkeypatch, tmp_path):
+    """The TestClient / curl / worker path: a mutating request with an
+    allowlisted loopback Host and NO Origin is still trusted (this is what the
+    whole suite relies on)."""
+    from framewise.api.deps import get_engine
+    from framewise.db.models import Base
+    monkeypatch.setenv("FRAMEWISE_DATA_DIR", str(tmp_path))
+    get_engine.cache_clear()
+    try:
+        Base.metadata.create_all(get_engine())
+        c = TestClient(create_app(), base_url="http://localhost",
+                       raise_server_exceptions=False)
+        r = c.post("/api/jobs/noop", json={"echo": "x"})  # no Origin header
+        assert r.status_code == 200 and r.json()["data"]["queued"] is True
+    finally:
+        get_engine.cache_clear()
+
+
+def test_absent_origin_absent_host_mutation_rejected(monkeypatch, tmp_path):
+    """The closed bypass (#11): a mutating request with neither a valid Origin
+    nor an allowlisted Host is rejected instead of silently allowed."""
+    c = _client(monkeypatch, tmp_path)
+    r = c.post("/api/jobs/noop", json={"echo": "x"}, headers={"host": ""})
+    assert r.status_code == 403 and r.json()["error"]["code"] == "origin_required"

@@ -14,6 +14,9 @@ class Settings(BaseSettings):
     bind_host: str = "127.0.0.1"
     bind_port: int = 8000
     data_dir: Path = Path("./data")
+    # Optional HTTP Basic password gate (issue #8). UNSET = no auth (default);
+    # when set to a `pbkdf2_sha256$...` hash (see `python -m framewise.api.auth`)
+    # the API requires the password. NOT a substitute for the Host/Origin guard.
     password_hash: str | None = None
     allowed_origins: str = "http://127.0.0.1:8000,http://localhost:8000"
     ml_remote_uri: str = Field(default="", validation_alias="FRAMEWISE_ML_REMOTE_URI")

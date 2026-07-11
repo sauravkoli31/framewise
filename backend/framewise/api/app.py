@@ -1,6 +1,7 @@
 from pathlib import Path
 from fastapi import FastAPI
 from framewise.config import get_settings
+from framewise.api.auth import PasswordGate
 from framewise.api.security import HostOriginGuard
 from framewise.api.routers import jobs as jobs_router
 
@@ -12,6 +13,13 @@ def create_app(serve_spa: bool = True) -> FastAPI:
         HostOriginGuard,
         allowed_origins={o.strip() for o in settings.allowed_origins.split(",")},
     )
+    # Optional password gate (issue #8). Mounted ONLY when an operator sets
+    # FRAMEWISE_PASSWORD_HASH — the default (unset) leaves the stack byte-for-byte
+    # unchanged, so the local loopback UX and the whole test suite are unaffected.
+    # Added AFTER HostOriginGuard, so it is the OUTERMOST middleware and auth is
+    # checked first; liveness endpoints stay exempt (see PasswordGate).
+    if settings.password_hash:
+        app.add_middleware(PasswordGate, password_hash=settings.password_hash)
 
     @app.get("/api/health")
     def health():
