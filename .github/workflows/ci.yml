@@ -44,8 +44,13 @@ jobs:
       - name: Install dependencies
         run: uv sync --frozen --all-extras
 
+      # backend/pyproject.toml has no [build-system], so uv treats the project
+      # as virtual and installs only dependencies — the framewise package
+      # itself resolves via PYTHONPATH, matching the local editable install.
       - name: Run tests
         run: uv run --no-sync pytest
+        env:
+          PYTHONPATH: ${{ github.workspace }}/backend
 
   frontend:
     name: Frontend (build + vitest)
@@ -57,8 +62,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # Reads the pinned pnpm version from package.json "packageManager".
+      # Reads the pinned pnpm version from "packageManager"; the action does
+      # not honor the job's working-directory, so point it at the manifest.
       - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: frontend/package.json
 
       - uses: actions/setup-node@v4
         with:
