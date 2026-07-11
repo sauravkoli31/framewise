@@ -58,6 +58,18 @@ class Video(Base):
     __table_args__ = (
         Index("ix_videos_source_status", "source_id", "status"),
         Index("ix_videos_deleted", "deleted"),
+        # Per-scan-file lookup key in upsert_video — without this a rescan is a
+        # full videos scan per file (O(N^2) over the library). Not unique:
+        # duplicate abs_path is tolerated (lowest-id wins).
+        Index("ix_videos_abs_path", "abs_path"),
+        # Default Library sort ("newest" = fs_created desc) and the "On this day"
+        # home row order/early-termination.
+        Index("ix_videos_fs_created", "fs_created"),
+        # Progress-poll snapshot (deleted=False ORDER BY added_at, 1x/sec) and the
+        # home feed's recently-added/unwatched rows (deleted=False [+status] added_at).
+        Index("ix_videos_deleted_added", "deleted", "added_at"),
+        # size_min/size_max range filter and the "largest" sort on the Library grid.
+        Index("ix_videos_size", "size"),
     )
 
 
@@ -134,6 +146,15 @@ class FaceCluster(Base):
     hero_face_id: Mapped[int | None] = mapped_column(default=None)
     hero_sha: Mapped[str | None] = mapped_column(String, default=None, index=True)
 
+    __table_args__ = (
+        # status is the primary filter for the whole review-queue feature (listing +
+        # its COUNT, reference-candidate load, hero computation) — all full-scanned today.
+        Index("ix_face_clusters_status", "status"),
+        # person_id: _apply_merge reassigns clusters WHERE person_id IN(gone) on every
+        # auto_merge, and the purge/delete path deletes clusters by person_id.
+        Index("ix_face_clusters_person_id", "person_id"),
+    )
+
 
 class Face(Base):
     __tablename__ = "faces"
@@ -157,6 +178,14 @@ class Face(Base):
         Index("uq_faces_natural", "video_id", "frame_id", "det_index", unique=True),
         Index("ix_faces_ignored", "ignored"),
         Index("ix_faces_match_scan", "quality_flags", "ignored"),
+        # FK to detection_frames was unindexed: on rescan/purge the parent DELETE
+        # (detection_frames) does an FK existence check that full-scans faces per
+        # deleted frame. (uq_faces_natural has frame_id as a non-leading column, so
+        # it does not serve a frame_id lookup.)
+        Index("ix_faces_frame_id", "frame_id"),
+        # confirmed_person_ids_subq (locked=True AND person_id NOT NULL) is re-run on
+        # nearly every people/video list + detail endpoint; locked was unindexed.
+        Index("ix_faces_locked_person", "locked", "person_id"),
     )
 
 
@@ -185,7 +214,16 @@ class Job(Base):
     started_at: Mapped[datetime | None] = mapped_column(default=None)
     finished_at: Mapped[datetime | None] = mapped_column(default=None)
 
-    __table_args__ = (Index("ix_jobs_status_priority", "status", "priority"),)
+    __table_args__ = (
+        Index("ix_jobs_status_priority", "status", "priority"),
+        # type was unindexed: the progress snapshot filters `type IN (step chain)`
+        # every SSE poll, the enqueue-dedupe guard filters `type=X AND status IN(...)`
+        # per scanned file, and the recluster duration/active probes filter type+status.
+        Index("ix_jobs_type_status", "type", "status"),
+        # The activity "recent" list sorts every terminal job by finished_at desc on
+        # every poll; without this it full-sorts the (unpruned, growing) jobs table.
+        Index("ix_jobs_finished_at", "finished_at"),
+    )
 
 
 class JobLog(Base):
@@ -208,7 +246,12 @@ class WatchHistory(Base):
     watched_at: Mapped[datetime] = mapped_column(default=utcnow)
 
     # one row per video — makes the watch upsert race-proof at the DB layer
-    __table_args__ = (UniqueConstraint("video_id", name="uq_watch_history_video_id"),)
+    __table_args__ = (
+        UniqueConstraint("video_id", name="uq_watch_history_video_id"),
+        # "recent_watch" library sort and the continue-watching lookup both ORDER BY
+        # watched_at desc; watched_at was unindexed.
+        Index("ix_watch_history_watched_at", "watched_at"),
+    )
 
 
 class CacheVersion(Base):
