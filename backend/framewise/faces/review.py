@@ -1,9 +1,11 @@
 import json
 import secrets
+from fastapi.responses import JSONResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from framewise.contracts.enums import ClusterStatus
+from framewise.contracts.envelope import error
 from framewise.db.models import (
     ActionLog, Face, FaceCluster, FaceConstraint, Person, PersonReference,
 )
@@ -14,6 +16,18 @@ MAX_CONFIRM_CLUSTERS = 500
 
 class ReviewError(Exception):
     pass
+
+
+def review_error_response(exc: ReviewError) -> JSONResponse:
+    """Map a ReviewError to an envelope response: version conflicts -> 409,
+    not-found -> 404, every other validation failure -> 400. Shared by every
+    router endpoint that surfaces review-op failures (clusters + people)."""
+    msg = str(exc)
+    if "cluster_superseded" in msg:
+        return JSONResponse(error("cluster_superseded", msg), status_code=409)
+    if "not found" in msg:
+        return JSONResponse(error("not_found", msg), status_code=404)
+    return JSONResponse(error("review_error", msg), status_code=400)
 
 
 def _check_version(cluster: FaceCluster, expected: int) -> None:

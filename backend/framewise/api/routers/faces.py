@@ -5,12 +5,13 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import func, select
 
 from framewise.api.deps import get_engine
-from framewise.contracts.envelope import error, ok, encode_cursor, decode_cursor
+from framewise.contracts.envelope import error, ok, encode_cursor, safe_decode_cursor
 from framewise.contracts.enums import ClusterStatus
 from framewise.db.models import FaceCluster, Face, Person, Video
 from framewise.db.session import make_session_factory
 from framewise.faces import review as rv
 from framewise.faces.identity import confirmed_person_ids_subq
+from framewise.faces.review import review_error_response
 
 router = APIRouter()
 PAGE = 50
@@ -22,26 +23,6 @@ _400_404_409 = {
     409: {"description": "Stale cluster version (cluster_superseded)"},
 }
 _400_404_409_422 = {**_400_404_409, **_422}
-
-
-def _err(exc: rv.ReviewError):
-    msg = str(exc)
-    if "cluster_superseded" in msg:
-        return JSONResponse(error("cluster_superseded", msg), status_code=409)
-    if "not found" in msg:
-        return JSONResponse(error("not_found", msg), status_code=404)
-    return JSONResponse(error("review_error", msg), status_code=400)
-
-
-def _safe_decode_cursor(cursor: str | None) -> int:
-    """Decode a pagination cursor, returning 0 on any invalid input."""
-    if cursor is None:
-        return 0
-    try:
-        result = decode_cursor(cursor)
-        return result if result is not None else 0
-    except Exception:
-        return 0
 
 
 def _sample_crops_batch(s, clusters, limit: int = 4) -> dict[int, list[str]]:
@@ -128,7 +109,7 @@ def _top_match_score(sugg: dict, person_id: int, cid: int) -> float | None:
             responses={200: {"description": "Paginated list of unreviewed clusters"},
                        **_422})
 def review_list(cursor: str | None = None, suggested_person: int | None = None):
-    off = _safe_decode_cursor(cursor)
+    off = safe_decode_cursor(cursor)
     with make_session_factory(get_engine())() as s:
         # Deferred import: cluster_suggestions pulls faces.core -> sklearn, which
         # the base/Docker image lacks. Importing at call time keeps the API
@@ -217,7 +198,7 @@ def _run(fn, *a, **k):
         try:
             res = fn(s, *a, **k); s.commit(); return ok(res)
         except rv.ReviewError as exc:
-            return _err(exc)
+            return review_error_response(exc)
         except (OverflowError, ValueError):
             # Huge ints (schemathesis) that can't fit in SQLite INTEGER → not-found
             return JSONResponse(error("not_found", "resource not found"), status_code=404)
@@ -308,7 +289,7 @@ def cluster_videos(cid: int):
             responses={200: {"description": "Faces in a cluster, best detection first"},
                        **_422})
 def cluster_faces(cid: int, cursor: str | None = None):
-    off = _safe_decode_cursor(cursor)
+    off = safe_decode_cursor(cursor)
     with make_session_factory(get_engine())() as s:
         try:
             rows = s.scalars(

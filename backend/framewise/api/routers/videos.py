@@ -3,7 +3,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import select, func, distinct, union_all, case, or_, String
 
 from framewise.api.deps import get_engine
-from framewise.contracts.envelope import ok, error, encode_cursor, decode_cursor
+from framewise.contracts.envelope import ok, error, encode_cursor, safe_decode_cursor
 from framewise.contracts.enums import CardStatus, VideoStatus
 from framewise.db.models import Video, Face, Person, WatchHistory
 from framewise.db.session import make_session_factory
@@ -56,17 +56,6 @@ def _parse_ids(raw: str) -> list[int]:
     return list(dict.fromkeys(out))
 
 
-def _safe_decode_cursor(cursor: str | None) -> int:
-    """Decode a pagination cursor, returning 0 on any invalid input."""
-    if cursor is None:
-        return 0
-    try:
-        result = decode_cursor(cursor)
-        return result if result is not None else 0
-    except Exception:
-        return 0
-
-
 @router.get("/videos",
             responses={200: {"description": "Videos, optionally filtered/searched/sorted"},
                        422: {"description": "Request validation error"}})
@@ -79,7 +68,7 @@ def list_videos(people: str | None = None, match: str = "AND",
                 page: int | None = None):
     # `page` (1-indexed) drives the numbered Library pager; `cursor` (an encoded
     # offset) is the legacy infinite-scroll path. `page` wins when provided.
-    off = (page - 1) * PAGE if (page is not None and page >= 1) else _safe_decode_cursor(cursor)
+    off = (page - 1) * PAGE if (page is not None and page >= 1) else safe_decode_cursor(cursor)
     # Clamp: an absurd `page` would otherwise overflow the signed-64 OFFSET bind
     # (OverflowError → 500); a clamped offset just yields an empty page. The
     # cursor path is already guarded ≥ 0 by decode_cursor, but clamp anyway.

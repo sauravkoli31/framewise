@@ -12,25 +12,13 @@ from framewise.contracts.enums import JobType
 from framewise.db.models import Person, Face, PersonReference, ReferenceSearch
 from framewise.db.session import make_session_factory
 from framewise.faces.identity import confirmed_person_ids_subq
+from framewise.faces.review import review_error_response
 from framewise.jobs.queue import enqueue
 
 MAX_SEARCH_REFERENCES = 20
 MATCH_REFERENCE_PRIORITY = 150
 
 router = APIRouter()
-
-
-def _review_err(exc):
-    """Map a ReviewError to an envelope response: version conflicts → 409,
-    not-found → 404, every other validation failure → 400. Mirrors
-    `faces._err` so confirm endpoints behave like the cluster review routes."""
-    from framewise.contracts.envelope import error as _error
-    msg = str(exc)
-    if "cluster_superseded" in msg:
-        return JSONResponse(_error("cluster_superseded", msg), status_code=409)
-    if "not found" in msg:
-        return JSONResponse(_error("not_found", msg), status_code=404)
-    return JSONResponse(_error("review_error", msg), status_code=400)
 
 
 @router.get("/people",
@@ -368,7 +356,7 @@ def create_person(name: str = Body(...),
                 reference_ids=reference_ids, reference_id=reference_id)
             s.commit()
         except rv.ReviewError as exc:
-            return _review_err(exc)
+            return review_error_response(exc)
         except (OverflowError, ValueError):
             return JSONResponse(error("not_found", "resource not found"), status_code=404)
         person = s.get(Person, res["person_id"])
@@ -408,7 +396,7 @@ def attach_reference_endpoint(person_id: int, reference_id: int,
                 reference_id=reference_id)
             s.commit()
         except rv.ReviewError as exc:
-            return _review_err(exc)
+            return review_error_response(exc)
         except (OverflowError, ValueError):
             return JSONResponse(error("not_found", "resource not found"), status_code=404)
         return ok({"undo_token": res["undo_token"]})
@@ -448,7 +436,7 @@ def attach_references_endpoint(person_id: int,
                 reference_ids=reference_ids)
             s.commit()
         except rv.ReviewError as exc:
-            return _review_err(exc)
+            return review_error_response(exc)
         except (OverflowError, ValueError):
             return JSONResponse(error("not_found", "resource not found"), status_code=404)
         return ok({"undo_token": res["undo_token"]})
