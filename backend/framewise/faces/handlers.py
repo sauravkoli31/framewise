@@ -50,22 +50,30 @@ def detect_faces(payload: dict, ctx: dict) -> None:
             select(DetectionFrame).where(DetectionFrame.video_id == v.id)))
         cfg_ml = resolve_ml_config(s)
         backend = backend_for(cfg_ml)
+        # backend_for builds a fresh backend per job; if it holds a connection
+        # (RemoteBackend's lazily-created httpx.Client), we're the owner and
+        # must close it here. LocalBackend has no close(); getattr no-ops.
+        close_backend = getattr(backend, "close", None)
 
         # 1. Detect + embed every frame; COLLECT detections (do not crop/store yet).
         dets: list[dict] = []
-        for start in range(0, len(frames), cfg_ml.batch_size):
-            chunk = frames[start:start + cfg_ml.batch_size]
-            images, used = [], []
-            for fr in chunk:
-                img = cv2.imread(str(artifact_path(DATA_DIR, ArtifactKind.DETECTION, fr.image_sha)))
-                if img is None:
-                    continue
-                images.append(img); used.append(fr)
-            for fr, faces in zip(used, backend.process_frames(images)):
-                for idx, r in enumerate(faces):
-                    dets.append({"frame_id": fr.id, "det_index": idx, "bbox": r.bbox,
-                                 "det_score": float(r.det_score), "flags": int(r.flags),
-                                 "embedding": r.embedding, "aligned": r.aligned})
+        try:
+            for start in range(0, len(frames), cfg_ml.batch_size):
+                chunk = frames[start:start + cfg_ml.batch_size]
+                images, used = [], []
+                for fr in chunk:
+                    img = cv2.imread(str(artifact_path(DATA_DIR, ArtifactKind.DETECTION, fr.image_sha)))
+                    if img is None:
+                        continue
+                    images.append(img); used.append(fr)
+                for fr, faces in zip(used, backend.process_frames(images)):
+                    for idx, r in enumerate(faces):
+                        dets.append({"frame_id": fr.id, "det_index": idx, "bbox": r.bbox,
+                                     "det_score": float(r.det_score), "flags": int(r.flags),
+                                     "embedding": r.embedding, "aligned": r.aligned})
+        finally:
+            if close_backend is not None:
+                close_backend()
 
         # 2. Group within-video into distinct faces; pick one rep per group.
         from framewise.faces.cluster import select_video_face_reps, assign_online
