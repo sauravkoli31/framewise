@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import type { ReactNode } from "react";
-import { afterEach, beforeEach, expect, test } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { server } from "../../mocks/server";
 import { useActivityStream } from "../useActivityStream";
 
@@ -114,4 +114,27 @@ test("idle: no stream opens; backfills from the one-shot snapshot", async () => 
   await waitFor(() => expect(result.current.logs.length).toBeGreaterThan(0));
   expect(result.current.connected).toBe(false);
   expect(MockES.opened).toBe(0);
+});
+
+test("idle: a rejecting one-shot fetch does not throw and leaves connected false", async () => {
+  // Default /api/jobs/summary handler reports all-zero totals = idle, which
+  // drives the hook down the one-shot fetchActivity(...).then(...) path with
+  // no .catch guard prior to the fix — a 500 here would previously become an
+  // unhandled promise rejection on every idle poll.
+  const onUnhandledRejection = vi.fn();
+  window.addEventListener("unhandledrejection", onUnhandledRejection);
+
+  server.use(
+    http.get("/api/activity", () => HttpResponse.json({ ok: false }, { status: 500 })),
+  );
+
+  const { result } = renderHook(() => useActivityStream(), { wrapper });
+
+  await waitFor(() => expect(result.current.connected).toBe(false));
+  // Give the microtask queue a tick so a would-be unhandled rejection surfaces.
+  await new Promise((r) => setTimeout(r, 0));
+
+  expect(onUnhandledRejection).not.toHaveBeenCalled();
+  expect(result.current.logs).toEqual([]); // last-known state untouched, not thrown away
+  window.removeEventListener("unhandledrejection", onUnhandledRejection);
 });

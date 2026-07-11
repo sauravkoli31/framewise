@@ -62,12 +62,20 @@ export function useActivityStream(): ActivityState {
       }));
     }
 
+    // A rejected one-shot fetch (network drop, non-2xx, malformed JSON) just
+    // means we stay in the last-known state and report disconnected; it must
+    // never surface as an unhandled promise rejection from an idle/reconnect
+    // poll.
+    function onFetchError() {
+      if (!cancelled) setState((prev) => ({ ...prev, connected: false }));
+    }
+
     if (!active) {
       // Idle: ensure the stream is closed and capture the last state once.
       setState((prev) => ({ ...prev, connected: false }));
-      void fetchActivity(lastId.current).then(
-        (s) => !cancelled && apply(s, false),
-      );
+      void fetchActivity(lastId.current)
+        .then((s) => !cancelled && apply(s, false))
+        .catch(onFetchError);
       return () => {
         cancelled = true;
       };
@@ -83,15 +91,15 @@ export function useActivityStream(): ActivityState {
         es = null;
         if (!cancelled) {
           setState((prev) => ({ ...prev, connected: false }));
-          void fetchActivity(lastId.current).then(
-            (s) => !cancelled && apply(s, false),
-          );
+          void fetchActivity(lastId.current)
+            .then((s) => !cancelled && apply(s, false))
+            .catch(onFetchError);
         }
       };
     } else {
-      void fetchActivity(lastId.current).then(
-        (s) => !cancelled && apply(s, false),
-      );
+      void fetchActivity(lastId.current)
+        .then((s) => !cancelled && apply(s, false))
+        .catch(onFetchError);
     }
 
     return () => {

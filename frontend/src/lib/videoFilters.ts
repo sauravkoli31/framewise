@@ -29,6 +29,8 @@ function parseInts(raw: string | null): number[] {
   return raw
     ? raw
         .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean)
         .map(Number)
         .filter((n) => Number.isFinite(n))
     : [];
