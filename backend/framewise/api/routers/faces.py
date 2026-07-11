@@ -90,9 +90,16 @@ def review_list(cursor: str | None = None, suggested_person: int | None = None):
         # booting ml-free (phase0 docker-smoke/egress invariant).
         from framewise.faces.suggest import cluster_suggestions
         if suggested_person is None:
+            # "Largest" orders by the number the tiles actually display — the
+            # LIVE distinct-video count — not FaceCluster.size, which is a raw
+            # detection count frozen at creation (never decremented on eject).
+            live_videos = (
+                select(func.count(func.distinct(Face.video_id)))
+                .where(Face.cluster_id == FaceCluster.id)
+                .correlate(FaceCluster).scalar_subquery())
             rows = s.scalars(
                 select(FaceCluster).where(FaceCluster.status == "unreviewed")
-                .order_by(FaceCluster.size.desc(), FaceCluster.id)
+                .order_by(live_videos.desc(), FaceCluster.size.desc(), FaceCluster.id)
                 .offset(off).limit(PAGE + 1)).all()
             page = rows[:PAGE]
             sugg = cluster_suggestions(s, [c.id for c in page])

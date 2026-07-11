@@ -188,7 +188,8 @@ export function ReviewMatchesModal() {
                             key={c.cluster_id}
                             imgSha={c.hero_sha ?? c.sample_crops[0] ?? ""}
                             kind={c.hero_sha ? "hero_crops" : "crops"}
-                            count={c.size}
+                            count={c.video_count}
+                            countNoun="video"
                             selected={selectedMap.has(c.cluster_id)}
                             onToggle={() => toggleCluster(c)}
                             label={TIER_LABEL[c.tier] ?? c.tier}

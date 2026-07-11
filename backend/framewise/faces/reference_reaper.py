@@ -97,7 +97,8 @@ def reap_unattached_references(session: Session, ttl_hours: int = 24,
 
 
 def reap_old_searches(session: Session,
-                      ttl_days: int = SEARCH_RESULT_TTL_DAYS) -> int:
+                      ttl_days: int = SEARCH_RESULT_TTL_DAYS,
+                      now: datetime | None = None) -> int:
     """Delete terminal ``reference_searches`` rows older than the TTL.
 
     Only rows with ``status IN ('ready', 'failed')`` are eligible — ``pending``
@@ -105,7 +106,9 @@ def reap_old_searches(session: Session,
     scan may still be active). Returns the number of rows deleted. Caller
     commits.
     """
-    cutoff = datetime.now(timezone.utc) - timedelta(days=ttl_days)
+    if now is None:
+        now = datetime.now(timezone.utc)
+    cutoff = now - timedelta(days=ttl_days)
     terminal_statuses = ("ready", "failed")
 
     rows = list(session.scalars(

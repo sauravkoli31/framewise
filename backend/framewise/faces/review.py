@@ -335,9 +335,17 @@ def create_person_from_reference(session: Session, name: str,
     if not name or not name.strip():
         raise ReviewError("name required")
     refs = [_load_ready_reference(session, rid) for rid in ids]
+    # cross-person guard (mirrors the attach endpoints): a reference already
+    # attached to a person must not be silently re-parented onto a new one.
+    for ref in refs:
+        if ref.person_id is not None:
+            raise ReviewError(
+                f"reference_already_attached: reference {ref.id} is already "
+                "attached to a person")
     person = Person(name=name)
     session.add(person)
     session.flush()
+    ref_prev = [[ref.id, ref.person_id] for ref in refs]
     for ref in refs:
         ref.person_id = person.id
     if set_cover and refs:
@@ -348,6 +356,7 @@ def create_person_from_reference(session: Session, name: str,
             "clusters": clusters_snap,
             "created_person_id": person.id,
             "reference_ids": ids,
+            "reference_prev_person": ref_prev,
             "prev_cover_crop_sha": None,
             "cover_changed": set_cover}
     token = _log(session, "create_from_reference", snap)
@@ -378,6 +387,7 @@ def attach_reference(session: Session, person_id: int,
         raise ReviewError("person not found")
     refs = [_load_ready_reference(session, rid) for rid in ids]
     prev_cover = person.cover_crop_sha
+    ref_prev = [[ref.id, ref.person_id] for ref in refs]
     for ref in refs:
         ref.person_id = person.id
     if set_cover and refs:
@@ -387,6 +397,7 @@ def attach_reference(session: Session, person_id: int,
             "faces": faces_snap,
             "clusters": clusters_snap,
             "reference_ids": ids,
+            "reference_prev_person": ref_prev,
             "cover_person_id": person.id,
             "prev_cover_crop_sha": prev_cover,
             "cover_changed": set_cover}
@@ -447,20 +458,23 @@ def undo(session: Session, token: str) -> dict:
                                          FaceConstraint.type == "CANNOT")):
             session.delete(con)
     created = snap.get("created_person_id")
-    # detach references this action attached: clear person_id on ALL of them
-    # (the rows stay 'ready'). MUST precede the created_person_id deletion
-    # below — with foreign_keys=ON the reference FK to a created person must
-    # be cleared before that person row is removed.
+    # detach references this action attached: restore each one's PRIOR owner
+    # (None for a fresh upload; the rows stay 'ready'). MUST precede the
+    # created_person_id deletion below — with foreign_keys=ON the reference FK
+    # to a created person must be cleared before that person row is removed.
     # Back-compat: old snapshots stored a scalar "reference_id"; new ones store
-    # a list "reference_ids".  Read whichever is present.
+    # a list "reference_ids". Snapshots predating "reference_prev_person" fall
+    # back to detaching (prior behavior).
     _ref_ids: list[int] = (
         snap.get("reference_ids")
         or ([snap["reference_id"]] if snap.get("reference_id") is not None else [])
     )
+    _ref_prev: dict[int, int | None] = {
+        int(rid): pid for rid, pid in snap.get("reference_prev_person", [])}
     for _rid in _ref_ids:
         _ref = session.get(PersonReference, _rid)
         if _ref is not None:
-            _ref.person_id = None
+            _ref.person_id = _ref_prev.get(_rid)
     # restore the owning person's prior cover, but skip when that person is the
     # one about to be deleted (created_person_id) — don't touch a doomed row.
     if snap.get("cover_changed") and created is None:

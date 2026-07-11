@@ -16,6 +16,8 @@ import {
   untagFromVideo,
 } from "../../lib/api/client";
 import type { VideoFilters } from "../../lib/api/models";
+import { peopleKeys } from "./people";
+import { reviewKeys } from "./review";
 
 /** Canonical video query keys. */
 export const videoKeys = {
@@ -126,6 +128,11 @@ export function useUntagFromVideo(
     onSuccess: (r, sel) => {
       void qc.invalidateQueries({ queryKey: videoKeys.people(id) });
       void qc.invalidateQueries({ queryKey: videoKeys.video(id) });
+      // Untag changes the person's face/video counts and the review queue —
+      // same membership-change bundle every other confirm/assign mutation uses.
+      void qc.invalidateQueries({ queryKey: peopleKeys.list });
+      void qc.invalidateQueries({ queryKey: reviewKeys.queue });
+      void qc.invalidateQueries({ queryKey: reviewKeys.summary });
       opts.onSuccess(r, sel);
     },
     onError: opts.onError,
@@ -140,6 +147,10 @@ export function useVideoUndo(id: number) {
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: videoKeys.people(id) });
       void qc.invalidateQueries({ queryKey: videoKeys.video(id) });
+      // Undo restores membership — refresh person counts + review queue too.
+      void qc.invalidateQueries({ queryKey: peopleKeys.list });
+      void qc.invalidateQueries({ queryKey: reviewKeys.queue });
+      void qc.invalidateQueries({ queryKey: reviewKeys.summary });
     },
   });
 }

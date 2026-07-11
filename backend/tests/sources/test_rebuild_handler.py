@@ -25,8 +25,9 @@ from framewise.db.models import (
     Base, DetectionFrame, Face, Job, PreviewFrame, Source, Video,
 )
 from framewise.db.session import make_engine, make_session_factory
+from framewise.jobs import queue as q
 from framewise.sources import source_ops
-from framewise.sources.rebuild_handler import rebuild_source
+from framewise.sources.rebuild_handler import REBUILD_TICK_PRIORITY, rebuild_source
 
 
 def _session(tmp_path):
@@ -620,3 +621,84 @@ def test_stage_boundary_logs_reference_source(tmp_path):
     assert any(f"source {sid}" in m and ("idle" in m or "complete" in m)
                for m in _logs()), \
         "rebuild-complete -> idle boundary must be logged with the source id"
+
+
+# --- (g) continuation ticks must not starve the single worker (livelock fix) --
+
+def test_continuation_tick_claims_after_pipeline_jobs(tmp_path):
+    """The reproduction: ``claim_next`` orders by (priority, id) with no time
+    gating, so a REBUILD continuation queued AHEAD of the pipeline was re-claimed
+    perpetually before the very PROBE jobs the rescan waits on — with one worker
+    the rebuild livelocked and all other processing starved. A continuation-style
+    job at REBUILD_TICK_PRIORITY must lose the claim to a PROBE at 10, even
+    though the continuation has the lower (earlier) id."""
+    eng, Session = _session(tmp_path)
+    assert REBUILD_TICK_PRIORITY >= 100, \
+        "continuation ticks must sort after every pipeline job (PROBE=10..DETECT=40)"
+    with Session() as s:
+        q.enqueue(s, JobType.REBUILD_SOURCE, {"source_id": 1, "mode": "rescan"},
+                  priority=REBUILD_TICK_PRIORITY)
+        q.enqueue(s, JobType.PROBE, {"video_id": 1}, priority=10)
+        s.commit()
+    with eng.connect() as conn:
+        first = q.claim_next(conn, "w1", 60)
+    assert first is not None and first["type"] == JobType.PROBE.value, \
+        "the pipeline PROBE must be claimed before the rebuild continuation tick"
+
+
+def test_rescan_reenqueue_sorts_after_pending_pipeline_work(tmp_path):
+    """A rescanning tick re-enqueues its continuation at REBUILD_TICK_PRIORITY, so
+    the pending pipeline job (the work that will eventually flip the video
+    terminal) is claimed FIRST and the rescan can actually make progress."""
+    eng, Session = _session(tmp_path)
+    with Session() as s:
+        sid = _seed_rescanning_one_pending(s)  # one live DETECTING video
+        q.enqueue(s, JobType.PROBE, {"video_id": 1}, priority=10)
+        s.commit()
+    with eng.connect() as conn:
+        rebuild_source({"source_id": sid, "mode": "rescan"},
+                       _ctx(conn, worker_id="w1", job_id=7))
+    with Session() as s:
+        reb = list(s.scalars(
+            select(Job).where(Job.type == JobType.REBUILD_SOURCE.value,
+                              Job.status == "queued")))
+        assert len(reb) == 1
+        assert reb[0].priority == REBUILD_TICK_PRIORITY
+    with eng.connect() as conn:
+        first = q.claim_next(conn, "w1", 60)
+    assert first is not None and first["type"] == JobType.PROBE.value, \
+        "the re-enqueued poll must not outrank the pipeline job it waits on"
+
+
+def test_rebuild_reaches_next_phase_with_pipeline_jobs_pending(tmp_path):
+    """Driving a purge to completion while an unrelated pipeline job sits queued:
+    the rebuild still transitions to REBUILD_RESCANNING, and every self-re-enqueued
+    continuation sorts after the pipeline. Only the one-shot SCAN_SOURCE kick keeps
+    pipeline priority (it is real work, not a poll)."""
+    eng, Session = _session(tmp_path)
+    with Session() as s:
+        sid = _seed_purging(s, worker_id="w1", job_id=1)
+        q.enqueue(s, JobType.PROBE, {"video_id": 999}, priority=10)
+        s.commit()
+    for _ in range(50):
+        with Session() as s:
+            st, _ = source_ops.current_op(s, sid)
+        if st != source_ops.SourceState.REBUILD_PURGING:
+            break
+        with eng.connect() as conn:
+            rebuild_source({"source_id": sid, "mode": "rescan"},
+                           _ctx(conn, worker_id="w1", job_id=1))
+    with Session() as s:
+        st, _ = source_ops.current_op(s, sid)
+        assert st == source_ops.SourceState.REBUILD_RESCANNING, \
+            "rebuild must reach its next phase with pipeline jobs pending"
+        conts = list(s.scalars(
+            select(Job).where(Job.type == JobType.REBUILD_SOURCE.value,
+                              Job.status == "queued")))
+        assert conts, "a continuation must be queued for the rescanning poll"
+        assert all(c.priority >= 100 for c in conts), \
+            "every self-re-enqueued continuation must sort after the pipeline"
+        probe = list(s.scalars(
+            select(Job).where(Job.type == JobType.PROBE.value,
+                              Job.status == "queued")))
+        assert len(probe) == 1, "the pending pipeline job must still be queued"

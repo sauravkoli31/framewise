@@ -38,13 +38,13 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from sqlalchemy import delete as sa_delete, distinct, select, text
+from sqlalchemy import delete as sa_delete, distinct, select, text, update as sa_update
 from sqlalchemy.orm import Session
 
 from framewise.contracts.paths import ArtifactKind
 from framewise.db.models import (
-    DetectionFrame, Face, FaceCluster, FaceConstraint, Job, JobLog, PersonReference,
-    PreviewFrame, Video, WatchHistory,
+    DetectionFrame, Face, FaceCluster, FaceConstraint, Job, JobLog, Person,
+    PersonReference, PreviewFrame, Video, WatchHistory,
 )
 
 # Every content-addressed artifact kind mapped to the ORM column(s) that may
@@ -122,6 +122,8 @@ class PurgeResult:
     face_constraints: int = 0
     job_logs: int = 0
     jobs: int = 0
+    face_clusters: int = 0
+    people: int = 0
     done: bool = False
 
 
@@ -180,7 +182,8 @@ def purge_source_derived(
     rest reference videos):
 
         face_constraints → faces → preview_frames / detection_frames /
-        watch_history / job_logs → videos
+        watch_history / job_logs → videos → empty face_clusters →
+        unreachable people (no faces, no clusters, no references)
 
     PersonReference rows are NOT touched here: they are keyed to ``people.id`` (people
     span sources), not to videos/sources, so they are library-wide reference data and
@@ -276,7 +279,42 @@ def purge_source_derived(
     if on_progress:
         on_progress(result)
 
-    # 5) the source's video-scoped jobs (set-based, not FK-bound). The video id is
+    # 5) identity cleanup — clusters/people the face deletes above may have emptied
+    #    (both span sources, so the guards are LIBRARY-WIDE existence checks, never
+    #    source-scoped; mirrors the orphan pass in the retired service.purge_source).
+    #    A FaceCluster no surviving Face references is a ghost: it would sit in the
+    #    review queue ('unreviewed', videos:0) forever. Its person_id FK also blocks
+    #    the people delete below, so clusters go first.
+    result.face_clusters = _delete_chunked(
+        session, FaceCluster,
+        ~select(Face.id).where(Face.cluster_id == FaceCluster.id).exists(),
+        chunk_size, on_chunk)
+    if on_progress:
+        on_progress(result)
+    #    A Person left with NO faces, NO clusters and NO PersonReference is
+    #    unreachable garbage. Unlike the retired purge (which deleted an orphan
+    #    person's references along with it), a person that still has a reference
+    #    photo is KEPT — PersonReference rows are library-wide reference data this
+    #    purge never touches (see the module docstring / HOLDERS).
+    result.people = _delete_chunked(
+        session, Person,
+        (~select(Face.id).where(Face.person_id == Person.id).exists())
+        & (~select(FaceCluster.id).where(FaceCluster.person_id == Person.id).exists())
+        & (~select(PersonReference.id).where(
+            PersonReference.person_id == Person.id).exists()),
+        chunk_size, on_chunk)
+    if on_progress:
+        on_progress(result)
+    #    Surviving people may have a cover_face_id pointing at a face this purge
+    #    just deleted (the column has no FK) — null it, as the retired purge did,
+    #    so the cover doesn't dangle. Committed with the jobs delete below.
+    session.execute(
+        sa_update(Person).where(
+            Person.cover_face_id.is_not(None),
+            ~select(Face.id).where(Face.id == Person.cover_face_id).exists(),
+        ).values(cover_face_id=None))
+
+    # 6) the source's video-scoped jobs (set-based, not FK-bound). The video id is
     #    inside the JSON payload, so we match it with a dialect-portable JSON probe.
     result.jobs = _delete_source_jobs(session, video_ids)
     session.commit()

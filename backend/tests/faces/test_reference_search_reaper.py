@@ -34,7 +34,7 @@ def test_reap_old_searches_removes_old_terminal_keeps_recent(tmp_path):
         old_id, recent_id = old_ready.id, recent_ready.id
 
     with Session() as s:
-        n = reap_old_searches(s, ttl_days=7)
+        n = reap_old_searches(s, ttl_days=7, now=NOW)
         s.commit()
 
     assert n == 1
@@ -58,7 +58,7 @@ def test_reap_old_searches_removes_old_failed(tmp_path):
         old_id = old_failed.id
 
     with Session() as s:
-        n = reap_old_searches(s, ttl_days=7)
+        n = reap_old_searches(s, ttl_days=7, now=NOW)
         s.commit()
 
     assert n == 1
@@ -84,7 +84,7 @@ def test_reap_old_searches_skips_running_and_pending(tmp_path):
         pending_id = old_pending.id
 
     with Session() as s:
-        n = reap_old_searches(s, ttl_days=7)
+        n = reap_old_searches(s, ttl_days=7, now=NOW)
         s.commit()
 
     assert n == 0
@@ -98,7 +98,7 @@ def test_reap_old_searches_empty_returns_zero(tmp_path):
     """No rows -> returns 0 without error."""
     Session = _setup(tmp_path)
     with Session() as s:
-        assert reap_old_searches(s, ttl_days=7) == 0
+        assert reap_old_searches(s, ttl_days=7, now=NOW) == 0
 
 
 def test_search_result_ttl_days_constant():

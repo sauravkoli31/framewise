@@ -11,8 +11,9 @@ function topScore(it: ClusterReviewItem): number {
 }
 
 /**
- * Order the review landing grid. "largest" preserves the server order (size
- * desc); "match" surfaces the groups that most closely match a known person
+ * Order the review landing grid. "largest" preserves the server order (live
+ * distinct-video count desc, the number each tile displays, then size desc);
+ * "match" surfaces the groups that most closely match a known person
  * first (top-suggestion score desc), with un-suggested groups last. Returns the
  * input untouched for "largest"; never mutates the input for "match".
  */
@@ -24,7 +25,9 @@ export function sortReviewItems(
   return [...items].sort((a, b) => {
     const d = topScore(b) - topScore(a); // higher match score first
     if (d !== 0) return d;
-    if (b.size !== a.size) return b.size - a.size; // tiebreak: larger group first
+    // tiebreak on the number the tile displays (distinct videos), then size
+    if (b.videos !== a.videos) return b.videos - a.videos;
+    if (b.size !== a.size) return b.size - a.size;
     return a.cluster_id - b.cluster_id;
   });
 }

@@ -18,8 +18,32 @@ router = APIRouter()
 
 # Lease for the synchronous DELETE's DELETING claim. The delete runs to completion
 # in the request, but the lease lets the stale-op reclaim free a source whose
-# request died mid-delete (the chunked purge is resumable).
+# request died mid-delete (the chunked purge is resumable). A big purge can outrun
+# any fixed lease, so the route renews it on EVERY purge chunk (see
+# _renew_deleting_or_abort) — the reclaim only fires if the request truly died.
 _DELETE_LEASE_SECONDS = 600
+
+
+class _DeleteClaimLost(Exception):
+    """Raised mid-purge when this request no longer owns the DELETING op (the
+    stale-op reclaim reset it, or an operator force-cleared it). The route MUST
+    stop deleting immediately — whoever owns the source now is the only writer."""
+
+
+def _renew_deleting_or_abort(session, source_id: int, worker_id: str) -> None:
+    """Re-assert ownership of the DELETING op and renew its lease via the
+    own-or-unowned CAS, committing promptly (mirrors rebuild_handler's per-chunk
+    fence). Raises ``_DeleteClaimLost`` if the claim is gone — the purge aborts
+    within ONE chunk instead of racing a concurrent scan/rebuild that a mid-purge
+    reclaim may have let in."""
+    won = source_ops.try_transition(
+        session, source_id, source_ops.SourceState.DELETING,
+        source_ops.SourceState.DELETING,
+        worker_id=worker_id, job_id=None,
+        lease_seconds=_DELETE_LEASE_SECONDS)
+    session.commit()
+    if not won:
+        raise _DeleteClaimLost(source_id)
 
 
 class SourceOut(BaseModel):
@@ -160,11 +184,28 @@ def delete_source(source_id: int):
         s.commit()
 
     # Purge derived rows (chunked, set-based, commits per chunk), then delete the
-    # Source row. The DELETING claim fences this against a concurrent scan/rebuild.
+    # Source row. The DELETING claim fences this against a concurrent scan/rebuild,
+    # but a big purge outruns the fixed lease — the per-chunk on_chunk callback
+    # re-asserts/renews the claim after every committed chunk (the same
+    # own-or-unowned CAS fence rebuild_handler uses), so reclaim_stale_ops never
+    # frees the source mid-purge unless this request actually died.
     with Session() as s:
-        purge_source_derived(s, source_id)
-        s.execute(Source.__table__.delete().where(Source.id == source_id))
-        s.commit()
+        try:
+            purge_source_derived(
+                s, source_id,
+                on_chunk=lambda: _renew_deleting_or_abort(s, source_id, worker_id))
+            # Final fence before the destructive terminus: still ours?
+            _renew_deleting_or_abort(s, source_id, worker_id)
+            s.execute(Source.__table__.delete().where(Source.id == source_id))
+            s.commit()
+        except _DeleteClaimLost:
+            # Lost the op mid-purge (reclaimed/force-cleared). The committed
+            # prefix is consistent; whoever owns the source now is the writer.
+            return JSONResponse(
+                error("delete_conflict",
+                      "delete lost its claim mid-purge (op reclaimed or "
+                      "force-cleared); no further rows were deleted — retry"),
+                status_code=409)
     return ok({"deleted": True})
 
 

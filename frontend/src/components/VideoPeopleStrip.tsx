@@ -148,6 +148,12 @@ function GroupReviewModal({
   });
 
   const faces = facesData?.faces ?? [];
+  // One thumbnail per stored crop: within-video near-duplicate detections share
+  // a crop_sha, so without this a talking-head clip repeats one JPEG dozens of
+  // times. Counts and the tag action still cover every underlying face row.
+  const uniqueCropFaces = faces.filter(
+    (f, i) => faces.findIndex((x) => x.crop_sha === f.crop_sha) === i,
+  );
   const busy = name.isPending;
   const taggable = group.kind === "group" && group.cluster_id != null;
 
@@ -167,7 +173,7 @@ function GroupReviewModal({
         </DialogHeader>
 
         <div className="grid max-h-[40vh] grid-cols-4 gap-2 overflow-auto sm:grid-cols-6">
-          {faces.map((f) => (
+          {uniqueCropFaces.map((f) => (
             <img
               key={f.id}
               src={artifactUrl("crops", f.crop_sha) ?? ""}

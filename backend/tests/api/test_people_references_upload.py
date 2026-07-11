@@ -127,3 +127,17 @@ def test_upload_too_large_streamed_413(monkeypatch, tmp_path):
 def get_engine_clear():
     from framewise.api.deps import get_engine
     get_engine.cache_clear()
+
+
+def test_upload_missing_content_type_400(monkeypatch, tmp_path):
+    """A body-less POST (no Content-Type at all) must map to bad_request 400 —
+    starlette's multipart parser raises a bare KeyError that used to 500."""
+    from ._helpers import make_client
+    client, eng = make_client(monkeypatch, tmp_path)
+    try:
+        r = client.post("/api/people/references",
+                        headers={"origin": "http://localhost"})
+        assert r.status_code == 400, r.text
+        assert r.json()["error"]["code"] == "bad_request"
+    finally:
+        get_engine_clear()

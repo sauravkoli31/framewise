@@ -80,6 +80,10 @@ def list_videos(people: str | None = None, match: str = "AND",
     # `page` (1-indexed) drives the numbered Library pager; `cursor` (an encoded
     # offset) is the legacy infinite-scroll path. `page` wins when provided.
     off = (page - 1) * PAGE if (page is not None and page >= 1) else _safe_decode_cursor(cursor)
+    # Clamp: an absurd `page` would otherwise overflow the signed-64 OFFSET bind
+    # (OverflowError → 500); a clamped offset just yields an empty page. The
+    # cursor path is already guarded ≥ 0 by decode_cursor, but clamp anyway.
+    off = min(max(off, 0), _INT64_MAX)
     is_and = match.upper() == "AND"
     sort = sort if sort in _SORTS else "newest"
     with make_session_factory(get_engine())() as s:

@@ -65,15 +65,14 @@ def _sleep(seconds: float) -> None:
 OP_LEASE_SECONDS = 300
 
 # How many purge progress callbacks one claim does before it re-enqueues itself.
-# ``purge_source_derived`` fires ``on_progress`` once per table (8 tables in FK
+# ``purge_source_derived`` fires ``on_progress`` once per table/phase (10 in FK
 # order, each ALREADY chunked + committed + lease-renewed internally), so a single
-# normal pass produces ~8 callbacks. The budget MUST exceed that table count or a
+# normal pass produces ~10 callbacks. The budget MUST exceed that count or a
 # tick would stop before reaching the determining ``videos`` delete and the source
-# would never drain (it would re-enqueue forever). We allow two full passes' worth
-# so a normal source drains in one claim while a pathologically large one still
-# re-enqueues after a bounded, lease-renewed slice. Bounding is therefore
-# per-table (lease renewed at every table boundary), which is the resumable unit
-# the chunked purge exposes.
+# would never drain (it would re-enqueue forever). 16 lets a normal source drain
+# in one claim while a pathologically large one still re-enqueues after a bounded,
+# lease-renewed slice. Bounding is therefore per-table (lease renewed at every
+# table boundary), which is the resumable unit the chunked purge exposes.
 MAX_PROGRESS_PER_TICK = 16
 
 # Chunk size for the per-tick purge. Modest so each committed unit is small and
@@ -94,6 +93,20 @@ PURGE_CHUNK_SIZE = 2000
 # does the actual poll (and its DB read + re-enqueue) at most ~once per interval, not
 # many times a second. A later phase replaces this poll with a completion callback.
 RESCAN_POLL_SECONDS = 5.0
+
+# Priority for self-re-enqueued REBUILD_SOURCE continuation ticks. ``claim_next``
+# orders by (priority, id) with NO time gating, so a continuation queued AHEAD of
+# the pipeline (PROBE=10, THUMBNAIL=20, SAMPLE_FRAMES=30, DETECT_FACES=40,
+# RECLUSTER=50, HASH_VIDEO=200) would be re-claimed perpetually before the very
+# jobs the rescan is waiting on — with FRAMEWISE_WORKER_CONCURRENCY=1 the rebuild
+# livelocks (``_all_videos_terminal`` never flips) and every other job starves.
+# A continuation tick is a POLL, not work: it must sort strictly AFTER every
+# pipeline job so the queue drains between ticks. The RESCAN_POLL back-off sleep
+# above is still needed on top of this — on an otherwise-EMPTY queue the tick is
+# the only claimable job, and without the sleep the loop would hot-spin on it.
+# (The initial SCAN_SOURCE kick keeps pipeline priority — it is one-shot real
+# work, not a self-re-enqueued poll.)
+REBUILD_TICK_PRIORITY = 1000
 
 
 class _OwnershipLost(Exception):
@@ -378,5 +391,5 @@ def _reenqueue_self(session: Session, source_id: int, *, job_id: int | None,
     # an already-queued tick for the SAME source, but never stalls another source's
     # concurrent REBUILD_SOURCE continuation.
     q.enqueue_coalesced(
-        session, JobType.REBUILD_SOURCE, payload, priority=5,
+        session, JobType.REBUILD_SOURCE, payload, priority=REBUILD_TICK_PRIORITY,
         scope_source_id=source_id)

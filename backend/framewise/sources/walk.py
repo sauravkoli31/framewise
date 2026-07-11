@@ -12,11 +12,16 @@ _SKIP_DIRS = {
 }
 
 
-def discover_videos(root: Path) -> Iterator[Path]:
+def discover_videos(root: Path, errors: list[str] | None = None) -> Iterator[Path]:
     """Yield video files under root, recursively, via os.scandir (one readdir per
     dir; DirEntry caches type so no extra stat per entry — far faster over network
     shares than Path.rglob). Hidden + known junk/system dirs are pruned; directory
-    symlinks are not followed; unreadable dirs/entries are skipped (not fatal)."""
+    symlinks are not followed; unreadable dirs/entries are skipped (not fatal).
+
+    When *errors* is given, each skipped dir/entry is recorded in it so callers
+    can distinguish a PARTIAL walk from a complete one — a partial walk must not
+    be used to tombstone "missing" videos (they may live under the unreadable
+    subtree, e.g. a transient SMB hiccup)."""
     stack = [str(root)]
     while stack:
         d = stack.pop()
@@ -31,7 +36,11 @@ def discover_videos(root: Path) -> Iterator[Path]:
                         elif entry.is_file(follow_symlinks=False):
                             if os.path.splitext(entry.name)[1].lower() in VIDEO_EXTENSIONS:
                                 yield Path(entry.path)
-                    except OSError:
+                    except OSError as exc:
+                        if errors is not None:
+                            errors.append(f"{entry.path}: {exc}")
                         continue
-        except OSError:
+        except OSError as exc:
+            if errors is not None:
+                errors.append(f"{d}: {exc}")
             continue

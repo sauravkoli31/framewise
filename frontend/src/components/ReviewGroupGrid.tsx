@@ -5,7 +5,7 @@ import type { ClusterReviewItem } from "../lib/api/models";
 import { CandidateTile } from "./CandidateTile";
 
 const HINT_LABEL: Record<"strong" | "likely" | "possible", string> = {
-  strong: "Likely",
+  strong: "Very likely",
   likely: "Likely",
   possible: "Maybe",
 };

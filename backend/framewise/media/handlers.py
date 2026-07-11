@@ -10,7 +10,7 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from framewise.config import get_settings
@@ -127,20 +127,29 @@ def _scan_body(s: Session, source_id: int) -> int:
     seen: set[str] = set()  # abs_paths seen in this walk
     n = 0
     found_any = False
+    walk_errors: list[str] = []  # unreadable dirs/entries → the walk is PARTIAL
+    # Out-slot for the wrapper (mutated in place by discover_videos): the warning
+    # must be logged AFTER the scan commits — log_event on this connection would
+    # commit the open scan transaction, and on a second connection it would block
+    # on SQLite's single-writer lock.
+    _scan_body._walk_errors = walk_errors  # type: ignore[attr-defined]
     last_beat = time.monotonic()
     job_id = getattr(_scan_body, "_job_id", None)  # set by the wrapper for heartbeat
     conn = getattr(_scan_body, "_conn", None)
-    for path in discover_videos(root):
+    for path in discover_videos(root, errors=walk_errors):
         found_any = True
         v, needs = upsert_video(s, src.id, path)
         seen.add(v.abs_path)
         n += 1
-        # Enqueue processing only for new/changed videos or ones still pending.
-        # Unchanged existing videos (needs=False, status≠pending) are left alone —
-        # their real content_hash is preserved; they must NOT be re-hashed/re-probed.
+        # Enqueue processing only for new/changed videos or ones still pending —
+        # and only if no PROBE/HASH_VIDEO for this video is already queued or
+        # running (a second rescan racing the first would otherwise double-run
+        # the whole downstream pipeline). Unchanged existing videos (needs=False,
+        # status≠pending) are left alone — their real content_hash is preserved;
+        # they must NOT be re-hashed/re-probed.
         if needs or v.status == VideoStatus.PENDING.value:
-            q.enqueue(s, JobType.PROBE, {"video_id": v.id}, priority=10)
-            q.enqueue(s, JobType.HASH_VIDEO, {"video_id": v.id}, priority=200)
+            q.enqueue_unless_pending(s, JobType.PROBE, {"video_id": v.id}, priority=10)
+            q.enqueue_unless_pending(s, JobType.HASH_VIDEO, {"video_id": v.id}, priority=200)
         if conn is not None and time.monotonic() - last_beat > 60:
             # Heartbeat the job lease (on the raw connection) so a long scan is not
             # reclaimed mid-walk. Unlike master, the scan no longer holds a
@@ -157,7 +166,12 @@ def _scan_body(s: Session, source_id: int) -> int:
             "source yielded 0 files but has existing videos — skipping tombstone "
             "(likely offline mount)")
 
-    tombstone_missing(s, src.id, seen)
+    if not walk_errors:
+        tombstone_missing(s, src.id, seen)
+    # else: partial walk (e.g. a transient SMB hiccup on one subdirectory) —
+    # videos under the unreadable subtree are "unseen", not deleted; tombstoning
+    # would mark live videos deleted. Keep the upserts, skip tombstone_missing;
+    # the next clean scan tombstones. The wrapper logs the warning after commit.
     src.last_scanned_at = datetime.now(timezone.utc)
     return n
 
@@ -201,7 +215,7 @@ def scan_source(payload, ctx):
             # The rebuild orchestrator owns the op; run the rescan sub-step in place
             # without claiming/releasing the source.
             try:
-                n = _run_scan_body(s, source_id, conn=conn, job_id=job_id)
+                n, walk_errs = _run_scan_body(s, source_id, conn=conn, job_id=job_id)
             except _SourceUnavailable as exc:
                 # Don't tombstone or hijack the rebuild op; just record + leave it
                 # for the orchestrator's next poll.
@@ -209,6 +223,7 @@ def scan_source(payload, ctx):
                 log_event(conn, "scan_source", exc.reason, job_id=job_id)
                 return
             s.commit()
+            _log_walk_errors(conn, walk_errs, job_id)
             log_event(conn, "scan_source",
                       f"discovered {n} video(s) (rebuild rescan)", job_id=job_id)
             return
@@ -252,10 +267,11 @@ def scan_source(payload, ctx):
     scan_error: Exception | None = None
     unavailable: _SourceUnavailable | None = None
     n = 0
+    walk_errs: list[str] = []
     try:
         with Session(bind=conn) as s:
             try:
-                n = _run_scan_body(s, source_id, conn=conn, job_id=job_id)
+                n, walk_errs = _run_scan_body(s, source_id, conn=conn, job_id=job_id)
                 s.commit()
             except _SourceUnavailable as exc:
                 # Offline mount / mass-tombstone guard tripped: discard any partial
@@ -294,21 +310,37 @@ def scan_source(payload, ctx):
 
     if scan_error is not None:
         raise scan_error
+    _log_walk_errors(conn, walk_errs, job_id)
     log_event(conn, "scan_source", f"discovered {n} video(s)", job_id=job_id)
 
 
-def _run_scan_body(s: Session, source_id: int, *, conn, job_id) -> int:
+def _log_walk_errors(conn, walk_errors: list[str], job_id) -> None:
+    """Surface a PARTIAL walk (the scan body skipped tombstoning) in the activity
+    log. Called only after the scan session has committed — log_event commits."""
+    if walk_errors:
+        log_event(conn, "scan_source",
+                  f"walk had {len(walk_errors)} unreadable dir(s)/entr(ies); "
+                  f"skipping tombstone for this scan (first: {walk_errors[0]})",
+                  level="warning", job_id=job_id)
+
+
+def _run_scan_body(s: Session, source_id: int, *, conn, job_id) -> tuple[int, list[str]]:
     """Thin shim that hands the connection + job_id to ``_scan_body`` for its lease
     heartbeat without widening the body's signature (tests monkeypatch the
     two-arg ``_scan_body(s, source_id)`` directly, so we keep that signature pure
-    and stash the heartbeat handles as attributes for the duration of the call)."""
+    and stash the heartbeat handles as attributes for the duration of the call).
+    Returns ``(count, walk_errors)`` — a non-empty ``walk_errors`` means the walk
+    was PARTIAL and the body skipped tombstoning; the caller logs it after commit."""
     _scan_body._conn = conn  # type: ignore[attr-defined]
     _scan_body._job_id = job_id  # type: ignore[attr-defined]
+    _scan_body._walk_errors = []  # type: ignore[attr-defined]
     try:
-        return _scan_body(s, source_id)
+        n = _scan_body(s, source_id)
+        return n, list(getattr(_scan_body, "_walk_errors", None) or [])
     finally:
         _scan_body._conn = None  # type: ignore[attr-defined]
         _scan_body._job_id = None  # type: ignore[attr-defined]
+        _scan_body._walk_errors = []  # type: ignore[attr-defined]
 
 
 @register(JobType.PROBE)
@@ -342,6 +374,12 @@ def thumbnail_video(payload, ctx):
 @register(JobType.SAMPLE_FRAMES)
 def sample_frames_video(payload, ctx):
     with _video_txn(ctx, payload["video_id"]) as (s, v):
+        # Idempotent under re-run (mtime rescan resets the video to PENDING; a
+        # crash between the handler commit and q.complete replays the job):
+        # clear this video's prior frame rows in the same transaction, mirroring
+        # detect_faces' delete-before-insert.
+        s.execute(delete(PreviewFrame).where(PreviewFrame.video_id == v.id))
+        s.execute(delete(DetectionFrame).where(DetectionFrame.video_id == v.id))
         dur = v.duration or 2.0
         for ts, sha in frames_mod.sample_preview_frames(Path(v.abs_path), dur, PREVIEW_FRAME_COUNT, DATA_DIR):
             s.add(PreviewFrame(video_id=v.id, ts_seconds=ts, image_sha=sha))
