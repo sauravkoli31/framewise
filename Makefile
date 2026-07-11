@@ -1,7 +1,10 @@
-.PHONY: test-backend test-frontend test-e2e golden egress docker-smoke phase0 diagnose-clustering test-benchmarks bench-clustering bench-pipeline bench-models dev api worker web build-web
+.PHONY: test-backend test-frontend test-e2e golden egress docker-smoke phase0 diagnose-clustering test-benchmarks bench-clustering bench-pipeline bench-models dev api worker web build-web export-openapi
 
 test-backend:
 	cd backend && . .venv/bin/activate && pytest -q
+
+export-openapi:   # regenerate the committed root openapi.json from the live app schema
+	cd backend && . .venv/bin/activate && python scripts/export_openapi.py
 
 test-frontend:
 	cd frontend && pnpm exec vitest run
