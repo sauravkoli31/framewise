@@ -22,20 +22,24 @@ def greedy_threshold_labels(mat: np.ndarray, threshold: float, min_cluster_size:
     Returns a label per row (contiguous 0..K-1 for kept groups, -1 for noise)."""
     members: list[list[int]] = []
     sums: list[np.ndarray] = []
+    norms: list[float] = []   # ||sums[g]||, cached; only changes on append
     for i in range(len(mat)):
         vec = mat[i]
         best, best_sim = -1, threshold
         for g in range(len(sums)):
-            centroid = sums[g]
-            sim = float(vec @ centroid) / (float(np.linalg.norm(centroid)) or 1.0)
+            # a group's centroid (running SUM) only changes when a member is
+            # appended, so its norm is cached instead of recomputed per compare.
+            sim = float(vec @ sums[g]) / (norms[g] or 1.0)
             if sim >= best_sim:
                 best, best_sim = g, sim
         if best == -1:
             sums.append(vec.copy())
             members.append([i])
+            norms.append(float(np.linalg.norm(sums[-1])))
         else:
             sums[best] = sums[best] + vec
             members[best].append(i)
+            norms[best] = float(np.linalg.norm(sums[best]))
     # keep only groups >= min_cluster_size, renumber contiguously, rest -> -1
     labels = [-1] * len(mat)
     nxt = 0

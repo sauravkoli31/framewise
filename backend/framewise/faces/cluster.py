@@ -46,8 +46,9 @@ def assign_online(session: Session, video_id: int,
                   threshold: float = cfg.ASSIGN_COS) -> int:
     """Assign each unassigned, quality-passing face of `video_id` to the existing
     person whose nearest REPRESENTATIVE has cosine >= threshold (max over the
-    person's k KMeans-medoid reps). Vectorized: one matmul over all reps with a
-    rep->person index, then per-person max. Also joins the face to that person's
+    person's k KMeans-medoid reps). Vectorized: one matmul over all reps with
+    per-person segment offsets, then per-person max via reduceat. Also joins the
+    face to that person's
     best-matching cluster (by stored centroid) so per-video tiles and the
     cluster's distinct-video count include auto-assigned appearances — a face
     with person_id set but cluster_id NULL is invisible to both. Returns the
@@ -58,7 +59,11 @@ def assign_online(session: Session, video_id: int,
     pids = list(reps.keys())
     blocks = [reps[p] for p in pids]
     rep_mat = np.concatenate(blocks, axis=0)                 # (sum_k, DIM)
-    owner = np.concatenate([np.full(len(b), i) for i, b in enumerate(blocks)])
+    # reps are stacked contiguously per person; segment offsets let us take the
+    # per-person max with one np.maximum.reduceat (mirrors auto_merge_persons)
+    # instead of a boolean-masked max per person per face.
+    counts = np.array([len(b) for b in blocks])
+    starts = np.concatenate(([0], np.cumsum(counts)[:-1]))   # per-person offsets
     faces = session.scalars(
         select(Face).where(Face.video_id == video_id, Face.person_id.is_(None),
                            Face.embedding.is_not(None), Face.quality_flags == 0)
@@ -74,13 +79,12 @@ def assign_online(session: Session, video_id: int,
     for f in faces:
         vec = unpack_embedding(f.embedding)
         sims = rep_mat @ vec                                 # (sum_k,)
-        # per-person max via reduce: pick best person over its reps
-        best_i, best_sim = -1, threshold
-        for i in range(len(pids)):
-            ps = float(sims[owner == i].max())
-            if ps >= best_sim:
-                best_i, best_sim = i, ps
-        if best_i >= 0:
+        # per-person max via segment reduceat, then pick the best person. The
+        # former loop's `>=` tie-break lets a LATER person win an exact tie, so
+        # take the LAST argmax (argmax on the reversed segment maxima).
+        seg_max = np.maximum.reduceat(sims, starts)          # (persons,)
+        best_i = len(seg_max) - 1 - int(np.argmax(seg_max[::-1]))
+        if float(seg_max[best_i]) >= threshold:
             pid = pids[best_i]
             f.person_id = pid
             cands = person_clusters.get(pid, [])
@@ -135,10 +139,18 @@ def recluster(session: Session, *,
     labels = enforce_cannot_link(
         labels, [(id_to_idx[a], id_to_idx[b]) for a, b in cl_pairs
                  if a in id_to_idx and b in id_to_idx])
+    # single O(N) pass grouping label -> row indices (was two O(N) comprehensions
+    # per label = O(K*N)); row order per label is preserved (ascending row index).
+    label_rows: dict[int, list[int]] = defaultdict(list)
+    for k, lb in enumerate(labels):
+        ilb = int(lb)
+        if ilb != -1:
+            label_rows[ilb].append(k)
     clustered = 0
-    for label in sorted(set(labels) - {-1}):
-        members = [i for i, lb in zip(ids, labels) if int(lb) == label]
-        rows = mat[[k for k, lb in enumerate(labels) if int(lb) == label]]
+    for label in sorted(label_rows):
+        row_idxs = label_rows[label]
+        members = [ids[k] for k in row_idxs]
+        rows = mat[row_idxs]
         centroid = l2_normalize(np.mean(rows, axis=0))
         # medoid face = member whose embedding is closest to the centroid
         sims = rows @ centroid
