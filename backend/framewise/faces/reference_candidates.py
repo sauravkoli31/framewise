@@ -12,6 +12,7 @@ from sqlalchemy import select, func
 from sqlalchemy.orm import Session
 
 from framewise.contracts.embeddings import unpack_embedding
+from framewise.contracts.enums import ClusterStatus
 from framewise.db.models import Face, FaceCluster
 from framewise.faces.reference_match import ClusterCand
 
@@ -39,7 +40,7 @@ def load_candidates(
     # ------------------------------------------------------------------
     # 1. Fetch all unreviewed clusters (optionally excluding one person).
     # ------------------------------------------------------------------
-    stmt = select(FaceCluster).where(FaceCluster.status == "unreviewed")
+    stmt = select(FaceCluster).where(FaceCluster.status == ClusterStatus.UNREVIEWED.value)
     if exclude_person_id is not None:
         stmt = stmt.where(
             (FaceCluster.person_id.is_(None)) | (FaceCluster.person_id != exclude_person_id)

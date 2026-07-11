@@ -6,6 +6,8 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
+from framewise.contracts.enums import ClusterStatus
+
 
 def utcnow() -> datetime:
     return datetime.now(timezone.utc)
@@ -140,7 +142,7 @@ class FaceCluster(Base):
     centroid: Mapped[bytes | None] = mapped_column(LargeBinary, default=None)
     medoid_face_ids: Mapped[str | None] = mapped_column(Text, default=None)
     size: Mapped[int] = mapped_column(Integer, default=0)
-    status: Mapped[str] = mapped_column(String, default="unreviewed")
+    status: Mapped[str] = mapped_column(String, default=ClusterStatus.UNREVIEWED.value)
     version: Mapped[int] = mapped_column(Integer, default=1)
     superseded_by: Mapped[int | None] = mapped_column(default=None)
     hero_face_id: Mapped[int | None] = mapped_column(default=None)

@@ -6,6 +6,7 @@ from sqlalchemy import func, select
 
 from framewise.api.deps import get_engine
 from framewise.contracts.envelope import error, ok, encode_cursor, decode_cursor
+from framewise.contracts.enums import ClusterStatus
 from framewise.db.models import FaceCluster, Face, Person, Video
 from framewise.db.session import make_session_factory
 from framewise.faces import review as rv
@@ -142,7 +143,7 @@ def review_list(cursor: str | None = None, suggested_person: int | None = None):
                 .where(Face.cluster_id == FaceCluster.id)
                 .correlate(FaceCluster).scalar_subquery())
             rows = s.scalars(
-                select(FaceCluster).where(FaceCluster.status == "unreviewed")
+                select(FaceCluster).where(FaceCluster.status == ClusterStatus.UNREVIEWED.value)
                 .order_by(live_videos.desc(), FaceCluster.size.desc(), FaceCluster.id)
                 .offset(off).limit(PAGE + 1)).all()
             page = rows[:PAGE]
@@ -150,14 +151,14 @@ def review_list(cursor: str | None = None, suggested_person: int | None = None):
             has_more = len(rows) > PAGE
             total = s.scalar(
                 select(func.count()).select_from(FaceCluster)
-                .where(FaceCluster.status == "unreviewed")) or 0
+                .where(FaceCluster.status == ClusterStatus.UNREVIEWED.value)) or 0
         else:
             # The candidate test (top match is this person at strong/likely) is on
             # a COMPUTED suggestion, not a column, so it can't be expressed in SQL.
             # Score every unreviewed cluster, keep the matches, order by score
             # desc, then page in memory.
             all_clusters = s.scalars(
-                select(FaceCluster).where(FaceCluster.status == "unreviewed")
+                select(FaceCluster).where(FaceCluster.status == ClusterStatus.UNREVIEWED.value)
                 .order_by(FaceCluster.id)).all()
             sugg = cluster_suggestions(s, [c.id for c in all_clusters])
 
