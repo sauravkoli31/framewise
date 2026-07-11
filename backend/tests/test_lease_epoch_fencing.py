@@ -13,7 +13,7 @@ from framewise.db.models import Base
 from framewise.contracts.enums import JobType
 from framewise.jobs import queue as q
 from framewise.worker.loop import run_once
-from framewise.worker.registry import HANDLERS, register
+from framewise.jobs.registry import HANDLERS, register
 
 
 def _setup(tmp_db_url):

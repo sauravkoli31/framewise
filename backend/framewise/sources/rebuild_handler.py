@@ -48,7 +48,7 @@ from framewise.jobs import queue as q
 from framewise.jobs.logs import log_event
 from framewise.sources import source_ops
 from framewise.sources.purge import purge_source_derived
-from framewise.worker.registry import register
+from framewise.jobs.registry import register
 
 
 # Injection seams (monkeypatched in tests) so the rescan back-off is deterministic.

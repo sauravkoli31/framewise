@@ -18,7 +18,7 @@ from framewise.faces.reference_candidates import load_candidates
 from framewise.faces.reference_match import rank_clusters_for_references
 from framewise.faces.reference_search import best_scores, fold_video_scores, rank_video_matches
 from framewise.jobs import queue as q
-from framewise.worker.registry import register
+from framewise.jobs.registry import register
 
 _CHUNK = 2000
 _VIDEO_TOP_K = 200

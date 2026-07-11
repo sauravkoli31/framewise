@@ -7,7 +7,7 @@ from framewise.contracts.enums import JobType
 from framewise.faces.inference import RemoteUnavailable
 from framewise.jobs import queue as q
 from framewise.jobs.logs import log_event
-from framewise.worker.registry import HANDLERS
+from framewise.jobs.registry import HANDLERS
 
 # A job's lease must comfortably exceed the longest single job so a LIVE job is
 # never reclaimed as an orphan. Jobs are bounded (frame steps cap at ~600 frames
