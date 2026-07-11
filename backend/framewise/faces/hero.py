@@ -9,6 +9,7 @@ on the face bbox sub-region (resized to FACE_SHARP_DIM×FACE_SHARP_DIM for
 scale-invariant comparison), falling back to the whole crop only for degenerate
 bboxes. No new ML model: the detector confidence IS the signal (spec 2026-06-11)."""
 import json
+from collections.abc import Callable
 from pathlib import Path
 
 import cv2
@@ -127,8 +128,13 @@ def pick_hero(s: Session, cluster: FaceCluster) -> tuple[int, str] | None:
     return best[1], save_image_bytes(DATA_DIR, ArtifactKind.HERO, best[2])
 
 
-def compute_cluster_heroes(s: Session) -> int:
-    """Eager pass over unreviewed clusters missing a hero (recluster job tail)."""
+def compute_cluster_heroes(s: Session,
+                           heartbeat: Callable[[], None] | None = None) -> int:
+    """Eager pass over unreviewed clusters missing a hero (recluster job tail).
+
+    ``heartbeat`` (if given) is called once per cluster so a long-running caller
+    (recluster_job) can renew its job lease between clusters — this is the
+    longest I/O phase, so a single pass can outlast the lease. No-op when None."""
     done = 0
     for c in s.scalars(select(FaceCluster).where(FaceCluster.status == "unreviewed",
                                                  FaceCluster.hero_sha.is_(None))):
@@ -136,4 +142,6 @@ def compute_cluster_heroes(s: Session) -> int:
         if res is not None:
             c.hero_face_id, c.hero_sha = res
             done += 1
+        if heartbeat is not None:
+            heartbeat()
     return done

@@ -4,6 +4,7 @@ un-named clusters only (poisoning guard). Progress is COMMITTED as we page."""
 from __future__ import annotations
 
 import json
+import time
 
 import numpy as np
 from sqlalchemy import func, select, update
@@ -16,12 +17,17 @@ from framewise.faces.cluster_config import REF_FLOOR
 from framewise.faces.reference_candidates import load_candidates
 from framewise.faces.reference_match import rank_clusters_for_references
 from framewise.faces.reference_search import best_scores, fold_video_scores, rank_video_matches
+from framewise.jobs import queue as q
 from framewise.worker.registry import register
 
 _CHUNK = 2000
 _VIDEO_TOP_K = 200
 _CLUSTER_TOP_K = 100
 _SCAN_FILTER = (Face.embedding.is_not(None), Face.quality_flags == 0, Face.ignored == False)  # noqa: E712
+# Heartbeat cadence (seconds of monotonic time) for renewing the job lease during
+# the chunked library scan so reclaim_orphans doesn't requeue a long scan mid-run.
+# Mirrors _scan_body's ~60s beat; a module constant so tests can force the cadence.
+_LEASE_HEARTBEAT_SECS = 60
 
 
 @register(JobType.MATCH_REFERENCE)
@@ -52,6 +58,16 @@ def match_reference(payload: dict, ctx: dict) -> None:
             total = s.scalar(select(func.count(Face.id)).where(*_SCAN_FILTER)) or 0
         write(total=int(total), scanned=0)
 
+        # Lease heartbeat (issue #17): a library-wide face scan can outlast
+        # FRAMEWISE_JOB_LEASE_SECONDS; without renewal the periodic reclaim_orphans
+        # requeues this job while it's still running and a second worker re-runs it
+        # concurrently. renew_lease self-commits on a fresh connection, so it never
+        # disturbs the per-chunk read sessions. None-guard mirrors _scan_body (tests
+        # invoke the handler with a minimal ctx that has no job_id).
+        conn = ctx.get("conn")
+        job_id = ctx.get("job_id")
+        last_beat = time.monotonic()
+
         folded: dict[int, tuple[float, int]] = {}
         scanned, last_id = 0, 0
         while True:
@@ -72,6 +88,9 @@ def match_reference(payload: dict, ctx: dict) -> None:
             scanned += len(rows)
             last_id = rows[-1][0]
             write(scanned=scanned)
+            if conn is not None and time.monotonic() - last_beat > _LEASE_HEARTBEAT_SECS:
+                q.renew_lease(conn, job_id)
+                last_beat = time.monotonic()
 
         video_matches = rank_video_matches(folded, REF_FLOOR, _VIDEO_TOP_K)
         with Session(bind=engine) as s:
