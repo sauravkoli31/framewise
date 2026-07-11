@@ -5,7 +5,7 @@ from framewise.faces.inference import RemoteUnavailable
 from framewise.jobs import queue as q
 from framewise.worker import loop
 from framewise.worker.health import RemoteHealth
-from framewise.worker.registry import HANDLERS
+from framewise.jobs.registry import HANDLERS
 
 
 def _engine(tmp_path):

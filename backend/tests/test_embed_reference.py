@@ -320,6 +320,6 @@ def test_embed_reference_encode_failed(tmp_path, monkeypatch):
 
 
 def test_embed_reference_registered():
-    from framewise.worker.registry import HANDLERS
+    from framewise.jobs.registry import HANDLERS
     import framewise.faces.reference_handler  # noqa: F401 (ensures registration ran)
     assert JobType.EMBED_REFERENCE in HANDLERS

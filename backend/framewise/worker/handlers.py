@@ -1,4 +1,4 @@
-from framewise.worker.registry import register
+from framewise.jobs.registry import register
 from framewise.contracts.enums import JobType
 
 

@@ -3,7 +3,7 @@ from framewise.db.session import make_engine, make_session_factory
 from framewise.db.models import Base
 from framewise.contracts.enums import JobType
 from framewise.jobs import queue as q
-from framewise.worker.registry import register, HANDLERS
+from framewise.jobs.registry import register, HANDLERS
 from framewise.worker.loop import run_once
 
 

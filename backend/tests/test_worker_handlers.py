@@ -1,7 +1,7 @@
 """Verify the production NOOP handler is registered when the module is imported."""
 import importlib
 from framewise.contracts.enums import JobType
-from framewise.worker.registry import HANDLERS
+from framewise.jobs.registry import HANDLERS
 import framewise.worker.handlers as _handlers_mod
 
 

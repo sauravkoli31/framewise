@@ -25,7 +25,7 @@ from framewise.faces.backends import resolve_ml_config, backend_for
 from framewise.jobs.logs import log_event
 from framewise.media.artifacts import save_image_bytes
 from framewise.media.handlers import _video_txn
-from framewise.worker.registry import register
+from framewise.jobs.registry import register
 from sqlalchemy import delete, select
 
 # Stable key for the Postgres advisory lock that serializes recluster_job across

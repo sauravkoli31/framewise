@@ -3,7 +3,7 @@ from framewise.api.app import create_app
 from framewise.api.deps import get_engine
 from framewise.db.models import Base
 from framewise.contracts.enums import JobType
-from framewise.worker.registry import register, HANDLERS
+from framewise.jobs.registry import register, HANDLERS
 from framewise.worker.loop import run_once
 
 

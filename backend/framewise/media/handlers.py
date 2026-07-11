@@ -26,7 +26,7 @@ from framewise.jobs.logs import log_event
 from framewise.sources import source_ops
 from framewise.sources.rescan import tombstone_missing, upsert_video
 from framewise.sources.walk import discover_videos
-from framewise.worker.registry import register
+from framewise.jobs.registry import register
 
 DATA_DIR = get_settings().data_dir
 

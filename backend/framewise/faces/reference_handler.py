@@ -38,7 +38,7 @@ from framewise.faces.reference import (MAX_REFERENCE_PIXELS, MAX_REFERENCE_SIDE,
 from framewise.jobs.logs import log_event
 from framewise.media import reference_store
 from framewise.media.artifacts import save_image_bytes
-from framewise.worker.registry import register
+from framewise.jobs.registry import register
 
 DATA_DIR: Path = get_settings().data_dir
 
