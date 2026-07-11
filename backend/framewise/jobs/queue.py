@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from framewise.contracts.enums import JobType
 from framewise.contracts.payloads import validate_payload
 from framewise.db.models import Job
+from framewise.jobs.sql import payload_int_match
 
 log = logging.getLogger(__name__)
 
@@ -50,16 +51,13 @@ def enqueue_coalesced(session: Session, job_type: JobType, payload: dict,
             text("SELECT 1 FROM jobs WHERE type=:t AND status='queued' LIMIT 1"),
             {"t": job_type.value}).first()
     else:
-        # Match the queued job's payload source_id (dialect-aware JSON extraction).
-        # sid is an int (route/handler arg) so it is safe to bind as a parameter.
-        dialect = session.bind.dialect.name
-        if dialect == "postgresql":
-            sid_expr = "CAST(payload::jsonb ->> 'source_id' AS INTEGER)"
-        else:  # sqlite (and the test backend)
-            sid_expr = "json_extract(payload, '$.source_id')"
+        # Match the queued job's payload source_id (dialect-aware JSON extraction,
+        # centralised in framewise.jobs.sql). sid is an int (route/handler arg) so it
+        # is safe to bind as a parameter.
+        cond = payload_int_match(session.bind.dialect.name, "source_id", "= :sid")
         exists = session.execute(
             text(f"SELECT 1 FROM jobs WHERE type=:t AND status='queued' "
-                 f"AND {sid_expr} = :sid LIMIT 1"),
+                 f"AND {cond} LIMIT 1"),
             {"t": job_type.value, "sid": scope_source_id}).first()
     if exists:
         return None
@@ -81,14 +79,10 @@ def enqueue_unless_pending(session: Session, job_type: JobType, payload: dict,
     input), so interpolating it into the JSON-extraction expression is safe.
     Returns the new Job, or None if suppressed."""
     vid = payload[video_id_key]
-    dialect = session.bind.dialect.name
-    if dialect == "postgresql":
-        vid_expr = f"CAST(payload::jsonb ->> '{video_id_key}' AS INTEGER)"
-    else:  # sqlite (and the test backend)
-        vid_expr = f"json_extract(payload, '$.{video_id_key}')"
+    cond = payload_int_match(session.bind.dialect.name, video_id_key, "= :vid")
     exists = session.execute(
         text(f"SELECT 1 FROM jobs WHERE type=:t AND status IN ('queued','running') "
-             f"AND {vid_expr} = :vid LIMIT 1"),
+             f"AND {cond} LIMIT 1"),
         {"t": job_type.value, "vid": vid}).first()
     if exists:
         return None

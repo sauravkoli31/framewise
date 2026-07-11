@@ -10,6 +10,7 @@ from framewise.contracts.envelope import error, ok
 from framewise.db.models import Source, Video
 from framewise.db.session import make_session_factory
 from framewise.jobs import queue as q
+from framewise.jobs.sql import payload_int_match
 from framewise.sources import source_ops
 from framewise.sources.purge import purge_source_derived
 from framewise.sources.service import SourceError, add_source, list_sources
@@ -227,13 +228,8 @@ def _detection_parked_on_ml(s, source_id: int) -> bool:
             Video.status == VideoStatus.DETECTING.value)).all()]
     if not detecting_ids:
         return False
-    dialect = s.bind.dialect.name
     id_list = ", ".join(str(int(v)) for v in detecting_ids)  # ints, safe to inline
-    if dialect == "postgresql":
-        probe = (f"payload IS NOT NULL AND (payload::jsonb ->> 'video_id') IS NOT NULL "
-                 f"AND CAST(payload::jsonb ->> 'video_id' AS INTEGER) IN ({id_list})")
-    else:  # sqlite (and the test backend)
-        probe = f"json_extract(payload, '$.video_id') IN ({id_list})"
+    probe = payload_int_match(s.bind.dialect.name, "video_id", f"IN ({id_list})")
     parked = s.execute(text(
         f"SELECT 1 FROM jobs WHERE type=:t AND status='queued' AND ({probe}) LIMIT 1"),
         {"t": JobType.DETECT_FACES.value}).first()

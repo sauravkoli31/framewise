@@ -46,6 +46,7 @@ from framewise.db.models import (
     DetectionFrame, Face, FaceCluster, FaceConstraint, Job, JobLog, Person,
     PersonReference, PreviewFrame, Video, WatchHistory,
 )
+from framewise.jobs.sql import payload_int_match
 
 # Every content-addressed artifact kind mapped to the ORM column(s) that may
 # reference its sha. To union ALL holders for a kind, list every column here.
@@ -332,19 +333,13 @@ def _delete_source_jobs(session: Session, video_ids: list[int]) -> int:
     single set-based statement (replacing the legacy O(all-jobs) Python scan).
 
     The video id lives inside ``jobs.payload`` (a JSON Text column, no FK), so we
-    extract it with a dialect-appropriate JSON accessor: ``json_extract`` on SQLite,
-    ``payload::jsonb ->> 'video_id'`` on Postgres. Returns rows deleted."""
+    extract it with a dialect-appropriate JSON accessor via
+    :func:`framewise.jobs.sql.payload_int_match` (``json_extract`` on SQLite,
+    ``payload::jsonb ->>`` on Postgres). Returns rows deleted."""
     if not video_ids:
         return 0
-    dialect = session.bind.dialect.name
     id_list = ", ".join(str(int(v)) for v in video_ids)  # ints, safe to inline
-    if dialect == "postgresql":
-        # ->> yields text; cast to int for the IN comparison. Guard non-JSON/NULL.
-        cond = (f"payload IS NOT NULL AND (payload::jsonb ->> 'video_id') "
-                f"IS NOT NULL AND CAST(payload::jsonb ->> 'video_id' AS INTEGER) "
-                f"IN ({id_list})")
-    else:  # sqlite (and the test backend)
-        cond = f"json_extract(payload, '$.video_id') IN ({id_list})"
+    cond = payload_int_match(session.bind.dialect.name, "video_id", f"IN ({id_list})")
     res = session.execute(
         sa_delete(Job).where(text(cond)))
     return res.rowcount or 0
