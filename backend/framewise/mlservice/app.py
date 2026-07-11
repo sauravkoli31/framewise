@@ -2,6 +2,7 @@
 GPU box can serve inference for a low-spec orchestrator. No DB, no media, no
 DATA_DIR — only model weights. Bearer-guarded /v1/*; open /healthz."""
 import base64
+import hmac
 
 import cv2
 import numpy as np
@@ -15,7 +16,7 @@ _MODEL_READY = False
 
 def require_token(authorization: str = Header(default="")) -> None:
     token = get_settings().ml_remote_token
-    if not token or authorization != f"Bearer {token}":
+    if not token or not hmac.compare_digest(authorization, f"Bearer {token}"):
         raise HTTPException(status_code=401, detail="missing or invalid token")
 
 
