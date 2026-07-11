@@ -4,7 +4,7 @@ import numpy as np
 from sqlalchemy import select, func
 from framewise.db.session import make_engine, make_session_factory
 from framewise.db.models import (Base, Source, Video, DetectionFrame, Face, Person,
-                                 FaceCluster, FaceConstraint, ActionLog)
+                                 FaceCluster, FaceConstraint, PersonReference, ActionLog)
 from framewise.contracts.embeddings import pack_embedding, l2_normalize
 from framewise.faces.merge import auto_merge_persons
 from framewise.faces.review import undo
@@ -151,3 +151,109 @@ def test_idempotent_second_run_is_noop(tmp_path):
         s.commit()
         auto_merge_persons(s); s.commit()
         assert auto_merge_persons(s)["persons_removed"] == 0
+
+
+def test_merge_loser_holding_reference_does_not_crash(tmp_path):
+    """Regression (issue #3): the LOSING person may own a PersonReference row while
+    having zero confirmed clusters (attach_reference allows cluster_ids=[]). Under
+    PRAGMA foreign_keys=ON the person delete would raise an FK IntegrityError and
+    roll back the whole recluster txn — deterministically failing every future
+    RECLUSTER job. The merge must complete and re-home the reference onto the
+    survivor (the merged identity)."""
+    with _new(tmp_path)() as s:
+        v1, v2, fr1, fr2 = _setup(s)
+        survivor, _, _ = _person(s, v1.id, fr1.id, axis=0, n=2, base_det=0)
+        loser, _, _ = _person(s, v2.id, fr2.id, axis=0, n=2, base_det=100)
+        # loser has a reference but NO confirmed clusters -> eligible as merge loser
+        ref = PersonReference(person_id=loser.id, status="ready", crop_sha="c" * 64)
+        s.add(ref); s.commit()
+        ref_id, survivor_id, loser_id = ref.id, survivor.id, loser.id
+
+        # must NOT raise IntegrityError; loser (higher id, unconfirmed) is removed
+        res = auto_merge_persons(s); s.commit()
+        assert res["persons_removed"] == 1
+        assert s.get(Person, loser_id) is None
+        # the reference now belongs to the surviving merged identity, not a
+        # dangling/deleted person id
+        assert s.get(PersonReference, ref_id).person_id == survivor_id
+
+
+def test_merge_with_reference_round_trips_undo(tmp_path):
+    """Undo of an auto_merge that moved a reference must restore both the removed
+    person AND the reference's prior owner (no dangling FK)."""
+    with _new(tmp_path)() as s:
+        v1, v2, fr1, fr2 = _setup(s)
+        survivor, _, _ = _person(s, v1.id, fr1.id, axis=0, n=2, base_det=0)
+        loser, _, _ = _person(s, v2.id, fr2.id, axis=0, n=2, base_det=100)
+        ref = PersonReference(person_id=loser.id, status="ready", crop_sha="d" * 64)
+        s.add(ref); s.commit()
+        ref_id, loser_id = ref.id, loser.id
+
+        auto_merge_persons(s); s.commit()
+        tok = json.loads(s.scalar(
+            select(ActionLog.snapshot).where(ActionLog.kind == "auto_merge")))["token"]
+        undo(s, tok); s.commit()
+
+        assert s.get(Person, loser_id) is not None
+        assert s.get(PersonReference, ref_id).person_id == loser_id
+
+
+def test_merge_loser_multiple_refs_move_and_survivor_ref_untouched(tmp_path):
+    """Edge (issue #3): a loser may own SEVERAL references of mixed status; all of
+    them must re-home to the survivor, while the survivor's OWN reference is left
+    untouched (re-homing is scoped to the gone persons, not a blanket rewrite)."""
+    with _new(tmp_path)() as s:
+        v1, v2, fr1, fr2 = _setup(s)
+        survivor, _, _ = _person(s, v1.id, fr1.id, axis=0, n=2, base_det=0)
+        loser, _, _ = _person(s, v2.id, fr2.id, axis=0, n=2, base_det=100)
+        surv_ref = PersonReference(person_id=survivor.id, status="ready", crop_sha="s" * 64)
+        loser_refs = [
+            PersonReference(person_id=loser.id, status="ready", crop_sha="a" * 64),
+            PersonReference(person_id=loser.id, status="pending", crop_sha="b" * 64),
+            PersonReference(person_id=loser.id, status="failed", crop_sha="e" * 64),
+        ]
+        s.add_all([surv_ref, *loser_refs]); s.commit()
+        surv_ref_id = surv_ref.id
+        loser_ref_ids = [r.id for r in loser_refs]
+        survivor_id, loser_id = survivor.id, loser.id
+
+        assert auto_merge_persons(s)["persons_removed"] == 1
+        s.commit()
+        assert s.get(Person, loser_id) is None
+        # every reference the loser owned (regardless of status) now points at survivor
+        for rid in loser_ref_ids:
+            assert s.get(PersonReference, rid).person_id == survivor_id
+        # the survivor's own reference is unchanged
+        assert s.get(PersonReference, surv_ref_id).person_id == survivor_id
+
+
+def test_merge_group_multiple_losers_refs_round_trip_undo(tmp_path):
+    """Edge (issue #3): a merge collapsing THREE same-identity persons re-homes each
+    loser's reference onto the single survivor, and undo restores every reference to
+    its OWN original owner (not just the last-processed one)."""
+    with _new(tmp_path)() as s:
+        v1, v2, fr1, fr2 = _setup(s)
+        v3 = Video(source_id=v1.source_id, abs_path="/c", content_hash="h3", filename="c")
+        s.add(v3); s.flush()
+        fr3 = DetectionFrame(video_id=v3.id, ts_seconds=1, image_sha="c" * 64)
+        s.add(fr3); s.flush()
+        survivor, _, _ = _person(s, v1.id, fr1.id, axis=0, n=2, base_det=0)
+        loser1, _, _ = _person(s, v2.id, fr2.id, axis=0, n=2, base_det=100)
+        loser2, _, _ = _person(s, v3.id, fr3.id, axis=0, n=2, base_det=200)
+        r1 = PersonReference(person_id=loser1.id, status="ready", crop_sha="1" * 64)
+        r2 = PersonReference(person_id=loser2.id, status="ready", crop_sha="2" * 64)
+        s.add_all([r1, r2]); s.commit()
+        survivor_id = survivor.id
+        pairs = [(r1.id, loser1.id), (r2.id, loser2.id)]
+
+        assert auto_merge_persons(s)["persons_removed"] == 2
+        s.commit()
+        for rid, _orig in pairs:
+            assert s.get(PersonReference, rid).person_id == survivor_id
+
+        tok = json.loads(s.scalar(
+            select(ActionLog.snapshot).where(ActionLog.kind == "auto_merge")))["token"]
+        undo(s, tok); s.commit()
+        # each reference restored to ITS own original owner
+        for rid, orig_owner in pairs:
+            assert s.get(PersonReference, rid).person_id == orig_owner
