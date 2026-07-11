@@ -5,6 +5,7 @@ the API import path and must boot without the [ml] extra installed.
 """
 from __future__ import annotations
 
+import io
 from typing import TYPE_CHECKING
 
 from framewise.contracts.enums import QualityFlag
@@ -38,6 +39,47 @@ def sniff_image_kind(head: bytes) -> str | None:
     if len(head) >= len(_JPEG_MAGIC) and head[: len(_JPEG_MAGIC)] == _JPEG_MAGIC:
         return "jpeg"
     return None
+
+
+# ---------------------------------------------------------------------------
+# Pre-decode dimension probe (decompression-bomb guard)
+# ---------------------------------------------------------------------------
+
+def probe_image_dims(raw: bytes) -> tuple[int, int] | None:
+    """Read an image's *declared* ``(width, height)`` from its header.
+
+    ``PIL.Image.open`` parses only the container header (PNG ``IHDR`` / JPEG
+    ``SOF``) so ``.size`` is available WITHOUT decoding the pixel data. This lets
+    callers reject a decompression bomb — a tiny highly-compressible file whose
+    header declares billions of pixels — *before* the expensive ``cv2.imdecode``
+    allocates ``height * width * 3`` bytes and OOM-kills the process.
+
+    Returns ``(width, height)`` on success, or ``None`` when the bytes are not a
+    parseable image (truncated / garbage / unsupported format) — mirroring the
+    "undecodable" outcome callers already produce when ``cv2.imdecode`` returns
+    ``None``. The caller applies the pixel/side caps to the returned dims and is
+    responsible for the "too large" failure path, so the guard against huge
+    *declared* sizes is disabled here just long enough to read ``.size`` (we
+    never call ``.load()``, so no giant array is ever allocated).
+
+    PIL is imported lazily so this module stays import-light on the ml-free API
+    path (``pillow`` is a core dependency; the import is cheap but deferred).
+    """
+    from PIL import Image  # lazy — keep the reference core importable & light
+
+    prev = Image.MAX_IMAGE_PIXELS
+    # Disable PIL's own bomb guard for the header read only: a huge declared size
+    # otherwise raises DecompressionBombError during open(), which we would have
+    # to map to "undecodable" and would lose the distinct "too large" outcome.
+    Image.MAX_IMAGE_PIXELS = None
+    try:
+        with Image.open(io.BytesIO(raw)) as im:
+            w, h = im.size
+        return int(w), int(h)
+    except Exception:  # noqa: BLE001 - any parse failure == undecodable image
+        return None
+    finally:
+        Image.MAX_IMAGE_PIXELS = prev
 
 
 # ---------------------------------------------------------------------------

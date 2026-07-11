@@ -55,7 +55,8 @@ def create_app() -> FastAPI:
         # limits stay in one place; the byte-before-decode ordering mirrors the API.
         from framewise.faces.reference import (MAX_REFERENCE_BYTES,
                                                MAX_REFERENCE_PIXELS,
-                                               MAX_REFERENCE_SIDE)
+                                               MAX_REFERENCE_SIDE,
+                                               probe_image_dims)
         images = []
         for f in frames:
             data = await f.read()
@@ -63,6 +64,15 @@ def create_app() -> FastAPI:
             if len(data) > MAX_REFERENCE_BYTES:
                 raise HTTPException(status_code=413,
                                     detail="frame exceeds the byte-size limit")
+            # Pre-decode bomb guard: reject an over-cap DECLARED size read from
+            # the image header before cv2.imdecode allocates h*w*3 bytes. A None
+            # probe (unparseable header) is left to imdecode below (unchanged).
+            dims = probe_image_dims(data)
+            if dims is not None:
+                dw, dh = dims
+                if max(dw, dh) > MAX_REFERENCE_SIDE or dw * dh > MAX_REFERENCE_PIXELS:
+                    raise HTTPException(status_code=413,
+                                        detail="frame exceeds dimension limits")
             img = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR)
             # Only enforce the caps on a successfully-decoded frame; a None decode
             # is left to the pipeline (unchanged behavior).

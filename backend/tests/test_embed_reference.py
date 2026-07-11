@@ -160,6 +160,89 @@ def test_embed_reference_too_large_pixels(tmp_path, monkeypatch):
     assert backend_called["n"] == 0
 
 
+def _png_header_declaring(w: int, h: int) -> bytes:
+    """A tiny (~66-byte) but PIL-parseable PNG whose IHDR *declares* (w x h)
+    without allocating that many pixels. Simulates a decompression bomb: the
+    header claims a huge canvas, the file itself is a few bytes."""
+    import struct
+    import zlib
+
+    def _chunk(cid: bytes, data: bytes) -> bytes:
+        return (struct.pack(">I", len(data)) + cid + data
+                + struct.pack(">I", zlib.crc32(cid + data) & 0xFFFFFFFF))
+
+    sig = b"\x89PNG\r\n\x1a\n"
+    ihdr = struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)  # 8-bit RGB
+    idat = _chunk(b"IDAT", zlib.compress(b"\x00"))        # bogus, never decoded
+    return sig + _chunk(b"IHDR", ihdr) + idat + _chunk(b"IEND", b"")
+
+
+def test_embed_reference_bomb_rejected_before_decode(tmp_path, monkeypatch):
+    """A tiny PNG whose header declares dims over the caps is rejected as
+    ``too_large_pixels`` BEFORE cv2.imdecode allocates the giant array.
+
+    Proof it happens pre-decode: cv2.imdecode is spied to blow up if reached.
+    """
+    import cv2
+
+    data, eng, Session = _setup(tmp_path)
+    monkeypatch.setattr(RH, "DATA_DIR", data)
+    # imdecode must never run on an over-cap image — the bomb array would OOM.
+    monkeypatch.setattr(cv2, "imdecode", lambda *a, **k: (_ for _ in ()).throw(
+        AssertionError("cv2.imdecode must not run on an over-cap image")))
+    backend_called = {"n": 0}
+    monkeypatch.setattr(RH, "_resolve_backend",
+                        lambda conn: backend_called.__setitem__("n", backend_called["n"] + 1))
+
+    with Session() as s:
+        ref = PersonReference(status="pending")
+        s.add(ref); s.commit()
+        ref_id = ref.id
+    # 50000 x 50000 = 2.5e9 px, far over MAX_REFERENCE_PIXELS / MAX_REFERENCE_SIDE.
+    pending = data / "pending_refs" / str(ref_id)
+    pending.write_bytes(_png_header_declaring(50_000, 50_000))
+    assert pending.stat().st_size < 4096  # a few bytes, not gigabytes
+
+    _run(eng, ref_id)
+
+    with Session() as s:
+        ref = s.get(PersonReference, ref_id)
+        assert ref.status == "failed"
+        assert ref.failure_reason == "too_large_pixels"
+        assert ref.embedding is None
+    assert backend_called["n"] == 0        # never embedded
+    assert not pending.exists()            # pending temp cleaned up
+
+
+def test_embed_reference_oversize_rejected_before_imdecode(tmp_path, monkeypatch):
+    """A real (small) image whose actual dims exceed shrunken caps is rejected
+    ``too_large_pixels`` pre-decode; cv2.imdecode is proven un-reached."""
+    import cv2
+
+    data, eng, Session = _setup(tmp_path)
+    monkeypatch.setattr(RH, "DATA_DIR", data)
+    # Shrink the pixel cap so the 64x64 fixture is "oversize".
+    monkeypatch.setattr(RH, "MAX_REFERENCE_PIXELS", 100)
+    monkeypatch.setattr(cv2, "imdecode", lambda *a, **k: (_ for _ in ()).throw(
+        AssertionError("cv2.imdecode must not run once the header fails the caps")))
+    monkeypatch.setattr(RH, "_resolve_backend",
+                        lambda conn: _FakeBackend([_face_result()]))
+
+    with Session() as s:
+        ref = PersonReference(status="pending")
+        s.add(ref); s.commit()
+        ref_id = ref.id
+    _write_pending_image(data, ref_id)
+
+    _run(eng, ref_id)
+
+    with Session() as s:
+        ref = s.get(PersonReference, ref_id)
+        assert ref.status == "failed"
+        assert ref.failure_reason == "too_large_pixels"
+        assert ref.embedding is None
+
+
 def test_embed_reference_decode_failed(tmp_path, monkeypatch):
     data, eng, Session = _setup(tmp_path)
     monkeypatch.setattr(RH, "DATA_DIR", data)
