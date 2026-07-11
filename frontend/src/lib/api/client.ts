@@ -40,8 +40,11 @@ export class ApiError extends Error {
   }
 }
 
-export async function apiGet<T>(path: string): Promise<T> {
-  const res = await fetch(`/api${path}`);
+/** Shared fetch + envelope-unwrap path for every verb below: prefixes `/api`,
+ *  parses the JSON envelope, and throws ApiError on `{ ok: false }`. Each verb
+ *  only supplies its method/headers/body via `init`. */
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(`/api${path}`, init);
   const body = await parseJson(res);
   if (!body.ok)
     throw new ApiError(
@@ -52,69 +55,41 @@ export async function apiGet<T>(path: string): Promise<T> {
   return body.data as T;
 }
 
-export async function apiPost<T>(path: string, payload?: unknown): Promise<T> {
-  const res = await fetch(`/api${path}`, {
+export function apiGet<T>(path: string): Promise<T> {
+  return request<T>(path);
+}
+
+export function apiPost<T>(path: string, payload?: unknown): Promise<T> {
+  return request<T>(path, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(payload ?? {}),
   });
-  const body = await parseJson(res);
-  if (!body.ok)
-    throw new ApiError(
-      body.error?.code ?? "error",
-      body.error?.message ?? "request failed",
-      res.status,
-    );
-  return body.data as T;
 }
 
-export async function apiPut<T>(path: string, payload?: unknown): Promise<T> {
-  const res = await fetch(`/api${path}`, {
+export function apiPut<T>(path: string, payload?: unknown): Promise<T> {
+  return request<T>(path, {
     method: "PUT",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(payload ?? {}),
   });
-  const body = await parseJson(res);
-  if (!body.ok)
-    throw new ApiError(
-      body.error?.code ?? "error",
-      body.error?.message ?? "request failed",
-      res.status,
-    );
-  return body.data as T;
 }
 
-export async function apiDelete<T>(path: string): Promise<T> {
-  const res = await fetch(`/api${path}`, {
+export function apiDelete<T>(path: string): Promise<T> {
+  return request<T>(path, {
     method: "DELETE",
     headers: { "content-type": "application/json" },
   });
-  const body = await parseJson(res);
-  if (!body.ok)
-    throw new ApiError(
-      body.error?.code ?? "error",
-      body.error?.message ?? "request failed",
-      res.status,
-    );
-  return body.data as T;
 }
 
 /** Multipart upload — no explicit content-type so the browser sets the
  *  multipart/form-data boundary. Same envelope-unwrap + ApiError path as
  *  apiPost. */
-export async function apiUpload<T>(path: string, form: FormData): Promise<T> {
-  const res = await fetch(`/api${path}`, {
+export function apiUpload<T>(path: string, form: FormData): Promise<T> {
+  return request<T>(path, {
     method: "POST",
     body: form,
   });
-  const body = await parseJson(res);
-  if (!body.ok)
-    throw new ApiError(
-      body.error?.code ?? "error",
-      body.error?.message ?? "request failed",
-      res.status,
-    );
-  return body.data as T;
 }
 
 export interface VideoPage {

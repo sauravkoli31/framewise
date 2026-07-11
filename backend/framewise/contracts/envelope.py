@@ -32,6 +32,17 @@ def decode_cursor(cursor: str | None) -> int | None:
     return offset
 
 
+def safe_decode_cursor(cursor: str | None) -> int:
+    """Decode a pagination cursor, returning 0 on any invalid input."""
+    if cursor is None:
+        return 0
+    try:
+        result = decode_cursor(cursor)
+        return result if result is not None else 0
+    except Exception:
+        return 0
+
+
 class Page(BaseModel, Generic[T]):
     items: list[T]
     next_cursor: str | None = None
