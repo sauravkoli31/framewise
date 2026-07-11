@@ -46,7 +46,22 @@ class RemoteBackend:
         self.base_url = base_url.rstrip("/")
         self.token = token
         self.timeout = timeout
-        self._client = client  # injected (tests / reuse); else one is made per call
+        self._client = client       # injected (tests / reuse); we never close this one
+        self._owned_client = None   # lazily built on first use; reused across calls,
+                                     # closed by close()/context-exit
+
+    def __enter__(self) -> "RemoteBackend":
+        return self
+
+    def __exit__(self, exc_type, exc, tb) -> None:
+        self.close()
+
+    def close(self) -> None:
+        """Close the lazily-created client, if one was ever built. No-op when a
+        client was injected — the injector owns that one's lifecycle."""
+        if self._owned_client is not None:
+            self._owned_client.close()
+            self._owned_client = None
 
     def process_frames(self, images: list[np.ndarray]) -> list[list[FaceResult]]:
         import cv2
@@ -62,8 +77,14 @@ class RemoteBackend:
             ok, buf = cv2.imencode(".jpg", img)
             files.append(("frames", (f"{i}.jpg", buf.tobytes(), "image/jpeg")))
         headers = {"Authorization": f"Bearer {self.token}"}
-        owned = self._client is None
-        client = self._client or httpx.Client(base_url=self.base_url, timeout=self.timeout)
+        client = self._client
+        if client is None:
+            # Lazily build ONE client and reuse it for the backend's lifetime
+            # (keep-alive across chunks) instead of opening a fresh connection
+            # per process_frames call.
+            if self._owned_client is None:
+                self._owned_client = httpx.Client(base_url=self.base_url, timeout=self.timeout)
+            client = self._owned_client
         try:
             resp = client.post("/v1/process-frames", files=files, headers=headers)
             resp.raise_for_status()
@@ -75,9 +96,6 @@ class RemoteBackend:
         except (httpx.ConnectError, httpx.ConnectTimeout, httpx.ReadTimeout,
                 httpx.TimeoutException, httpx.TransportError) as e:
             raise RemoteUnavailable(str(e)) from e
-        finally:
-            if owned:
-                client.close()
 
         out: list[list[FaceResult]] = []
         for frame in data:
