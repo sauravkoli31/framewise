@@ -303,10 +303,12 @@ _REBUILD_CONFIRM = "REBUILD"
              responses={400: {"description": "Confirmation required"},
                         404: {"description": "Source not found"}})
 def rebuild(source_id: int, body: RebuildBody = Body(default_factory=RebuildBody)):
-    """Async rebuild: typed-confirm gate, then claim IDLE->REBUILD_PURGING through the
-    state engine and enqueue the ``REBUILD_SOURCE`` orchestrator (202). A source
-    already busy (rebuilding or any other op) COALESCES — its in-flight op_job_id is
-    returned (200, ``already=true``) and no second job is queued. 404 on a bad id.
+    """Async rebuild: typed-confirm gate, then claim a non-busy source into
+    REBUILD_PURGING through the state engine (from IDLE *or* UNAVAILABLE — an
+    offline-mount source stays rebuildable, C3) and enqueue the ``REBUILD_SOURCE``
+    orchestrator (202). A source already busy (rebuilding or any other op) COALESCES —
+    its in-flight op_job_id is returned (200, ``already=true``) and no second job is
+    queued. 404 on a bad id.
 
     Destructive (the typed confirm gates it); the purge/rescan run asynchronously in
     the worker — poll ``GET /sources/{id}/rebuild`` for progress."""
@@ -328,13 +330,17 @@ def rebuild(source_id: int, body: RebuildBody = Body(default_factory=RebuildBody
             return JSONResponse(error("source_not_found", "no such source"),
                                 status_code=404)
 
-        # Claim IDLE->REBUILD_PURGING via the engine. If unclaimable, the source is
-        # already busy (a rebuild already running, or a scan/delete in flight) ->
-        # COALESCE: return its in-flight op_job_id, enqueue nothing.
+        # Claim REBUILD via the engine — the same non-busy claim scan/delete use, so
+        # it wins from EITHER non-busy state: IDLE (healthy) or UNAVAILABLE
+        # (offline-mount parking). The transition table allows UNAVAILABLE->
+        # REBUILD_PURGING (C3) precisely so a wedged/offline source isn't permanently
+        # un-rebuildable; an IDLE-only claim would silently coalesce it to a no-op.
+        # If unclaimable, the source is BUSY (a rebuild already running, or a
+        # scan/delete in flight) -> COALESCE: return its in-flight op_job_id, enqueue
+        # nothing.
         worker_id = f"api-rebuild-{source_id}"
-        claimed = source_ops.try_transition(
-            s, source_id, source_ops.SourceState.IDLE,
-            source_ops.SourceState.REBUILD_PURGING,
+        claimed = source_ops.claim(
+            s, source_id, source_ops.SourceEvent.REBUILD,
             worker_id=worker_id, job_id=None,
             lease_seconds=_REBUILD_LEASE_SECONDS)
         if not claimed:
