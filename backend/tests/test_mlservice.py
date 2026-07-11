@@ -1,11 +1,14 @@
 import base64
 
 import numpy as np
+import pytest
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
 import framewise.faces.pipeline as P
 from framewise.contracts.embeddings import unpack_embedding
 from framewise.mlservice import create_app
+from framewise.mlservice.app import require_token
 
 TOKEN = "test-token"
 
@@ -26,6 +29,35 @@ def test_hardware_requires_token(monkeypatch):
     assert c.get("/v1/hardware").status_code == 401
     r = c.get("/v1/hardware", headers={"Authorization": f"Bearer {TOKEN}"})
     assert r.status_code == 200 and "active" in r.json()
+
+
+def test_hardware_rejects_wrong_token(monkeypatch):
+    # Wrong value (not just missing) — exercises the hmac.compare_digest path.
+    c = _client(monkeypatch)
+    r = c.get("/v1/hardware", headers={"Authorization": f"Bearer {TOKEN}-wrong"})
+    assert r.status_code == 401
+
+
+def test_require_token_dependency(monkeypatch):
+    # Direct unit test of the dependency: valid token passes (returns None),
+    # invalid/missing token raises 401. Uses compare_digest under the hood but
+    # the observable behavior is unchanged.
+    monkeypatch.setenv("FRAMEWISE_ML_REMOTE_TOKEN", TOKEN)
+    assert require_token(f"Bearer {TOKEN}") is None
+
+    with pytest.raises(HTTPException) as exc:
+        require_token(f"Bearer {TOKEN}-wrong")
+    assert exc.value.status_code == 401
+
+    with pytest.raises(HTTPException) as exc:
+        require_token("")
+    assert exc.value.status_code == 401
+
+    # No token configured — auth is disabled (short-circuits before compare).
+    monkeypatch.setenv("FRAMEWISE_ML_REMOTE_TOKEN", "")
+    with pytest.raises(HTTPException) as exc:
+        require_token(f"Bearer {TOKEN}")
+    assert exc.value.status_code == 401
 
 
 def test_process_frames_shape_and_auth(monkeypatch):
