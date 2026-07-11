@@ -11,20 +11,16 @@ no I/O so they unit-test without ffmpeg.
 This module must NOT import `frames.py` (frames.py imports this one)."""
 import functools
 import math
-import os
 import re
 import shutil
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
+from framewise.config import get_settings
+
 # Hardware-decode methods to try, in order, when FRAMEWISE_FFMPEG_HWACCEL=auto.
 _HWACCEL_PREFERENCE = ("videotoolbox", "cuda", "qsv", "vaapi", "d3d11va")
-
-# Coverage floor for sparse-keyframe / short videos: aim for >= 1 frame every
-# DETECTION_FLOOR_STEP seconds, but never demand more than DETECTION_FLOOR_MAX.
-DETECTION_FLOOR_STEP = float(os.environ.get("FRAMEWISE_DETECTION_FLOOR_STEP", "4"))
-DETECTION_FLOOR_MAX = int(os.environ.get("FRAMEWISE_DETECTION_FLOOR_MAX", "30"))
 
 _SOI = b"\xff\xd8"  # JPEG start-of-image marker
 _EOI = b"\xff\xd9"  # JPEG end-of-image marker
@@ -123,7 +119,7 @@ def detect_hwaccel() -> str | None:
     'auto' (default) -> first of _HWACCEL_PREFERENCE that ffmpeg supports;
     'none' -> software decode; any other value -> that method if available,
     else None (software)."""
-    choice = os.environ.get("FRAMEWISE_FFMPEG_HWACCEL", "auto").strip().lower()
+    choice = get_settings().ffmpeg_hwaccel.strip().lower()
     if choice == "none":
         return None
     avail = _available_hwaccels()

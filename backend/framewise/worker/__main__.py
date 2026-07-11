@@ -1,10 +1,9 @@
-import os
-
+from framewise.config import get_settings
 from framewise.worker.launcher import run
 
 
 def main() -> None:
-    run(int(os.environ.get("FRAMEWISE_WORKER_CONCURRENCY", "1")))
+    run(get_settings().worker_concurrency)
 
 
 if __name__ == "__main__":

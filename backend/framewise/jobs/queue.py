@@ -1,11 +1,11 @@
 import json
 import logging
-import os
 from datetime import datetime, timedelta, timezone
 from sqlalchemy import text
 from sqlalchemy.engine import Connection
 from sqlalchemy.orm import Session
 
+from framewise.config import get_settings
 from framewise.contracts.enums import JobType
 from framewise.contracts.payloads import validate_payload
 from framewise.db.models import Job
@@ -234,7 +234,7 @@ def renew_lease(conn: Connection, job_id: int | None, lease_seconds: int | None 
     if job_id is None:
         return
     if lease_seconds is None:
-        lease_seconds = int(os.environ.get("FRAMEWISE_JOB_LEASE_SECONDS", "1200"))
+        lease_seconds = get_settings().job_lease_seconds
     lease_until = (_utcnow() + timedelta(seconds=lease_seconds)).isoformat()
     with conn.engine.connect() as c:
         c.execute(text("UPDATE jobs SET lease_until=:l WHERE id=:i AND status='running'"),

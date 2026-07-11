@@ -69,8 +69,7 @@ def create_app(serve_spa: bool = True) -> FastAPI:
     # API routes so /api/* and /openapi.json take precedence over the catch-all.
     # serve_spa=False is used by the API contract test so the static catch-all
     # doesn't shadow Starlette's proper 405+Allow handling on /api/* paths.
-    import os
-    static_override = os.environ.get("FRAMEWISE_STATIC_DIR")
+    static_override = settings.static_dir
     dist = Path(static_override) if static_override else Path(__file__).resolve().parents[3] / "frontend" / "dist"
     if serve_spa and dist.exists():
         from fastapi.staticfiles import StaticFiles
