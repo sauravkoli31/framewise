@@ -129,19 +129,31 @@ def pick_hero(s: Session, cluster: FaceCluster) -> tuple[int, str] | None:
 
 
 def compute_cluster_heroes(s: Session,
-                           heartbeat: Callable[[], None] | None = None) -> int:
+                           heartbeat: Callable[[], None] | None = None,
+                           commit_every: int | None = None) -> int:
     """Eager pass over unreviewed clusters missing a hero (recluster job tail).
 
     ``heartbeat`` (if given) is called once per cluster so a long-running caller
     (recluster_job) can renew its job lease between clusters — this is the
-    longest I/O phase, so a single pass can outlast the lease. No-op when None."""
+    longest I/O phase, so a single pass can outlast the lease. No-op when None.
+
+    ``commit_every`` (if given) commits every N processed clusters so a long
+    hero-I/O pass doesn't hold the backend's write lock for its whole duration
+    (issue #7: on SQLite the reserved write lock would otherwise starve other
+    jobs). Off by default (None) so existing callers are unchanged; the caller
+    owns the final commit for any tail heroes after the last N boundary. Clusters
+    are materialized up front so committing mid-pass can't invalidate the cursor."""
     done = 0
-    for c in s.scalars(select(FaceCluster).where(FaceCluster.status == "unreviewed",
-                                                 FaceCluster.hero_sha.is_(None))):
+    clusters = list(s.scalars(
+        select(FaceCluster).where(FaceCluster.status == "unreviewed",
+                                  FaceCluster.hero_sha.is_(None))))
+    for i, c in enumerate(clusters, start=1):
         res = pick_hero(s, c)
         if res is not None:
             c.hero_face_id, c.hero_sha = res
             done += 1
+        if commit_every is not None and i % commit_every == 0:
+            s.commit()
         if heartbeat is not None:
             heartbeat()
     return done

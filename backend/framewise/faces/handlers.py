@@ -38,6 +38,10 @@ RECLUSTER_LOCK_KEY = 815432
 # ~60s beat; a module constant so tests can force the cadence.
 _LEASE_HEARTBEAT_SECS = 60
 
+# Commit cadence (clusters) for the hero I/O phase so it doesn't hold the backend
+# write lock for its whole duration (issue #7). Module constant so tests can force it.
+_HERO_COMMIT_EVERY = 50
+
 DATA_DIR: Path = get_settings().data_dir
 
 
@@ -146,23 +150,44 @@ def recluster_job(payload: dict, ctx: dict) -> None:
             last_beat = time.monotonic()
 
     with Session(bind=ctx["conn"]) as s:
-        # Serialize across concurrent workers on Postgres: hold a txn-scoped
-        # advisory lock for the whole recluster body (released on commit). The
-        # body rebuilds global clusters and flips CLUSTERING->READY, which assume
-        # a single writer. SQLite needs nothing (single writer already serializes).
-        if s.bind.dialect.name == "postgresql":
-            s.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": RECLUSTER_LOCK_KEY})
-        recluster(s)
-        _beat()                     # clustering can be long on a big library
-        from framewise.faces.merge import auto_merge_persons
-        auto_merge_persons(s)
-        _beat()                     # auto-merge scans every person pair
-        # Hero selection is the longest phase (reads + crops a detection frame per
-        # cluster); pass _beat so it heartbeats between clusters and never gets
-        # reclaimed mid-pass (hero.py calls it once per cluster).
-        compute_cluster_heroes(s, heartbeat=_beat)
-        # Flip any video still in CLUSTERING to READY. Plan-2b simplification:
-        # single serialized worker makes this safe. Plan 2c makes it per-video-precise.
-        s.execute(update(Video).where(Video.status == VS.CLUSTERING.value)
-                  .values(status=VS.READY.value))
-        s.commit()
+        # Serialize across concurrent workers on Postgres. We commit BETWEEN the
+        # heavy phases (issue #7: so the SQLite reserved write lock is released
+        # between recluster / auto_merge / hero-I/O instead of being held for the
+        # whole pipeline and starving other jobs), so a txn-scoped advisory lock
+        # would release on the first commit and break serialization. Use a
+        # SESSION-scoped advisory lock instead: it is held by the CONNECTION until
+        # explicitly unlocked (or the connection closes) and therefore survives the
+        # intermediate commits. The Session stays bound to ctx["conn"] and commit
+        # never closes that connection, so lock+unlock run on the same connection.
+        # SQLite needs no lock (a single writer already serializes).
+        is_pg = s.bind.dialect.name == "postgresql"
+        if is_pg:
+            s.execute(text("SELECT pg_advisory_lock(:k)"), {"k": RECLUSTER_LOCK_KEY})
+        try:
+            recluster(s)
+            s.commit()              # release the write lock before the next phase
+            _beat()                 # clustering can be long on a big library
+            from framewise.faces.merge import auto_merge_persons
+            auto_merge_persons(s)
+            s.commit()              # release the write lock before the next phase
+            _beat()                 # auto-merge scans every person pair
+            # Hero selection is the longest phase (reads + crops a detection frame
+            # per cluster); pass _beat so it heartbeats between clusters and never
+            # gets reclaimed mid-pass, and commit_every so it releases the write
+            # lock periodically instead of holding it for the whole I/O pass.
+            compute_cluster_heroes(s, heartbeat=_beat, commit_every=_HERO_COMMIT_EVERY)
+            # Flip any video still in CLUSTERING to READY. Plan-2b simplification:
+            # single serialized worker makes this safe. Plan 2c makes it per-video-precise.
+            s.execute(update(Video).where(Video.status == VS.CLUSTERING.value)
+                      .values(status=VS.READY.value))
+            s.commit()              # commits the READY flip + any tail heroes
+        finally:
+            if is_pg:
+                # Always release the session-scoped lock on this same connection.
+                # Roll back first so a failed/partial transaction can't block the
+                # unlock (PendingRollbackError); on the happy path nothing is
+                # pending so this is a no-op. Commit the (data-free) unlock so the
+                # connection is left clean for q.complete/q.fail in run_once.
+                s.rollback()
+                s.execute(text("SELECT pg_advisory_unlock(:k)"), {"k": RECLUSTER_LOCK_KEY})
+                s.commit()
