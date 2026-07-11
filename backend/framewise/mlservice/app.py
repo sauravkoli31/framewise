@@ -1,7 +1,6 @@
 """Stateless remote ML service: wraps the local face pipeline behind HTTP so a
 GPU box can serve inference for a low-spec orchestrator. No DB, no media, no
 DATA_DIR — only model weights. Bearer-guarded /v1/*; open /healthz."""
-import base64
 import hmac
 
 import cv2
@@ -9,7 +8,7 @@ import numpy as np
 from fastapi import Depends, FastAPI, File, Header, HTTPException, UploadFile
 
 from framewise.config import get_settings
-from framewise.contracts.embeddings import pack_embedding
+from framewise.contracts.mlwire import frame_to_wire_dict
 
 _MODEL_READY = False
 
@@ -20,17 +19,11 @@ def require_token(authorization: str = Header(default="")) -> None:
         raise HTTPException(status_code=401, detail="missing or invalid token")
 
 
-def _face_json(r) -> dict:
+def _aligned_jpeg(r) -> bytes:
+    """JPEG-encode a FaceResult's aligned crop, or ``b""`` if encoding fails
+    (base64 of ``b""`` is ``""`` — the legacy failed-imencode encoding)."""
     ok, buf = cv2.imencode(".jpg", r.aligned)
-    crop_b64 = base64.b64encode(buf.tobytes()).decode() if ok else ""
-    return {
-        "bbox": [float(x) for x in r.bbox],
-        "det_score": float(r.det_score),
-        "landmarks": [[float(x) for x in pt] for pt in r.landmarks],
-        "flags": int(r.flags),
-        "embedding": base64.b64encode(pack_embedding(r.embedding)).decode(),
-        "aligned_crop": crop_b64,
-    }
+    return buf.tobytes() if ok else b""
 
 
 def create_app() -> FastAPI:
@@ -84,7 +77,10 @@ def create_app() -> FastAPI:
             images.append(img)
         results = process_frames(images)
         _MODEL_READY = True
-        return [{"frame_index": i, "faces": [_face_json(r) for r in faces]}
+        # Encode the response through the shared wire contract so the client
+        # (RemoteBackend) and server can never drift. JPEG-encoding stays here
+        # (cv2 is a server dep); the contract does the base64 + embedding pack.
+        return [frame_to_wire_dict(i, [(r, _aligned_jpeg(r)) for r in faces])
                 for i, faces in enumerate(results)]
 
     return app

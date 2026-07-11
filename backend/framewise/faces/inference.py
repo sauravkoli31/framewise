@@ -5,7 +5,6 @@ can run locally (today) or, later, on a remote ML service. Phase A ships only
 `LocalBackend` imports the pipeline (and therefore insightface/onnxruntime)
 lazily inside `process_frames`, so a remote-only deploy that never calls the
 local backend stays light."""
-import base64
 from typing import Protocol, runtime_checkable
 
 import numpy as np
@@ -67,8 +66,8 @@ class RemoteBackend:
         import cv2
         import httpx
 
-        from framewise.contracts.embeddings import unpack_embedding
-        from framewise.contracts.enums import QualityFlag
+        from framewise.contracts.mlwire import (WireFrame, decode_aligned_jpeg,
+                                                wire_to_face)
 
         if not images:
             return []
@@ -98,19 +97,15 @@ class RemoteBackend:
             raise RemoteUnavailable(str(e)) from e
 
         out: list[list[FaceResult]] = []
-        for frame in data:
+        for frame_json in data:
+            frame = WireFrame.model_validate(frame_json)
             faces = []
-            for f in frame["faces"]:
+            for wf in frame.faces:
+                # JPEG decode needs cv2 (kept here, not in the contract layer);
+                # the contract does the base64 + embedding unpack.
                 crop = cv2.imdecode(
-                    np.frombuffer(base64.b64decode(f["aligned_crop"]), np.uint8),
+                    np.frombuffer(decode_aligned_jpeg(wf), np.uint8),
                     cv2.IMREAD_COLOR)
-                faces.append(FaceResult(
-                    bbox=np.asarray(f["bbox"], np.float32),
-                    det_score=float(f["det_score"]),
-                    landmarks=np.asarray(f["landmarks"], np.float32),
-                    aligned=crop,
-                    embedding=unpack_embedding(base64.b64decode(f["embedding"])),
-                    flags=QualityFlag(int(f["flags"])),
-                ))
+                faces.append(wire_to_face(wf, crop))
             out.append(faces)
         return out
