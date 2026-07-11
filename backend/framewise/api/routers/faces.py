@@ -43,29 +43,73 @@ def _safe_decode_cursor(cursor: str | None) -> int:
         return 0
 
 
-def _sample_crops(s, cluster, limit: int = 4) -> list[str]:
-    """Up to `limit` crop_shas to preview a cluster: medoids first (if any),
-    then fill from the best-scoring faces."""
-    shas: list[str] = []
-    seen: set[int] = set()
-    if cluster.medoid_face_ids:
+def _sample_crops_batch(s, clusters, limit: int = 4) -> dict[int, list[str]]:
+    """Batched preview crops for a whole page of clusters, keyed by cluster id.
+
+    Per cluster the selection is identical to the old per-cluster path: up to
+    `limit` crop_shas, medoids first (only faces still belonging to that cluster,
+    de-duplicated, in medoid order), then filled from the best-scoring faces
+    (det_score desc, id) — preserving the "fewer than `limit` when a top fill
+    face overlaps a medoid" edge. Only the query fan-out changes: the medoid
+    faces are fetched in ONE `id IN (...)` query and the fill candidates in ONE
+    window query (top `limit` per cluster) instead of one query per cluster."""
+    ids = [c.id for c in clusters]
+    if not ids:
+        return {}
+
+    # --- medoids: gather every referenced medoid id across the page, fetch once ---
+    medoid_ids: dict[int, list[int]] = {}
+    all_medoid_ids: set[int] = set()
+    for c in clusters:
+        if not c.medoid_face_ids:
+            continue
         try:
-            medoids = json.loads(cluster.medoid_face_ids)
+            medoids = json.loads(c.medoid_face_ids)
         except (ValueError, TypeError):
             medoids = []
-        for fid in medoids[:limit]:
-            f = s.get(Face, fid)
+        med = medoids[:limit]
+        medoid_ids[c.id] = med
+        all_medoid_ids.update(med)
+    # id -> (cluster_id, crop_sha); fetched cluster-agnostically so a stale medoid
+    # reassigned to another cluster is still resolvable (and then excluded below).
+    medoid_faces: dict[int, tuple[int | None, str]] = {}
+    if all_medoid_ids:
+        medoid_faces = {row.id: (row.cluster_id, row.crop_sha) for row in s.execute(
+            select(Face.id, Face.cluster_id, Face.crop_sha)
+            .where(Face.id.in_(all_medoid_ids)))}
+
+    # --- fill: top `limit` faces per cluster by (det_score desc, id) in ONE query ---
+    rn = func.row_number().over(
+        partition_by=Face.cluster_id,
+        order_by=(Face.det_score.desc(), Face.id)).label("rn")
+    ranked = (select(Face.id, Face.cluster_id, Face.crop_sha, rn)
+              .where(Face.cluster_id.in_(ids)).subquery())
+    fill: dict[int, list[tuple[int, str]]] = {cid: [] for cid in ids}
+    for row in s.execute(
+            select(ranked.c.id, ranked.c.cluster_id, ranked.c.crop_sha)
+            .where(ranked.c.rn <= limit)
+            .order_by(ranked.c.cluster_id, ranked.c.rn)):
+        fill[row.cluster_id].append((row.id, row.crop_sha))
+
+    result: dict[int, list[str]] = {}
+    for c in clusters:
+        shas: list[str] = []
+        seen: set[int] = set()
+        for fid in medoid_ids.get(c.id, []):
+            face = medoid_faces.get(fid)
             # only this cluster's faces — a stale medoid reassigned elsewhere must not leak in
-            if f is not None and f.cluster_id == cluster.id and f.id not in seen:
-                shas.append(f.crop_sha); seen.add(f.id)
-    if len(shas) < limit:
-        for f in s.scalars(select(Face).where(Face.cluster_id == cluster.id)
-                           .order_by(Face.det_score.desc(), Face.id).limit(limit - len(shas))):
-            if f.id not in seen:
-                shas.append(f.crop_sha); seen.add(f.id)
-            if len(shas) >= limit:
-                break
-    return shas[:limit]
+            if face is not None and face[0] == c.id and fid not in seen:
+                shas.append(face[1]); seen.add(fid)
+        if len(shas) < limit:
+            # the old fill queried exactly `limit - len(shas)` candidates; slice the
+            # pre-ranked top-`limit` list to the same prefix, then apply the seen filter.
+            for fid, sha in fill.get(c.id, [])[:limit - len(shas)]:
+                if fid not in seen:
+                    shas.append(sha); seen.add(fid)
+                if len(shas) >= limit:
+                    break
+        result[c.id] = shas[:limit]
+    return result
 
 
 def _top_match_score(sugg: dict, person_id: int, cid: int) -> float | None:
@@ -123,13 +167,21 @@ def review_list(cursor: str | None = None, suggested_person: int | None = None):
             total = len(scored)
             page = [c for c, _ in scored[off:off + PAGE]]
             has_more = off + PAGE < total
+        # Batch the per-cluster fan-out (was N+1: a distinct-video COUNT plus a
+        # sample-crop lookup per cluster). One grouped COUNT for the whole page,
+        # keyed by cluster; clusters with no faces are absent -> default 0.
+        page_ids = [c.id for c in page]
+        video_counts = dict(s.execute(
+            select(Face.cluster_id, func.count(func.distinct(Face.video_id)))
+            .where(Face.cluster_id.in_(page_ids))
+            .group_by(Face.cluster_id)).all()) if page_ids else {}
+        crops = _sample_crops_batch(s, page)
         items = []
         for c in page:
-            vids = s.scalar(select(func.count(func.distinct(Face.video_id)))
-                            .where(Face.cluster_id == c.id)) or 0
             items.append({"cluster_id": c.id, "version": c.version, "size": c.size,
-                          "status": c.status, "hero_sha": c.hero_sha, "videos": vids,
-                          "sample_crops": _sample_crops(s, c),
+                          "status": c.status, "hero_sha": c.hero_sha,
+                          "videos": video_counts.get(c.id, 0),
+                          "sample_crops": crops.get(c.id, []),
                           "suggestions": sugg.get(c.id, [])})
         nxt = encode_cursor(off + PAGE) if has_more else None
     return ok({"items": items, "next_cursor": nxt, "total": total})
