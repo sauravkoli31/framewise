@@ -1,8 +1,13 @@
+import os
 from functools import cached_property
 from pathlib import Path
 
 from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+def _default_frame_workers() -> int:
+    return min(8, os.cpu_count() or 4)
 
 
 class Settings(BaseSettings):
@@ -23,6 +28,28 @@ class Settings(BaseSettings):
     ml_remote_token: str = Field(default="", validation_alias="FRAMEWISE_ML_REMOTE_TOKEN")
     database_url: str | None = Field(default=None, validation_alias="FRAMEWISE_DATABASE_URL")
     ref_det_threshold: float = 0.80
+    # Static SPA build dir override (see api/app.py); unset serves
+    # frontend/dist next to the repo root.
+    static_dir: str | None = None
+    # A job's lease must comfortably exceed the longest single job so a LIVE
+    # job is never reclaimed as an orphan (worker/loop.py, jobs/queue.py).
+    # Jobs are bounded (frame steps cap at ~600 frames regardless of video
+    # length), so minutes; default 20m, override via env.
+    job_lease_seconds: int = 1200
+    # Worker processes to spawn (worker/__main__.py, worker/launcher.py).
+    worker_concurrency: int = 1
+    # Detection-frame coverage floor for sparse-keyframe/short videos: aim for
+    # >= 1 frame every `detection_floor_step` seconds, but never demand more
+    # than `detection_floor_max` (media/keyframes.py).
+    detection_floor_step: float = 4.0
+    detection_floor_max: int = 30
+    # ffmpeg -hwaccel selection: 'auto' (default, first supported method from
+    # a preference list), 'none' (software decode), or an explicit method
+    # name (media/keyframes.py).
+    ffmpeg_hwaccel: str = "auto"
+    # Parallel ffmpeg frame-grab workers (media/frames.py). Defaults to
+    # min(8, cpu count).
+    frame_workers: int = Field(default_factory=_default_frame_workers)
 
     @model_validator(mode="after")
     def _default_database_url(self) -> "Settings":

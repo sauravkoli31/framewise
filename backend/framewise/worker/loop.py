@@ -1,23 +1,25 @@
-import os
 import time
 from datetime import datetime, timezone
 
 from sqlalchemy.engine import Connection
+from framewise.config import get_settings
 from framewise.contracts.enums import JobType
 from framewise.faces.inference import RemoteUnavailable
 from framewise.jobs import queue as q
 from framewise.jobs.logs import log_event
 from framewise.jobs.registry import HANDLERS
 
-# A job's lease must comfortably exceed the longest single job so a LIVE job is
-# never reclaimed as an orphan. Jobs are bounded (frame steps cap at ~600 frames
-# regardless of video length), so minutes; default 20m, override via env.
-DEFAULT_LEASE_SECONDS = int(os.environ.get("FRAMEWISE_JOB_LEASE_SECONDS", "1200"))
-
 
 def run_once(conn: Connection, worker_id: str,
-             lease_seconds: int = DEFAULT_LEASE_SECONDS,
+             lease_seconds: int | None = None,
              exclude_types: set | None = None, health=None) -> bool:
+    # None -> settings.job_lease_seconds. A job's lease must comfortably
+    # exceed the longest single job so a LIVE job is never reclaimed as an
+    # orphan. Jobs are bounded (frame steps cap at ~600 frames regardless of
+    # video length), so minutes; default 20m, override via env (single
+    # source shared with jobs.queue.renew_lease — see Settings.job_lease_seconds).
+    if lease_seconds is None:
+        lease_seconds = get_settings().job_lease_seconds
     job = q.claim_next(conn, worker_id=worker_id, lease_seconds=lease_seconds,
                        exclude_types=exclude_types)
     if job is None:
@@ -53,7 +55,7 @@ def run_once(conn: Connection, worker_id: str,
 
 
 def worker_tick(engine, worker_id: str, health,
-                lease_seconds: int = DEFAULT_LEASE_SECONDS) -> bool:
+                lease_seconds: int | None = None) -> bool:
     """One worker iteration: resolve ML config, refresh remote health on its TTL,
     exclude DETECT_FACES while a remote is down, then claim+run one job."""
     import time

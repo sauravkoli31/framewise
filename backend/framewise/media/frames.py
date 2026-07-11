@@ -1,26 +1,17 @@
 import math
-import os
 import shutil
 import subprocess
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+from framewise.config import get_settings
 from framewise.contracts.paths import ArtifactKind
 from framewise.media.artifacts import save_image_bytes
 from framewise.media.keyframes import (
-    DETECTION_FLOOR_MAX,
-    DETECTION_FLOOR_STEP,
     detect_hwaccel,
     extract_keyframe_jpegs,
     select_detection_frames,
 )
-
-# Frame extraction is ffmpeg-subprocess-bound, so a thread pool gives real
-# parallelism: each `ffmpeg` runs in its own process and the GIL is released
-# while Python waits on it. One ffmpeg per frame, capped at this many at once.
-# Tune with FRAMEWISE_FRAME_WORKERS (default: min(8, cpu count)).
-_FRAME_WORKERS = max(1, int(os.environ.get(
-    "FRAMEWISE_FRAME_WORKERS", min(8, os.cpu_count() or 4))))
 
 
 def _ffmpeg() -> str:
@@ -67,7 +58,12 @@ def _extract_frames(path: Path, timestamps: list[float], data_dir: Path,
     def work(ts: float) -> tuple[float, str]:
         return (ts, save_image_bytes(data_dir, kind, _grab(path, ts, width)))
 
-    workers = min(_FRAME_WORKERS, len(timestamps))
+    # Frame extraction is ffmpeg-subprocess-bound, so a thread pool gives real
+    # parallelism: each `ffmpeg` runs in its own process and the GIL is
+    # released while Python waits on it. One ffmpeg per frame, capped at this
+    # many at once. Tune with FRAMEWISE_FRAME_WORKERS (default: min(8, cpu
+    # count)).
+    workers = min(max(1, get_settings().frame_workers), len(timestamps))
     with ThreadPoolExecutor(max_workers=workers) as ex:
         # ex.map preserves input order and re-raises the first task exception.
         return list(ex.map(work, timestamps))
@@ -107,9 +103,11 @@ def sample_detection_frames(path: Path, duration: float, data_dir: Path,
     ceiling = max(4 * max_frames, math.ceil(duration))
     keyframes = extract_keyframe_jpegs(path, width, hwaccel=detect_hwaccel(),
                                        frame_ceiling=ceiling)
+    settings = get_settings()
     sel = select_detection_frames(
         [ts for ts, _ in keyframes], duration,
-        cap=max_frames, floor_step=DETECTION_FLOOR_STEP, floor_max=DETECTION_FLOOR_MAX)
+        cap=max_frames, floor_step=settings.detection_floor_step,
+        floor_max=settings.detection_floor_max)
 
     if sel.mode == "keyframe":
         kept = [keyframes[i] for i in sel.keep_indices]
