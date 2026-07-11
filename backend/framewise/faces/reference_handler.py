@@ -34,7 +34,7 @@ from framewise.contracts.enums import JobType
 from framewise.contracts.paths import ArtifactKind
 from framewise.db.models import PersonReference
 from framewise.faces.reference import (MAX_REFERENCE_PIXELS, MAX_REFERENCE_SIDE,
-                                       pick_best_face)
+                                       pick_best_face, probe_image_dims)
 from framewise.jobs.logs import log_event
 from framewise.media import reference_store
 from framewise.media.artifacts import save_image_bytes
@@ -92,12 +92,32 @@ def embed_reference(payload: dict, ctx: dict) -> None:
                       level="warning", job_id=ctx.get("job_id"))
             return
 
-        # NOTE: cv2.imdecode allocates the full decoded array before any size
-        # check, so it is NOT a decompression-bomb guard by itself.  The
-        # load-bearing mitigation for this path is the MAX_REFERENCE_BYTES byte
-        # cap enforced at the API upload endpoint (Stage 6); the pixel/side caps
-        # below are a secondary guard against over-large but byte-budget-safe
-        # images.
+        # Decompression-bomb guard, BEFORE the expensive full decode: read the
+        # DECLARED dimensions from the image header (PNG IHDR / JPEG SOF) and
+        # reject over-cap images before cv2.imdecode ever allocates h*w*3 bytes.
+        # A ~15 MiB highly-compressible PNG can decode to multiple GB, so the
+        # MAX_REFERENCE_BYTES cap at the upload endpoint is NOT sufficient on its
+        # own — this pre-decode pixel/side check is the load-bearing mitigation.
+        dims = probe_image_dims(raw)
+        if dims is None:
+            # Header unparseable (truncated / garbage / unsupported): same
+            # outcome as an undecodable cv2 result below.
+            _fail(s, ref, "decode_failed")
+            s.commit()
+            log_event(conn, "embed_reference", f"ref {reference_id}: undecodable header -> decode_failed",
+                      level="warning", job_id=ctx.get("job_id"))
+            reference_store.delete_pending(DATA_DIR, reference_id)
+            return
+        dw, dh = dims
+        if dw * dh > MAX_REFERENCE_PIXELS or max(dw, dh) > MAX_REFERENCE_SIDE:
+            _fail(s, ref, "too_large_pixels")
+            s.commit()
+            log_event(conn, "embed_reference", f"ref {reference_id}: {dw}x{dh} over caps -> too_large_pixels",
+                      level="warning", job_id=ctx.get("job_id"))
+            reference_store.delete_pending(DATA_DIR, reference_id)
+            return
+
+        # Declared size passed the caps — now safe to allocate the decoded array.
         img = cv2.imdecode(np.frombuffer(raw, np.uint8), cv2.IMREAD_COLOR)
         if img is None:
             _fail(s, ref, "decode_failed")
@@ -107,7 +127,8 @@ def embed_reference(payload: dict, ctx: dict) -> None:
             reference_store.delete_pending(DATA_DIR, reference_id)
             return
 
-        # Enforce pixel caps BEFORE any embedding (decompression-bomb guard).
+        # Secondary pixel-cap check on the ACTUAL decoded dims (belt-and-braces:
+        # covers any format where the decoder and header disagree on size).
         h, w = int(img.shape[0]), int(img.shape[1])
         if w * h > MAX_REFERENCE_PIXELS or max(w, h) > MAX_REFERENCE_SIDE:
             _fail(s, ref, "too_large_pixels")

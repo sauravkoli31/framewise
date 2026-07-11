@@ -99,6 +99,45 @@ def test_oversize_bytes_frame_rejected_before_decode(monkeypatch):
     assert "/Users/" not in blob and "Traceback" not in blob
 
 
+def _png_header_declaring(w: int, h: int) -> bytes:
+    """Tiny (~66-byte) PIL-parseable PNG whose IHDR declares (w x h) without
+    allocating the pixels — a decompression bomb the header reveals pre-decode."""
+    import struct
+    import zlib
+
+    def _chunk(cid: bytes, data: bytes) -> bytes:
+        return (struct.pack(">I", len(data)) + cid + data
+                + struct.pack(">I", zlib.crc32(cid + data) & 0xFFFFFFFF))
+
+    sig = b"\x89PNG\r\n\x1a\n"
+    ihdr = struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)
+    idat = _chunk(b"IDAT", zlib.compress(b"\x00"))
+    return sig + _chunk(b"IHDR", ihdr) + idat + _chunk(b"IEND", b"")
+
+
+def test_bomb_header_rejected_before_decode(monkeypatch):
+    """A tiny frame whose PNG header declares dims over the caps is rejected
+    BEFORE cv2.imdecode runs (pre-decode bomb guard). imdecode is spied to blow
+    up if reached, proving the giant array is never allocated."""
+    monkeypatch.setattr(
+        mlapp.cv2, "imdecode",
+        lambda *a, **k: (_ for _ in ()).throw(
+            AssertionError("imdecode must not run on an over-cap header")))
+    monkeypatch.setattr(P, "process_frames",
+                        lambda images: (_ for _ in ()).throw(
+                            AssertionError("must not embed an over-cap frame")))
+
+    c = _client(monkeypatch)
+    bomb = _png_header_declaring(50_000, 50_000)  # 2.5e9 px, ~66 bytes
+    assert len(bomb) < 4096
+    files = [("frames", ("bomb.png", bomb, "image/png"))]
+    r = c.post("/v1/process-frames", files=files,
+               headers={"Authorization": f"Bearer {TOKEN}"})
+    assert r.status_code in (400, 413), r.text
+    blob = str(r.json())
+    assert "/Users/" not in blob and "Traceback" not in blob
+
+
 def test_within_byte_cap_frame_still_processed(monkeypatch):
     """A small raw part under the byte cap is decoded + embedded as before."""
     fake_img = np.zeros((8, 8, 3), np.uint8)
