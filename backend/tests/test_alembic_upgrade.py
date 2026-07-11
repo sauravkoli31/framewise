@@ -19,6 +19,9 @@ _REV_SOURCE_OP_COLUMNS_PARENT = "c2d3e4f5a6b7"   # downgrade target removes 7d2e
 _REV_SHA_INDEXES = "9f3a1c7b2e84"          # sha indexes on content-addressed columns
 _REV_SHA_INDEXES_PARENT = "7d2e9a4f1b63"   # downgrade target removes 9f3a1c7b2e84
 
+_REV_HERO_FAILED = "a3b4c5d6e7f8"          # face_clusters.hero_failed marker (issue #23)
+_REV_HERO_FAILED_PARENT = "f2a3b4c5d6e7"   # downgrade target removes a3b4c5d6e7f8
+
 
 def _alembic_cfg() -> Config:
     cfg = Config(str(BACKEND / "alembic.ini"))
@@ -116,6 +119,28 @@ def test_sha_indexes_migration_roundtrip(tmp_path, monkeypatch):
     pr_indexes2 = {idx["name"] for idx in insp2.get_indexes("person_references")}
     assert "ix_person_references_crop_sha" not in pr_indexes2, \
         "ix_person_references_crop_sha must be gone after downgrade to 7d2e9a4f1b63"
+
+
+def test_hero_failed_migration_roundtrip(tmp_path, monkeypatch):
+    """face_clusters.hero_failed present after upgrading to a3b4c5d6e7f8; gone after
+    downgrading back to its parent (f2a3b4c5d6e7).  Revision-anchored so the test
+    is independent of chain position.
+    """
+    url = f"sqlite:///{tmp_path}/hf.db"
+    monkeypatch.setenv("FRAMEWISE_DATABASE_URL", url)
+    cfg = _alembic_cfg()
+
+    command.upgrade(cfg, _REV_HERO_FAILED)
+    insp = inspect(create_engine(url))
+    cols = {c["name"] for c in insp.get_columns("face_clusters")}
+    assert "hero_failed" in cols, \
+        "face_clusters.hero_failed must exist after upgrade to a3b4c5d6e7f8"
+
+    command.downgrade(cfg, _REV_HERO_FAILED_PARENT)
+    insp2 = inspect(create_engine(url))
+    cols2 = {c["name"] for c in insp2.get_columns("face_clusters")}
+    assert "hero_failed" not in cols2, \
+        "face_clusters.hero_failed must be gone after downgrade to f2a3b4c5d6e7"
 
 
 @pytest.mark.skipif(not os.environ.get("FRAMEWISE_TEST_DATABASE_URL"),
