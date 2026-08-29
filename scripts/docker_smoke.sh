@@ -27,6 +27,12 @@ docker build -f "$REPO_ROOT/docker/Dockerfile" -t "$IMAGE" "$REPO_ROOT"
 echo "    build: OK"
 
 echo ""
+echo "==> [runtime] Verifying base image clustering imports..."
+docker run --rm --entrypoint python "$IMAGE" -c \
+    "import cv2, sklearn; from framewise.faces.core import representatives; from framewise.faces.diagnostics import analyze; assert callable(representatives) and callable(analyze)"
+echo "    base runtime clustering imports: OK"
+
+echo ""
 echo "==> [3/5] Starting container (host port $HOST_PORT → container 8000)..."
 docker run -d \
     --name "$CONTAINER" \

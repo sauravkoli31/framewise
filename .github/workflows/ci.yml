@@ -58,6 +58,9 @@ jobs:
       - name: Install dependencies
         run: uv sync --frozen --all-extras
 
+      - name: Verify base API/worker runtime imports
+        run: ../scripts/check_base_runtime.sh
+
       # The image installs extension binaries but does not enable them. Keep
       # application tables out of public so each test owns an isolated schema.
       - name: Initialize test database

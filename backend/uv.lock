@@ -195,6 +195,7 @@ dependencies = [
     { name = "alembic" },
     { name = "fastapi" },
     { name = "numpy" },
+    { name = "opencv-python-headless" },
     { name = "pgvector" },
     { name = "pillow" },
     { name = "psutil" },
@@ -202,6 +203,7 @@ dependencies = [
     { name = "pydantic" },
     { name = "pydantic-settings" },
     { name = "python-multipart" },
+    { name = "scikit-learn" },
     { name = "sqlalchemy" },
     { name = "uvicorn", extra = ["standard"] },
     { name = "xxhash" },
@@ -217,8 +219,6 @@ ml = [
     { name = "insightface" },
     { name = "onnx" },
     { name = "onnxruntime" },
-    { name = "opencv-python-headless" },
-    { name = "scikit-learn" },
 ]
 
 [package.metadata]
@@ -230,7 +230,7 @@ requires-dist = [
     { name = "numpy", specifier = ">=1.26" },
     { name = "onnx", marker = "extra == 'ml'", specifier = ">=1.15" },
     { name = "onnxruntime", marker = "extra == 'ml'", specifier = ">=1.17" },
-    { name = "opencv-python-headless", marker = "extra == 'ml'", specifier = ">=4.8" },
+    { name = "opencv-python-headless", specifier = ">=4.8" },
     { name = "pgvector", specifier = ">=0.3" },
     { name = "pillow", specifier = ">=10.0" },
     { name = "psutil", specifier = ">=5.9" },
@@ -240,7 +240,7 @@ requires-dist = [
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=8.2" },
     { name = "python-multipart", specifier = ">=0.0.9" },
     { name = "schemathesis", marker = "extra == 'dev'", specifier = ">=3.33" },
-    { name = "scikit-learn", marker = "extra == 'ml'", specifier = ">=1.3" },
+    { name = "scikit-learn", specifier = ">=1.3" },
     { name = "sqlalchemy", specifier = ">=2.0" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.30" },
     { name = "xxhash", specifier = ">=3.4" },
