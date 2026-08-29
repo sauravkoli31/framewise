@@ -14,6 +14,7 @@ import {
 } from "react-router-dom";
 import { Toaster } from "@/components/ui/sonner";
 import { server } from "../../mocks/server";
+import { RecentActionsProvider } from "../../state/RecentActionsContext";
 import { ThemeProvider } from "../../theme/ThemeProvider";
 import { Review } from "../Review";
 
@@ -28,8 +29,10 @@ function renderReview(initial = "/") {
     <MemoryRouter initialEntries={[initial]}>
       <ThemeProvider>
         <QueryClientProvider client={client}>
-          <Toaster />
-          <Review />
+          <RecentActionsProvider>
+            <Toaster />
+            <Review />
+          </RecentActionsProvider>
         </QueryClientProvider>
       </ThemeProvider>
     </MemoryRouter>,
@@ -97,7 +100,9 @@ test("landing renders a grid of all group tiles and does NOT fetch faces", async
 });
 
 test("each tile shows the video count, not the face count", async () => {
-  server.use(queueOf({ id: 1, size: 4, videos: 3 }, { id: 2, size: 9, videos: 1 }));
+  server.use(
+    queueOf({ id: 1, size: 4, videos: 3 }, { id: 2, size: 9, videos: 1 }),
+  );
   renderReview();
   const grid = await screen.findByTestId("review-grid");
   const tiles = within(grid).getAllByTestId("review-tile");
@@ -280,12 +285,14 @@ test("general review: 'Best match' sorts groups by closest matching person", asy
     screen
       .getAllByTestId("review-tile")
       .map((t) => t.getAttribute("aria-label") ?? "");
-  // Default ("Largest") keeps the server order — biggest group first.
+  // Confident matches live in Fast Confirm; the ambiguous grid keeps the rest.
   expect(order()[0]).toMatch(/seen in 10 videos/);
+  const fastOrder = screen
+    .getAllByTestId("fast-match-card")
+    .map((card) => card.textContent ?? "");
+  expect(fastOrder[0]).toContain("Mom");
   fireEvent.click(screen.getByRole("button", { name: /best match/i }));
-  // Strongest match (0.95) first; the un-suggested group sinks to the bottom.
-  await waitFor(() => expect(order()[0]).toMatch(/seen in 5 videos/));
-  expect(order()[2]).toMatch(/seen in 10 videos/);
+  await waitFor(() => expect(order()[0]).toMatch(/seen in 10 videos/));
 });
 
 function queueWithStrongMatch() {
@@ -324,15 +331,11 @@ function queueWithStrongMatch() {
   );
 }
 
-test("'Most likely similar' toggle reveals a band of high-confidence groups and pulls them out of the grid", async () => {
+test("Fast Confirm is visible by default and pulls high-confidence groups out of the grid", async () => {
   server.use(queueWithStrongMatch());
   renderReview();
   const grid = await screen.findByTestId("review-grid");
-  expect(screen.queryByTestId("most-likely-similar")).toBeNull();
-  expect(within(grid).getAllByTestId("review-tile")).toHaveLength(2);
-
-  fireEvent.click(screen.getByRole("button", { name: /most likely similar/i }));
-  const band = await screen.findByTestId("most-likely-similar");
+  const band = await screen.findByRole("region", { name: /likely matches/i });
   expect(
     within(band).getByRole("button", { name: /confirm mom/i }),
   ).toBeInTheDocument();
@@ -342,7 +345,7 @@ test("'Most likely similar' toggle reveals a band of high-confidence groups and 
   );
 });
 
-test("'Most likely similar': Confirm names the group as its suggested person", async () => {
+test("Fast Confirm names the group as its suggested person", async () => {
   let bulkBody: unknown = null;
   server.use(
     queueWithStrongMatch(),
@@ -353,8 +356,7 @@ test("'Most likely similar': Confirm names the group as its suggested person", a
   );
   renderReview();
   await screen.findByTestId("review-grid");
-  fireEvent.click(screen.getByRole("button", { name: /most likely similar/i }));
-  const band = await screen.findByTestId("most-likely-similar");
+  const band = await screen.findByRole("region", { name: /likely matches/i });
   fireEvent.click(within(band).getByRole("button", { name: /confirm mom/i }));
   await waitFor(() =>
     expect(bulkBody).toEqual({ cluster_ids: [2], versions: [3], person_id: 7 }),
@@ -861,14 +863,17 @@ test("accepting a suggestion names the cluster with that person_id", async () =>
     }),
   );
   renderReview();
-  await expandReview();
+  fireEvent.click(
+    await screen.findByRole("button", { name: /review evidence for mom/i }),
+  );
+  await screen.findByTestId("face-grid");
   const chip = await screen.findByTestId("suggestion-chip");
   expect(chip).toHaveTextContent("Mom");
   fireEvent.click(chip);
   await waitFor(() => expect(body).toMatchObject({ person_id: 9, version: 4 }));
 });
 
-test("grid tile shows a top-1 suggestion hint chip", async () => {
+test("fast lane shows the top suggestion and confidence", async () => {
   server.use(
     http.get("/api/clusters/review", () =>
       HttpResponse.json({
@@ -906,10 +911,9 @@ test("grid tile shows a top-1 suggestion hint chip", async () => {
     ),
   );
   renderReview();
-  const grid = await screen.findByTestId("review-grid");
-  expect(within(grid).getByTestId("suggestion-hint")).toHaveTextContent(
-    "Likely Mom",
-  );
+  const lane = await screen.findByRole("region", { name: /likely matches/i });
+  expect(lane).toHaveTextContent("Likely");
+  expect(lane).toHaveTextContent("Mom");
 });
 
 test("clicking Undo calls the API and clears the toast", async () => {
@@ -942,8 +946,10 @@ function renderReviewWithRouter(initial: string) {
   return render(
     <ThemeProvider>
       <QueryClientProvider client={qc}>
-        <Toaster />
-        <RouterProvider router={r} />
+        <RecentActionsProvider>
+          <Toaster />
+          <RouterProvider router={r} />
+        </RecentActionsProvider>
       </QueryClientProvider>
     </ThemeProvider>,
   );

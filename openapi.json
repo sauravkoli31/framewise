@@ -1323,6 +1323,23 @@
         "summary": "Health"
       }
     },
+    "/api/identity/attention": {
+      "get": {
+        "description": "Summarize the identity work worth surfacing on Review and People.\n\nSuggestions stay a deferred import so API startup remains ML-free. The\nresponse is derived from existing identity tables; it creates no persistent\ntask or queue state.",
+        "operationId": "identity_attention_api_identity_attention_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Identity Attention"
+      }
+    },
     "/api/jobs": {
       "get": {
         "description": "Running-first + recent jobs (the snapshot minus logs).",

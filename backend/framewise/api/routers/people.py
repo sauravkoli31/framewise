@@ -333,13 +333,21 @@ def person_detail(person_id: int):
         video_count = s.scalar(
             select(func.count(func.distinct(Face.video_id)))
             .where(Face.person_id == person_id, Face.ignored == False)) or 0  # noqa: E712
+        face_count = s.scalar(
+            select(func.count(Face.id)).where(
+                Face.person_id == person_id,
+                Face.locked == True,  # noqa: E712
+                Face.ignored == False,  # noqa: E712
+            )
+        ) or 0
         refs = [{"id": r.id, "crop_sha": r.crop_sha, "image_sha": r.image_sha,
                  "status": r.status}
                 for r in s.scalars(
                     select(PersonReference).where(PersonReference.person_id == person_id)
                     .order_by(PersonReference.id))]
         return ok({"id": p.id, "name": p.name, "cover_crop_sha": p.cover_crop_sha,
-                   "references": refs, "video_count": video_count})
+                   "references": refs, "video_count": video_count,
+                   "face_count": face_count})
 
 
 @router.post("/people",

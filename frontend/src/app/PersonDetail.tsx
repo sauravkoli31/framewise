@@ -1,13 +1,13 @@
 import { Trash2 } from "lucide-react";
 import { useState } from "react";
-import { useParams } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "../components/EmptyState";
+import { CreatePersonFromPhotos } from "../components/people/CreatePersonFromPhotos";
 import { PersonMatchCandidates } from "../components/people/PersonMatchCandidates";
 import { MatchProgressBanner } from "../components/photos/MatchProgressBanner";
-import { PhotosPanel } from "../components/photos/PhotosPanel";
-import { ReviewMatchesModal } from "../components/photos/ReviewMatchesModal";
 import { VideoResults } from "../components/VideoResults";
+import { useIdentityAttention } from "../hooks/queries/identity";
 import { useDeleteReference, usePerson } from "../hooks/queries/people";
 import { artifactUrl } from "../lib/format";
 import { MatchReviewProvider } from "../state/MatchReviewContext";
@@ -17,8 +17,8 @@ function PersonDetailInner() {
   const personId = Number(id);
 
   const { data: person, isLoading, isError } = usePerson(personId);
-  const [panelOpen, setPanelOpen] = useState(false);
   const [page, setPage] = useState(1);
+  const attention = useIdentityAttention();
 
   const deleteMut = useDeleteReference({
     onSuccess: () => {
@@ -38,17 +38,16 @@ function PersonDetailInner() {
   }
 
   const coverUrl = artifactUrl("crops", person.cover_crop_sha);
-  const hasReference = person.references.length > 0;
+  const hasReference = person.references.some((ref) => ref.status === "ready");
   // Use the first reference for delete (cover reference)
   const primaryRef = person.references[0] ?? null;
+  const likelyGroups =
+    attention.data?.likely_people.find((item) => item.person_id === personId)
+      ?.group_count ?? 0;
 
   return (
-    <div
-      className="flex flex-col lg:flex-row gap-6"
-      data-testid="person-detail"
-    >
-      {/* Main column */}
-      <div className="flex-1 min-w-0 space-y-6">
+    <div className="space-y-6" data-testid="person-detail">
+      <div className="space-y-6">
         {/* Header */}
         <div className="flex items-start gap-4">
           {/* Cover / reference photo */}
@@ -72,20 +71,25 @@ function PersonDetailInner() {
               {person.name}
             </h1>
             <p className="text-sm text-muted-foreground">
-              in {person.video_count} video{person.video_count === 1 ? "" : "s"}
+              {person.face_count} confirmed face
+              {person.face_count === 1 ? "" : "s"} · in {person.video_count}{" "}
+              video
+              {person.video_count === 1 ? "" : "s"}
             </p>
-            <div className="flex items-center gap-2">
-              {/* Narrow toggle (< lg): reveals panel stacked below header */}
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="lg:hidden"
-                onClick={() => setPanelOpen((o) => !o)}
-                data-testid="add-photos-toggle"
-              >
-                Add photos
-              </Button>
+            <div className="flex flex-wrap items-center gap-2">
+              <CreatePersonFromPhotos
+                existingReferenceIds={person.references.map((ref) => ref.id)}
+                label="Add reference photo"
+              />
+
+              {likelyGroups > 0 && (
+                <Button asChild size="sm">
+                  <Link to={`/review?person=${person.id}`}>
+                    Review {likelyGroups} likely group
+                    {likelyGroups === 1 ? "" : "s"}
+                  </Link>
+                </Button>
+              )}
 
               {hasReference && primaryRef && (
                 <Button
@@ -113,14 +117,20 @@ function PersonDetailInner() {
         {/* Match progress banner */}
         <MatchProgressBanner />
 
-        {/* Narrow panel fallback — toggled */}
-        {panelOpen && (
-          <div className="lg:hidden">
-            <PhotosPanel
-              existingReferenceIds={person.references.map((r) => r.id)}
-            />
-          </div>
-        )}
+        <section
+          id="references"
+          className="rounded-2xl border border-border bg-card p-4"
+        >
+          <p className="text-eyebrow mb-1">Identity reference</p>
+          <h2 className="text-lg font-semibold">
+            {hasReference ? "Reference ready" : "Reference photo needed"}
+          </h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            {hasReference
+              ? `${person.references.length} reference photo${person.references.length === 1 ? "" : "s"} attached.`
+              : "Add a clear photo to improve future suggestions for this person."}
+          </p>
+        </section>
 
         {/* No reference photo → surface likely matches from this person's
             existing video faces (confirmable), instead of a dead-end. The
@@ -139,25 +149,14 @@ function PersonDetailInner() {
           />
         </section>
       </div>
-
-      {/* Right rail (lg+) — PhotosPanel always visible */}
-      <div className="hidden lg:block shrink-0">
-        <PhotosPanel
-          existingReferenceIds={person.references.map((r) => r.id)}
-        />
-      </div>
-
-      {/* Modal — mounted once inside provider */}
-      <ReviewMatchesModal />
     </div>
   );
 }
 
 export function PersonDetail() {
   const { id } = useParams<{ id: string }>();
-  const personId = Number(id);
   return (
-    <MatchReviewProvider personId={personId}>
+    <MatchReviewProvider personId={Number(id)}>
       <PersonDetailInner />
     </MatchReviewProvider>
   );

@@ -19,7 +19,7 @@ import type {
   ReferenceMatch,
   SearchStatus,
 } from "../../lib/api/models";
-import { reviewKeys } from "./review";
+import { invalidateIdentityQueries } from "./identity";
 import { videoKeys } from "./videos";
 
 /** Canonical people query key — moved verbatim from client.ts `qk.people`. */
@@ -50,13 +50,8 @@ export const searchKeys = {
 function useInvalidateAfterConfirm() {
   const qc = useQueryClient();
   return (personId?: number) => {
-    void qc.invalidateQueries({ queryKey: peopleKeys.list });
-    void qc.invalidateQueries({ queryKey: reviewKeys.queue });
-    void qc.invalidateQueries({ queryKey: reviewKeys.summary });
+    invalidateIdentityQueries(qc, personId);
     void qc.invalidateQueries({ queryKey: ["videos"] });
-    if (personId != null) {
-      void qc.invalidateQueries({ queryKey: peopleKeys.detail(personId) });
-    }
   };
 }
 

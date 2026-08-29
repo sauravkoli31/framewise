@@ -5,6 +5,7 @@ import type {
   ContinueItem,
   FeedRow,
   HardwareStatus,
+  IdentityAttention,
   LibraryStats,
   MatchMode,
   MlConfig,
@@ -167,6 +168,10 @@ export function fetchReviewQueue(
     p.set("suggested_person", String(suggestedPerson));
   const q = p.toString();
   return apiGet<ReviewQueueResponse>(`/clusters/review${q ? `?${q}` : ""}`);
+}
+
+export function fetchIdentityAttention() {
+  return apiGet<IdentityAttention>("/identity/attention");
 }
 
 export function fetchClusterFaces(cid: number, cursor?: string | null) {

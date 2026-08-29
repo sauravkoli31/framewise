@@ -74,6 +74,8 @@ export interface ClusterReviewItem {
   cluster_id: number;
   version: number;
   size: number;
+  /** Current cluster membership; unlike `size`, this changes after ejection. */
+  faces: number;
   status: string;
   sample_crops: string[];
   hero_sha: string | null;
@@ -81,6 +83,27 @@ export interface ClusterReviewItem {
   /** Ranked confirmed-person matches for this unreviewed cluster (may be empty
    *  or absent on older payloads). */
   suggestions?: Suggestion[];
+}
+
+export interface IdentityAttention {
+  summary: {
+    review_total: number;
+    confident_total: number;
+    people_missing_references: number;
+  };
+  likely_people: Array<{
+    person_id: number;
+    name: string;
+    cover_crop_sha: string | null;
+    group_count: number;
+    top_confidence: "strong" | "likely";
+  }>;
+  missing_references: Array<{
+    person_id: number;
+    name: string;
+    cover_crop_sha: string | null;
+    video_count: number;
+  }>;
 }
 
 export interface ClusterFace {
@@ -398,6 +421,7 @@ export interface PersonDetail {
     status: string;
   }[];
   video_count: number;
+  face_count: number;
 }
 
 export interface RebuildProgress {

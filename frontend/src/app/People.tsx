@@ -6,39 +6,15 @@ import { Input } from "@/components/ui/input";
 import { ClusteringQualityCard } from "../components/ClusteringQualityCard";
 import { EmptyState } from "../components/EmptyState";
 import { ImageSizeSlider } from "../components/ImageSizeSlider";
+import { CreatePersonFromPhotos } from "../components/people/CreatePersonFromPhotos";
+import { IdentityAttentionSection } from "../components/people/IdentityAttentionSection";
 import { MatchProgressBanner } from "../components/photos/MatchProgressBanner";
-import { PhotosPanel } from "../components/photos/PhotosPanel";
-import { ReviewMatchesModal } from "../components/photos/ReviewMatchesModal";
 import { VirtualGrid } from "../components/VirtualGrid";
 import { usePeople, useRenamePerson } from "../hooks/queries/people";
-import { useReviewSummary } from "../hooks/queries/review";
 import { useTileSize } from "../hooks/useTileSize";
 import type { Person } from "../lib/api/models";
 import { artifactUrl } from "../lib/format";
 import { MatchReviewProvider } from "../state/MatchReviewContext";
-
-function ReviewBanner() {
-  const { total, isLoading, isError } = useReviewSummary();
-  if (isLoading || isError || total <= 0) return null;
-  return (
-    <div
-      data-testid="review-banner"
-      className="mb-4 flex items-center justify-between gap-3 rounded-lg border bg-card px-4 py-3"
-    >
-      <span className="text-sm">
-        {total} face group{total === 1 ? "" : "s"} waiting to be named
-      </span>
-      <Button
-        asChild
-        variant="link"
-        size="sm"
-        className="shrink-0 text-primary"
-      >
-        <Link to="/review">Review now →</Link>
-      </Button>
-    </div>
-  );
-}
 
 interface PersonCardProps {
   p: Person;
@@ -144,7 +120,6 @@ function PeopleInner() {
   const { data, isLoading } = usePeople();
   /** Person-card min width (px), user-adjustable + persisted. */
   const [tile, setTile] = useTileSize("people-tile", 150);
-  const [panelOpen, setPanelOpen] = useState(false);
 
   if (isLoading) return <div className="opacity-60">Loading…</div>;
   const people = data?.items ?? [];
@@ -152,89 +127,53 @@ function PeopleInner() {
 
   if (people.length === 0) {
     return (
-      <div className="flex flex-col lg:flex-row gap-6">
-        <div className="flex-1 min-w-0">
-          <header className="mb-6 flex items-start justify-between gap-4">
-            <div>
-              <p className="text-eyebrow mb-1">People</p>
-              <h1 className="font-display text-3xl font-bold tracking-tight">
-                No people yet
-              </h1>
-            </div>
-            {/* lg+: panel visible in rail — no toggle needed */}
-            <Button
-              type="button"
-              className="lg:hidden"
-              onClick={() => setPanelOpen((o) => !o)}
-              data-testid="add-photos-toggle"
-            >
-              Add photos
-            </Button>
-          </header>
-          <ReviewBanner />
-          <MatchProgressBanner />
-          <div className="mb-4">
-            <ClusteringQualityCard />
+      <div>
+        <header className="mb-6 flex items-start justify-between gap-4">
+          <div>
+            <p className="text-eyebrow mb-1">People</p>
+            <h1 className="font-display text-3xl font-bold tracking-tight">
+              No people yet
+            </h1>
           </div>
-          <EmptyState
-            title="No people yet"
-            hint="Once videos are scanned, recognized faces are grouped here for naming."
-          />
+          <CreatePersonFromPhotos />
+        </header>
+        <IdentityAttentionSection />
+        <MatchProgressBanner />
+        <div className="mb-4">
+          <ClusteringQualityCard />
         </div>
-        {/* Right rail (lg+) — always visible */}
-        <div className="hidden lg:block shrink-0">
-          <PhotosPanel />
-        </div>
-        {/* Narrow fallback — toggled */}
-        {panelOpen && (
-          <div className="lg:hidden">
-            <PhotosPanel />
-          </div>
-        )}
+        <EmptyState
+          title="No people yet"
+          hint="Once videos are scanned, recognized faces are grouped here for naming."
+        />
       </div>
     );
   }
 
   return (
-    <div className="flex flex-col lg:flex-row gap-6">
-      <div className="flex-1 min-w-0">
-        <header className="mb-6 flex items-start justify-between gap-4">
-          <div>
-            <p className="text-eyebrow mb-1">
-              {count} {count === 1 ? "person" : "people"}
-            </p>
-            <h1 className="font-display text-3xl font-bold tracking-tight">
-              People
-            </h1>
-          </div>
-          <div className="flex items-center gap-2 shrink-0 mt-1">
-            {/* Narrow toggle (< lg) */}
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="lg:hidden"
-              onClick={() => setPanelOpen((o) => !o)}
-              data-testid="add-photos-toggle"
-            >
-              Add photos
-            </Button>
-          </div>
-        </header>
-        <ReviewBanner />
-        <MatchProgressBanner />
-        <div className="mb-4">
-          <ClusteringQualityCard />
+    <div>
+      <header className="mb-6 flex items-start justify-between gap-4">
+        <div>
+          <p className="text-eyebrow mb-1">
+            {count} {count === 1 ? "person" : "people"}
+          </p>
+          <h1 className="font-display text-3xl font-bold tracking-tight">
+            People
+          </h1>
         </div>
-        <div className="mb-3 flex items-center justify-end">
-          <ImageSizeSlider
-            value={tile}
-            onChange={setTile}
-            min={110}
-            max={280}
-          />
+        <div className="mt-1 shrink-0">
+          <CreatePersonFromPhotos />
         </div>
-        {/*
+      </header>
+      <IdentityAttentionSection />
+      <MatchProgressBanner />
+      <div className="mb-4">
+        <ClusteringQualityCard />
+      </div>
+      <div className="mb-3 flex items-center justify-end">
+        <ImageSizeSlider value={tile} onChange={setTile} min={110} max={280} />
+      </div>
+      {/*
           aspect = tile / (tile + 56): approximates the card's intrinsic ratio
           (cover height ≈ cell width + ~56px text rows). `tile` tracks the MIN
           column width; when columns stretch wider the cover grows proportionally
@@ -242,27 +181,16 @@ function PeopleInner() {
           The error is bounded to one breakpoint worth of stretch, and VirtualGrid's
           4-row overscan absorbs any residual gap before the next render.
         */}
-        <div data-testid="people">
-          <VirtualGrid
-            items={people}
-            columns={4}
-            minColWidth={tile}
-            aspect={tile / (tile + 56)}
-            gap={12}
-            window
-            renderItem={(p) => <PersonCard key={p.id} p={p} />}
-          />
-        </div>
-        {/* Narrow fallback panel — toggled */}
-        {panelOpen && (
-          <div className="mt-4 lg:hidden">
-            <PhotosPanel />
-          </div>
-        )}
-      </div>
-      {/* Right rail (lg+) — always visible */}
-      <div className="hidden lg:block shrink-0">
-        <PhotosPanel />
+      <div data-testid="people">
+        <VirtualGrid
+          items={people}
+          columns={4}
+          minColWidth={tile}
+          aspect={tile / (tile + 56)}
+          gap={12}
+          window
+          renderItem={(p) => <PersonCard key={p.id} p={p} />}
+        />
       </div>
     </div>
   );
@@ -272,7 +200,6 @@ export function People() {
   return (
     <MatchReviewProvider>
       <PeopleInner />
-      <ReviewMatchesModal />
     </MatchReviewProvider>
   );
 }
