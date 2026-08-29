@@ -2,8 +2,9 @@ import os
 from functools import cached_property
 from pathlib import Path
 
-from pydantic import Field, model_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from sqlalchemy.engine import make_url
 
 
 def _default_frame_workers() -> int:
@@ -19,6 +20,9 @@ class Settings(BaseSettings):
     bind_host: str = "127.0.0.1"
     bind_port: int = 8000
     data_dir: Path = Path("./data")
+    # InsightFace model packs. Defaults under data_dir so deployments can keep
+    # all persistent application state on the configured data volume/drive.
+    model_root: Path | None = None
     # Optional HTTP Basic password gate (issue #8). UNSET = no auth (default);
     # when set to a `pbkdf2_sha256$...` hash (see `python -m framewise.api.auth`)
     # the API requires the password. NOT a substitute for the Host/Origin guard.
@@ -26,8 +30,10 @@ class Settings(BaseSettings):
     allowed_origins: str = "http://127.0.0.1:8000,http://localhost:8000"
     ml_remote_uri: str = Field(default="", validation_alias="FRAMEWISE_ML_REMOTE_URI")
     ml_remote_token: str = Field(default="", validation_alias="FRAMEWISE_ML_REMOTE_TOKEN")
-    database_url: str | None = Field(default=None, validation_alias="FRAMEWISE_DATABASE_URL")
+    database_url: str = Field(validation_alias="FRAMEWISE_DATABASE_URL")
     ref_det_threshold: float = 0.80
+    # Maximum face vectors exactly reranked after pgvector HNSW retrieval.
+    reference_candidate_limit: int = Field(default=50_000, ge=1)
     # Static SPA build dir override (see api/app.py); unset serves
     # frontend/dist next to the repo root.
     static_dir: str | None = None
@@ -54,16 +60,25 @@ class Settings(BaseSettings):
     # calls release the GIL, so a small pool hides SMB/NAS round-trip latency.
     scan_workers: int = Field(default=8, ge=1, le=64)
 
+    @field_validator("database_url")
+    @classmethod
+    def _postgresql_psycopg_only(cls, value: str) -> str:
+        if make_url(value).drivername != "postgresql+psycopg":
+            raise ValueError(
+                "FRAMEWISE_DATABASE_URL must use postgresql+psycopg://"
+            )
+        return value
+
     @model_validator(mode="after")
-    def _default_database_url(self) -> "Settings":
-        if not self.database_url:
-            self.database_url = f"sqlite:///{self.data_dir}/framewise.db"
+    def _default_model_root(self) -> "Settings":
+        if self.model_root is None:
+            self.model_root = self.data_dir / "models"
         return self
 
     @cached_property
     def source_roots(self) -> list[Path]:
         seen: list[Path] = []
-        for part in self.source_roots_raw.split(":"):
+        for part in self.source_roots_raw.split(os.pathsep):
             part = part.strip()
             if not part:
                 continue

@@ -256,10 +256,10 @@ TanStack Query
 Video.js or native HTML5 player initially
 Backend
 Node.js/NestJS or Python FastAPI
-SQLite for local metadata
+PostgreSQL for local metadata
 Prisma or Drizzle ORM
 BullMQ/Redis only if running as a server app
-For a simpler local app, use SQLite-backed job tables
+Use PostgreSQL-backed job tables
 Media Processing
 FFmpeg / FFprobe for metadata, thumbnails, previews
 Background worker for scan jobs
@@ -272,12 +272,12 @@ Python worker for ML tasks
 OpenCV for frame extraction
 InsightFace / FaceNet-style embeddings
 ONNX Runtime for local inference
-FAISS or SQLite vector extension for similarity search
+pgvector HNSW for similarity candidate search
 Storage
 
 Store locally:
 
-SQLite database
+PostgreSQL database with pgvector
 Thumbnail cache
 Face crop images
 Face embeddings

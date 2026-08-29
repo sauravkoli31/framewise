@@ -1,27 +1,11 @@
-import subprocess, sys
-from pathlib import Path
-from sqlalchemy import create_engine, inspect
-
-BACKEND = Path(__file__).resolve().parents[1]
-
-
-def test_job_logs_migration(tmp_path):
-    db = tmp_path / "m.db"
-    subprocess.run([sys.executable, "-m", "alembic", "-x", f"url=sqlite:///{db}", "upgrade", "head"],
-                   cwd=BACKEND, check=True)
-    insp = inspect(create_engine(f"sqlite:///{db}"))
-    assert "job_logs" in insp.get_table_names()
-    cols = {c["name"] for c in insp.get_columns("job_logs")}
-    assert {"id", "job_id", "video_id", "kind", "level", "message", "created_at"} <= cols
-
-
+import os
 from framewise.db.session import make_engine, make_session_factory
 from framewise.db.models import Base, Source, Video, Job
 from framewise.jobs.logs import log_event, build_activity_snapshot
 
 
 def _setup(tmp_path):
-    eng = make_engine(f"sqlite:///{tmp_path/'a.db'}"); Base.metadata.create_all(eng)
+    eng = make_engine(os.environ["FRAMEWISE_DATABASE_URL"]); Base.metadata.create_all(eng)
     return eng, make_session_factory(eng)
 
 

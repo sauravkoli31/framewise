@@ -1,3 +1,4 @@
+import os
 """Tests for the data-loss safety guards in the scan_source handler.
 
 An offline/empty/unreadable source mount must NEVER tombstone the library —
@@ -24,8 +25,8 @@ import framewise.media.handlers as H  # noqa: F401
 
 
 def _setup(tmp_path):
-    """Return (eng, Session) with a fresh in-memory SQLite DB."""
-    eng = make_engine(f"sqlite:///{tmp_path / 'test.db'}")
+    """Return (eng, Session) with a fresh in-memory legacy database DB."""
+    eng = make_engine(os.environ["FRAMEWISE_DATABASE_URL"])
     Base.metadata.create_all(eng)
     return eng, make_session_factory(eng)
 

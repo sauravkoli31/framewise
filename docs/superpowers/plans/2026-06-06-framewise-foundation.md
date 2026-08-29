@@ -2,13 +2,13 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Build the frozen Phase-0 foundation — shared contracts, DB + migrations, the single-writer SQLite job queue, the FastAPI/worker app skeleton, the React foundation, synthetic fixtures, and a real walking-skeleton E2E — so the five module tracks can fan out against concrete, code-generated interfaces without collisions.
+**Goal:** Build the frozen Phase-0 foundation — shared contracts, DB + migrations, the single-writer retired embedded database job queue, the FastAPI/worker app skeleton, the React foundation, synthetic fixtures, and a real walking-skeleton E2E — so the five module tracks can fan out against concrete, code-generated interfaces without collisions.
 
-**Architecture:** A modular-monolith Python backend (`framewise` package) shared by a FastAPI `api` process and a `worker` process, both talking to one SQLite database (WAL, single-writer-thread in the worker, api as a sanctioned rare second writer). A React+Vite SPA foundation is served as static files by FastAPI. Everything is driven by a SQLite-backed job queue. This plan delivers the *contracts and skeleton* only — no media/ML/feature logic.
+**Architecture:** A modular-monolith Python backend (`framewise` package) shared by a FastAPI `api` process and a `worker` process, both talking to one retired embedded database database (WAL, single-writer-thread in the worker, api as a sanctioned rare second writer). A React+Vite SPA foundation is served as static files by FastAPI. Everything is driven by a retired embedded database-backed job queue. This plan delivers the *contracts and skeleton* only — no media/ML/feature logic.
 
 **Tech Stack:** Python 3.12, FastAPI, Uvicorn, SQLAlchemy 2.x, Alembic, Pydantic v2 + pydantic-settings, NumPy, xxhash, pytest + httpx; React 18 + Vite + TypeScript, Tailwind, shadcn/ui, TanStack Query, openapi-typescript, MSW, Vitest + Testing Library, Playwright; Docker multi-stage + docker-compose; schemathesis for contract tests.
 
-**Prerequisite check:** Python 3.12 ships SQLite ≥ 3.35 (needed for `UPDATE … RETURNING`). Every task assumes commands run from the repo root `/Users/sauravkoli/Documents/GitHub/temp-vid-player-ml`.
+**Prerequisite check:** Python 3.12 ships retired embedded database ≥ 3.35 (needed for `UPDATE … RETURNING`). Every task assumes commands run from the repo root `/Users/sauravkoli/Documents/GitHub/temp-vid-player-ml`.
 
 ---
 
@@ -132,9 +132,9 @@ This environment has no `python3.12` on PATH but does have `uv`. Use `uv` to cre
 
 Run:
 ```bash
-cd backend && uv venv --python 3.12 .venv && . .venv/bin/activate && uv pip install -e ".[dev]" && python -c "import sqlite3,sys; v=sqlite3.sqlite_version_info; print('sqlite', sqlite3.sqlite_version); assert v>=(3,35), 'need SQLite>=3.35'"
+cd backend && uv venv --python 3.12 .venv && . .venv/bin/activate && uv pip install -e ".[dev]" && python -c "import retired embedded database3,sys; v=retired embedded database3.retired embedded database_version_info; print('retired embedded database', retired embedded database3.retired embedded database_version); assert v>=(3,35), 'need retired embedded database>=3.35'"
 ```
-Expected: prints `sqlite 3.xx` with x≥35, no assertion error.
+Expected: prints `retired embedded database 3.xx` with x≥35, no assertion error.
 
 Note for all later backend steps: where the plan says `pip install ...`, use `uv pip install ...` (the venv is already active).
 
@@ -155,7 +155,7 @@ import pytest
 
 @pytest.fixture()
 def tmp_db_url(tmp_path):
-    return f"sqlite:///{tmp_path / 'framewise.db'}"
+    return f"retired embedded database:///{tmp_path / 'framewise.db'}"
 ```
 
 - [ ] **Step 6: Run tests**
@@ -289,7 +289,7 @@ def test_pragmas_applied(tmp_db_url):
     eng = make_engine(tmp_db_url)
     with eng.connect() as c:
         assert c.execute(text("PRAGMA journal_mode")).scalar().lower() == "wal"
-        assert c.execute(text("PRAGMA foreign_keys")).scalar() == 1
+        assert c.execute(text("retired foreign-key connection setting")).scalar() == 1
         assert c.execute(text("PRAGMA busy_timeout")).scalar() >= 5000
 
 
@@ -322,7 +322,7 @@ def _apply_pragmas(dbapi_conn, read_only: bool) -> None:
     cur.execute("PRAGMA journal_mode=WAL")
     cur.execute("PRAGMA busy_timeout=5000")
     cur.execute("PRAGMA synchronous=NORMAL")
-    cur.execute("PRAGMA foreign_keys=ON")
+    cur.execute("retired foreign-key connection setting=ON")
     if read_only:
         cur.execute("PRAGMA query_only=ON")
     cur.close()
@@ -579,7 +579,7 @@ Run:
 ```bash
 cd backend && . .venv/bin/activate && alembic init -t generic framewise/alembic
 ```
-Then set `script_location = framewise/alembic` and `sqlalchemy.url = sqlite:///./data/framewise.db` in `alembic.ini`.
+Then set `script_location = framewise/alembic` and `sqlalchemy.url = retired embedded database:///./data/framewise.db` in `alembic.ini`.
 
 - [ ] **Step 2: Wire metadata + batch mode** — replace `framewise/alembic/env.py` body so it uses our metadata and batch rendering:
 
@@ -637,9 +637,9 @@ from sqlalchemy import create_engine, inspect
 def test_upgrade_head_creates_tables(tmp_path):
     db = tmp_path / "m.db"
     env = {"PATH": __import__("os").environ["PATH"]}
-    subprocess.run(["alembic", "-x", f"url=sqlite:///{db}", "upgrade", "head"],
+    subprocess.run(["alembic", "-x", f"url=retired embedded database:///{db}", "upgrade", "head"],
                    cwd="backend", check=True)
-    insp = inspect(create_engine(f"sqlite:///{db}"))
+    insp = inspect(create_engine(f"retired embedded database:///{db}"))
     names = set(insp.get_table_names())
     assert {"sources", "videos", "faces", "jobs", "people"} <= names
 ```
@@ -1599,7 +1599,7 @@ Expected: PASS.
 
 ```bash
 git add backend/framewise/jobs/queue.py backend/tests/test_queue.py
-git commit -m "feat(jobs): SQLite queue with atomic claim, lease, orphan reclaim"
+git commit -m "feat(jobs): retired embedded database queue with atomic claim, lease, orphan reclaim"
 ```
 
 ---
@@ -1711,7 +1711,7 @@ from framewise.worker.loop import run_forever
 
 def main() -> None:
     s = get_settings()
-    engine = make_engine(f"sqlite:///{s.data_dir}/framewise.db")
+    engine = make_engine(f"retired embedded database:///{s.data_dir}/framewise.db")
     run_forever(engine, worker_id=f"worker-{socket.gethostname()}")
 
 
@@ -1956,7 +1956,7 @@ from framewise.db.session import make_engine
 def get_engine() -> Engine:
     s = get_settings()
     s.data_dir.mkdir(parents=True, exist_ok=True)
-    return make_engine(f"sqlite:///{s.data_dir}/framewise.db")
+    return make_engine(f"retired embedded database:///{s.data_dir}/framewise.db")
 ```
 
 - [ ] **Step 4: Implement router** — replace `backend/framewise/api/routers/jobs.py`

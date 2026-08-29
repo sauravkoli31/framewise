@@ -8,13 +8,13 @@
   + embedding, unlinks REFERENCE/CROP artifacts ONLY when unreferenced, and
   clears the person cover when it pointed at the deleted ref's crop.
 
-DB is pinned to a fresh per-test SQLite via ``make_client`` (the dev .env points
+DB is pinned to a fresh per-test legacy database via ``make_client`` (the dev .env points
 at a live un-migrated Postgres).
 """
 import numpy as np
 from sqlalchemy import func, select
 
-from framewise.contracts.embeddings import l2_normalize, pack_embedding
+from framewise.contracts.embeddings import l2_normalize, embedding_vector
 from framewise.contracts.paths import ArtifactKind, artifact_path
 from framewise.db.models import (DetectionFrame, Face, FaceCluster, Person,
                                  PersonReference, Source, Video)
@@ -45,10 +45,10 @@ def _setup(s):
 def _mk_cluster(s, v_id, fr_id, n, base_axis):
     c = FaceCluster(person_id=None, size=n, status="unreviewed", version=1)
     s.add(c); s.flush()
-    emb = pack_embedding(_vec(base_axis))
+    emb = embedding_vector(_vec(base_axis))
     for i in range(n):
         s.add(Face(video_id=v_id, frame_id=fr_id, det_index=(base_axis * 100 + i),
-                   bbox="[]", det_score=0.9, crop_sha=f"{base_axis * 100 + i:064d}",
+                   bbox=[0.0, 0.0, 1.0, 1.0], det_score=0.9, crop_sha=f"{base_axis * 100 + i:064d}",
                    embedding=emb, quality_flags=0, aligned=True,
                    person_id=None, cluster_id=c.id))
     s.flush()
@@ -58,7 +58,7 @@ def _mk_cluster(s, v_id, fr_id, n, base_axis):
 def _mk_reference(s, status="ready", crop_sha="ref" + "0" * 61,
                   image_sha="img" + "0" * 61, person_id=None):
     ref = PersonReference(person_id=person_id, status=status, crop_sha=crop_sha,
-                          image_sha=image_sha, embedding=pack_embedding(_vec(5)))
+                          image_sha=image_sha, embedding=embedding_vector(_vec(5)))
     s.add(ref); s.flush()
     return ref
 
@@ -306,7 +306,7 @@ def test_delete_reference_keeps_shared_artifacts(monkeypatch, tmp_path):
         with make_session_factory(eng)() as s:
             v, fr = _setup(s)
             # a Face that also uses shared_crop as its crop
-            s.add(Face(video_id=v.id, frame_id=fr.id, det_index=0, bbox="[]",
+            s.add(Face(video_id=v.id, frame_id=fr.id, det_index=0, bbox=[0.0, 0.0, 1.0, 1.0],
                        det_score=0.9, crop_sha=shared_crop, quality_flags=0,
                        aligned=True))
             person = Person(name="P"); s.add(person); s.flush()

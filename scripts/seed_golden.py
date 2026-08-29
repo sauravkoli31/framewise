@@ -4,7 +4,8 @@ e2e — WITHOUT insightface or the worker. Inserts exactly enough rows for the U
 flow: Review -> name a cluster -> People -> filter Library -> play the video.
 
 Reads two env vars (set by scripts/run_golden_path.sh):
-  FRAMEWISE_DATA_DIR     -> sqlite db + crop artifacts live here
+  FRAMEWISE_DATA_DIR     -> crop artifacts live here
+  FRAMEWISE_DATABASE_URL -> dedicated PostgreSQL test database
   FRAMEWISE_SOURCE_ROOTS -> first ':'-separated path is the media root; the
                             streamable mp4 is written there (path-safety needs
                             the video's abs_path confined under a source root).
@@ -23,6 +24,7 @@ from pathlib import Path
 from PIL import Image
 
 from framewise.contracts.paths import ArtifactKind
+from framewise.config import get_settings
 from framewise.db.models import (
     Base, DetectionFrame, Face, FaceCluster, Source, Video,
 )
@@ -70,7 +72,7 @@ def main() -> None:
     sha_b = save_image_bytes(data_dir, ArtifactKind.CROP, _jpeg_bytes((40, 120, 220)))
 
     # ── schema + rows ────────────────────────────────────────────────────────
-    engine = make_engine(f"sqlite:///{data_dir}/framewise.db")
+    engine = make_engine(get_settings().database_url)
     Base.metadata.create_all(engine)
     Session = make_session_factory(engine)
     with Session() as s:
@@ -103,12 +105,12 @@ def main() -> None:
         s.add_all([
             Face(
                 video_id=video.id, frame_id=frame.id, det_index=0,
-                bbox="0,0,64,64", det_score=0.99, crop_sha=sha_a,
+                bbox=[0, 0, 64, 64], det_score=0.99, crop_sha=sha_a,
                 aligned=True, quality_flags=0, cluster_id=cluster.id,
             ),
             Face(
                 video_id=video.id, frame_id=frame.id, det_index=1,
-                bbox="64,0,128,64", det_score=0.95, crop_sha=sha_b,
+                bbox=[64, 0, 128, 64], det_score=0.95, crop_sha=sha_b,
                 aligned=True, quality_flags=0, cluster_id=cluster.id,
             ),
         ])

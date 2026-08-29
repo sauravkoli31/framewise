@@ -5,7 +5,7 @@ import numpy as np
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from framewise.contracts.embeddings import l2_normalize, pack_embedding, unpack_embedding
+from framewise.contracts.embeddings import l2_normalize, embedding_vector, embedding_array
 from framewise.contracts.enums import ClusterStatus
 from framewise.db.models import Face, FaceCluster, FaceConstraint, Person
 from framewise.faces import cluster_config as cfg
@@ -75,10 +75,10 @@ def assign_online(session: Session, video_id: int,
             select(FaceCluster.id, FaceCluster.person_id, FaceCluster.centroid)
             .where(FaceCluster.person_id.in_(pids))).all():
         person_clusters.setdefault(pid, []).append(
-            (cid, unpack_embedding(packed) if packed is not None else None))
+            (cid, embedding_array(packed) if packed is not None else None))
     assigned = 0
     for f in faces:
-        vec = unpack_embedding(f.embedding)
+        vec = embedding_array(f.embedding)
         sims = rep_mat @ vec                                 # (sum_k,)
         # per-person max via segment reduceat, then pick the best person. The
         # former loop's `>=` tie-break lets a LATER person win an exact tie, so
@@ -160,7 +160,7 @@ def recluster(session: Session, *,
         session.add(person); session.flush()
         cluster = FaceCluster(person_id=person.id, size=len(members),
                               status=ClusterStatus.UNREVIEWED.value,
-                              centroid=pack_embedding(centroid),
+                              centroid=embedding_vector(centroid),
                               medoid_face_ids=json.dumps([medoid_face]), version=1)
         session.add(cluster); session.flush()
         person.cover_face_id = medoid_face

@@ -113,9 +113,9 @@ BACKEND = Path(__file__).resolve().parents[1]
 
 def test_job_logs_migration(tmp_path):
     db = tmp_path / "m.db"
-    subprocess.run([sys.executable, "-m", "alembic", "-x", f"url=sqlite:///{db}", "upgrade", "head"],
+    subprocess.run([sys.executable, "-m", "alembic", "-x", f"url=retired embedded database:///{db}", "upgrade", "head"],
                    cwd=BACKEND, check=True)
-    insp = inspect(create_engine(f"sqlite:///{db}"))
+    insp = inspect(create_engine(f"retired embedded database:///{db}"))
     assert "job_logs" in insp.get_table_names()
     cols = {c["name"] for c in insp.get_columns("job_logs")}
     assert {"id", "job_id", "video_id", "kind", "level", "message", "created_at"} <= cols
@@ -245,7 +245,7 @@ from framewise.jobs.logs import log_event, build_activity_snapshot
 
 
 def _setup(tmp_path):
-    eng = make_engine(f"sqlite:///{tmp_path/'a.db'}"); Base.metadata.create_all(eng)
+    eng = make_engine(f"retired embedded database:///{tmp_path/'a.db'}"); Base.metadata.create_all(eng)
     return eng, make_session_factory(eng)
 
 
@@ -351,7 +351,7 @@ import framewise.faces.handlers  # noqa: F401
 
 def test_pipeline_writes_lifecycle_logs(tmp_path, video_clip, monkeypatch):
     data = tmp_path / "data"; monkeypatch.setattr(H, "DATA_DIR", data)
-    eng = make_engine(f"sqlite:///{tmp_path/'db.sqlite'}"); Base.metadata.create_all(eng)
+    eng = make_engine(f"retired embedded database:///{tmp_path/'db.retired embedded database'}"); Base.metadata.create_all(eng)
     Session = make_session_factory(eng)
     srcdir = tmp_path / "lib"; srcdir.mkdir()
     (video_clip("one.mp4", seconds=1)).rename(srcdir / "one.mp4")

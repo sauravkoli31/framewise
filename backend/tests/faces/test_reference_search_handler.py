@@ -7,11 +7,12 @@ persistence reopens a new Session before asserting.
 from __future__ import annotations
 
 import json
+import os
 
 import numpy as np
 import pytest
 
-from framewise.contracts.embeddings import l2_normalize, pack_embedding
+from framewise.contracts.embeddings import l2_normalize, embedding_vector
 from framewise.db.models import (
     Base, Face, FaceCluster, Person, PersonReference, ReferenceSearch, Source,
     DetectionFrame, Video,
@@ -30,8 +31,8 @@ def _rng_vec(seed: int) -> np.ndarray:
 
 
 def _setup(tmp_path):
-    """Create a fresh SQLite DB and return (engine, SessionFactory)."""
-    eng = make_engine(f"sqlite:///{tmp_path / 'db.sqlite'}")
+    """Create a fresh legacy database DB and return (engine, SessionFactory)."""
+    eng = make_engine(os.environ["FRAMEWISE_DATABASE_URL"])
     Base.metadata.create_all(eng)
     return eng, make_session_factory(eng)
 
@@ -52,13 +53,13 @@ def _scaffold_source_video(s) -> tuple:
 
 def _add_face(s, video_id, frame_id, det_index, emb=None, cluster_id=None,
               quality_flags=0, ignored=False):
-    blob = pack_embedding(emb) if emb is not None else None
+    blob = embedding_vector(emb) if emb is not None else None
     crop = f"crop_{det_index:060d}"
     f = Face(
         video_id=video_id,
         frame_id=frame_id,
         det_index=det_index,
-        bbox="[]",
+        bbox=[0.0, 0.0, 1.0, 1.0],
         det_score=0.9,
         crop_sha=crop,
         embedding=blob,
@@ -116,7 +117,7 @@ class TestMatchReference:
             ref = PersonReference(
                 person_id=person.id,
                 status="ready",
-                embedding=pack_embedding(query_vec),
+                embedding=embedding_vector(query_vec),
             )
             s.add(ref)
             s.flush()
@@ -156,7 +157,9 @@ class TestMatchReference:
         with Session(bind=eng) as s2:
             row = s2.get(ReferenceSearch, sid)
             assert row.status == "ready", f"expected ready, got {row.status!r}"
-            assert row.scanned == row.total == 2
+            # The database shortlist excludes the face below the result floor;
+            # progress counts exactly reranked candidates, not the whole library.
+            assert row.scanned == row.total == 1
             result = json.loads(row.result)
 
         # Videos: the video should appear with tier "strong"
@@ -224,7 +227,7 @@ class TestMatchReference:
             ref = PersonReference(
                 person_id=person.id,
                 status="ready",
-                embedding=pack_embedding(query_vec),
+                embedding=embedding_vector(query_vec),
             )
             s.add(ref)
             s.flush()
@@ -274,7 +277,7 @@ class TestMatchReference:
             ref = PersonReference(
                 person_id=person.id,
                 status="ready",
-                embedding=pack_embedding(query_vec),
+                embedding=embedding_vector(query_vec),
             )
             s.add(ref)
             s.flush()

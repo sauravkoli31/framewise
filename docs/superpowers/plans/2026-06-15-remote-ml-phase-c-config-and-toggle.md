@@ -39,7 +39,7 @@ from framewise.db.session import make_engine, make_session_factory
 
 
 def test_app_config_roundtrip(tmp_path):
-    eng = make_engine(f"sqlite:///{tmp_path / 'db.sqlite'}")
+    eng = make_engine(f"retired embedded database:///{tmp_path / 'db.retired embedded database'}")
     Base.metadata.create_all(eng)
     Session = make_session_factory(eng)
     with Session() as s:
@@ -118,11 +118,11 @@ Run: `cd backend && alembic upgrade head` against a throwaway DB:
 cd backend && FRAMEWISE_DATA_DIR=$(mktemp -d) python -c "
 from alembic.config import Config; from alembic import command
 import tempfile, os
-db = os.path.join(tempfile.mkdtemp(), 'm.sqlite')
-cfg = Config('alembic.ini'); cfg.set_main_option('sqlalchemy.url', f'sqlite:///{db}')
+db = os.path.join(tempfile.mkdtemp(), 'm.retired embedded database')
+cfg = Config('alembic.ini'); cfg.set_main_option('sqlalchemy.url', f'retired embedded database:///{db}')
 command.upgrade(cfg, 'head')
 import sqlalchemy as sa
-e = sa.create_engine(f'sqlite:///{db}')
+e = sa.create_engine(f'retired embedded database:///{db}')
 assert 'app_config' in sa.inspect(e).get_table_names()
 print('migration ok: app_config present')
 "
@@ -152,7 +152,7 @@ from framewise.faces.backends import resolve_ml_config
 
 
 def _session(tmp_path):
-    eng = make_engine(f"sqlite:///{tmp_path / 'db.sqlite'}")
+    eng = make_engine(f"retired embedded database:///{tmp_path / 'db.retired embedded database'}")
     Base.metadata.create_all(eng)
     return make_session_factory(eng)
 
@@ -196,7 +196,7 @@ from framewise.faces.inference import LocalBackend, RemoteBackend
 
 
 def _session(tmp_path):
-    eng = make_engine(f"sqlite:///{tmp_path / 'db.sqlite'}")
+    eng = make_engine(f"retired embedded database:///{tmp_path / 'db.retired embedded database'}")
     Base.metadata.create_all(eng)
     return make_session_factory(eng)
 

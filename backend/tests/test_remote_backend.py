@@ -5,7 +5,7 @@ import httpx
 import numpy as np
 import pytest
 
-from framewise.contracts.embeddings import pack_embedding
+from framewise.contracts.embeddings import embedding_array
 from framewise.faces.inference import RemoteBackend, RemoteUnavailable
 
 
@@ -15,7 +15,7 @@ def _canned_response(request):
     ok, buf = cv2.imencode(".jpg", np.zeros((112, 112, 3), np.uint8))
     face = {"bbox": [1, 2, 3, 4], "det_score": 0.9,
             "landmarks": [[0, 0]] * 5, "flags": 0,
-            "embedding": base64.b64encode(pack_embedding(emb)).decode(),
+            "embedding": embedding_array(emb).tolist(),
             "aligned_crop": base64.b64encode(buf.tobytes()).decode()}
     return httpx.Response(200, json=[{"frame_index": 0, "faces": [face]}])
 

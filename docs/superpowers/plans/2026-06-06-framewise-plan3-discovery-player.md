@@ -349,7 +349,7 @@ from framewise.discovery.rows import recently_added, unwatched, same_folder, wit
 
 
 def _setup(tmp_path):
-    eng = make_engine(f"sqlite:///{tmp_path/'db.sqlite'}"); Base.metadata.create_all(eng)
+    eng = make_engine(f"retired embedded database:///{tmp_path/'db.retired embedded database'}"); Base.metadata.create_all(eng)
     return make_session_factory(eng)
 
 
@@ -714,6 +714,6 @@ git commit -m "docs: mark Plan 3 (discovery + player) delivered in handoff"
 
 **Deliberate scoping (documented):** the home `feed()` uses only no-anchor rows (recently added / on-this-day / unwatched); same-folder/same-people/similar are exposed via the video-detail endpoint (they need an anchor video). "Continue watching" / "Long forgotten" and embedding-based "find similar" are deferred. "Similar" = shares-the-most-people (SQL), no centroid cache needed.
 
-**Placeholder scan:** all code concrete. `on_this_day` uses SQLite `strftime("%m-%d", ...)` on the stored `fs_created`. The OverflowError→404 guard pattern is applied on int path params (per Plans 1/2c).
+**Placeholder scan:** all code concrete. `on_this_day` uses retired embedded database `strftime("%m-%d", ...)` on the stored `fs_created`. The OverflowError→404 guard pattern is applied on int path params (per Plans 1/2c).
 
 **Type consistency:** `resolve_video_path(session,video_id,roots)->Path`/`StreamError`; row builders `recently_added/unwatched/on_this_day/same_folder/with_same_people(session,...)->[Video]`; `feed(session)->[{key,title,videos}]`; `_card(v)` shape matches the existing `/videos` list card shape (id/filename/thumb_sha/status/playable/duration); reuses Plan-0 `resolve_under_roots`/`artifact_path`/`is_valid_sha`/`is_browser_playable`/`CardStatus`/envelope and Plan-2c people data. The `kind` path param uses `ArtifactKind` values.

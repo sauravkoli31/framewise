@@ -21,7 +21,7 @@ import framewise.media.handlers as H
 
 
 def _setup(tmp_path):
-    eng = make_engine(f"sqlite:///{tmp_path / 'test.db'}")
+    eng = make_engine(os.environ["FRAMEWISE_DATABASE_URL"])
     Base.metadata.create_all(eng)
     return eng, make_session_factory(eng)
 

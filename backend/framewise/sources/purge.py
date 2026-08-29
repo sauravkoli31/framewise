@@ -82,7 +82,7 @@ def orphan_shas(session: Session, kind: ArtifactKind,
     Cost contract: at most one membership query per holder column — O(holders),
     invariant under candidate count (NOT one query per sha, no per-sha COUNT). The
     caller passes a bounded candidate set (a purge chunk's worth) so the bound
-    parameters stay well under the SQLite variable limit.
+    parameters stay well under the legacy database variable limit.
     """
     if not candidate_shas:
         return set()
@@ -142,7 +142,7 @@ def _delete_chunked(session: Session, table, where_clause, chunk_size: int,
 
     The per-chunk DELETE targets a bounded id slice — ``WHERE id IN (SELECT id …
     WHERE <clause> LIMIT n)`` — so it never materialises a huge id list and never
-    binds one parameter per row (which would overflow SQLite's variable limit).
+    binds one parameter per row (which would overflow legacy database's variable limit).
 
     ``on_chunk`` (if given) is invoked AFTER each chunk's commit — the load-bearing
     per-chunk ownership fence. It runs BEFORE the next DELETE is issued, so if it
@@ -200,9 +200,9 @@ def purge_source_derived(
     is True when the source has no derived rows left. NO file is unlinked here, and
     the purge does NOT compute orphan shas — the deferred artifact GC sweeper owns
     orphan reclamation (it derives orphans library-wide from the ON-DISK sha set via
-    :func:`orphan_shas`, batched under the SQLite variable limit). Computing them here
+    :func:`orphan_shas`, batched under the legacy database variable limit). Computing them here
     was dead weight (both callers discarded the result) AND a failure mode: it bound
-    the whole source's sha set into one ``IN (...)`` and overflowed SQLite's
+    the whole source's sha set into one ``IN (...)`` and overflowed legacy database's
     bound-variable limit mid-purge on a large source — exactly the case this feature
     targets.
 
@@ -223,7 +223,7 @@ def purge_source_derived(
 
     # Scope faces via a CORRELATED SUBQUERY over the source's videos — never a
     # materialised Python id list bound into IN(...). Binding the id list would
-    # overflow SQLite's bound-variable limit on exactly the large source this purge
+    # overflow legacy database's bound-variable limit on exactly the large source this purge
     # targets (the same failure mode as the removed orphan snapshot).
     _source_video_subq = select(Video.id).where(Video.source_id == source_id)
 
@@ -232,7 +232,7 @@ def purge_source_derived(
 
     # --- FK-safe chunked deletes, committing per chunk -----------------------
     # 1) face_constraints (ref faces). Scope via the source's faces (subquery, not a
-    #    materialised id list — avoids SQLite's variable limit on big libraries).
+    #    materialised id list — avoids legacy database's variable limit on big libraries).
     face_id_subq = select(Face.id).where(_scope_faces())
     result.face_constraints = _delete_chunked(
         session, FaceConstraint,
@@ -316,7 +316,7 @@ def purge_source_derived(
         ).values(cover_face_id=None))
 
     # 6) the source's video-scoped jobs (set-based, not FK-bound). The video id is
-    #    inside the JSON payload, so we match it with a dialect-portable JSON probe.
+    #    inside the JSON payload, so match it with the PostgreSQL JSON probe.
     result.jobs = _delete_source_jobs(session, video_ids)
     session.commit()
     if on_progress:
@@ -333,13 +333,11 @@ def _delete_source_jobs(session: Session, video_ids: list[int]) -> int:
     single set-based statement (replacing the legacy O(all-jobs) Python scan).
 
     The video id lives inside ``jobs.payload`` (a JSON Text column, no FK), so we
-    extract it with a dialect-appropriate JSON accessor via
-    :func:`framewise.jobs.sql.payload_int_match` (``json_extract`` on SQLite,
-    ``payload::jsonb ->>`` on Postgres). Returns rows deleted."""
+    extract it via :func:`framewise.jobs.sql.payload_int_match`. Returns rows deleted."""
     if not video_ids:
         return 0
     id_list = ", ".join(str(int(v)) for v in video_ids)  # ints, safe to inline
-    cond = payload_int_match(session.bind.dialect.name, "video_id", f"IN ({id_list})")
+    cond = payload_int_match("video_id", f"IN ({id_list})")
     res = session.execute(
         sa_delete(Job).where(text(cond)))
     return res.rowcount or 0

@@ -63,7 +63,7 @@
 
 **Interfaces:**
 - Consumes: models from Task 2.
-- Produces: migration `revision` (any new hex), `down_revision='a2b3c4d5e6f7'`; `upgrade()` creates `person_references` + adds `people.cover_crop_sha`; `downgrade()` reverses (use `op.batch_alter_table` for the SQLite `drop_column`).
+- Produces: migration `revision` (any new hex), `down_revision='a2b3c4d5e6f7'`; `upgrade()` creates `person_references` + adds `people.cover_crop_sha`; `downgrade()` reverses (use `op.batch_alter_table` for the retired embedded database `drop_column`).
 
 - [ ] **Step 1: Failing test** — assert `alembic upgrade head` then `downgrade -1` round-trips with the new table present after upgrade. If the existing test already does a generic head round-trip, add an assertion that `person_references` exists post-upgrade and is gone post-downgrade.
 - [ ] **Step 2: Run** `backend/.venv/bin/pytest tests/test_alembic_upgrade.py -v` → FAIL.

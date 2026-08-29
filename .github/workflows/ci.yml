@@ -16,6 +16,20 @@ jobs:
     name: Backend (pytest)
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_DB: framewise_test
+          POSTGRES_USER: framewise_test
+          POSTGRES_PASSWORD: framewise_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U framewise_test -d framewise_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     defaults:
       run:
         working-directory: backend
@@ -44,6 +58,14 @@ jobs:
       - name: Install dependencies
         run: uv sync --frozen --all-extras
 
+      # The image installs extension binaries but does not enable them. Keep
+      # application tables out of public so each test owns an isolated schema.
+      - name: Initialize test database
+        run: >-
+          docker exec "${{ job.services.postgres.id }}"
+          psql -U framewise_test -d framewise_test -v ON_ERROR_STOP=1
+          -c "CREATE EXTENSION IF NOT EXISTS vector; CREATE EXTENSION IF NOT EXISTS pg_trgm;"
+
       # backend/pyproject.toml has no [build-system], so uv treats the project
       # as virtual and installs only dependencies — the framewise package
       # itself resolves via PYTHONPATH, matching the local editable install.
@@ -51,6 +73,7 @@ jobs:
         run: uv run --no-sync pytest
         env:
           PYTHONPATH: ${{ github.workspace }}/backend
+          FRAMEWISE_TEST_DATABASE_URL: postgresql+psycopg://framewise_test:framewise_test@127.0.0.1:5432/framewise_test
 
   frontend:
     name: Frontend (build + vitest)

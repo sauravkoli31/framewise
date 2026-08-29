@@ -1,5 +1,9 @@
+import sys
+from types import SimpleNamespace
+
 import numpy as np
 import cv2
+import framewise.faces.model as model_module
 from framewise.faces.model import get_model, Detection
 
 
@@ -17,6 +21,37 @@ def test_detects_a_face_and_embeds(face_image):
     vec = model.embed(aligned)
     assert vec.shape == (512,) and vec.dtype == np.float32
     assert abs(np.linalg.norm(vec) - 1.0) < 1e-3
+
+
+def test_face_model_passes_configured_model_root_to_insightface(monkeypatch, tmp_path):
+    captured = {}
+
+    class FakeFaceAnalysis:
+        def __init__(self, *, root, **kwargs):
+            captured["root"] = root
+
+        def prepare(self, **kwargs):
+            pass
+
+    monkeypatch.setitem(
+        sys.modules,
+        "onnxruntime",
+        SimpleNamespace(get_available_providers=lambda: ["CPUExecutionProvider"]),
+    )
+    monkeypatch.setitem(
+        sys.modules,
+        "insightface.app",
+        SimpleNamespace(FaceAnalysis=FakeFaceAnalysis),
+    )
+    monkeypatch.setattr(
+        model_module,
+        "_load_recognition_dynbatch",
+        lambda providers, ctx_id, model_root: object(),
+    )
+
+    model_module.FaceModel(model_root=tmp_path)
+
+    assert captured["root"] == str(tmp_path)
 
 
 def test_embed_separates_identities(face_image):

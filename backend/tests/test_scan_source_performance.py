@@ -1,3 +1,4 @@
+import os
 from datetime import datetime, timezone
 
 from sqlalchemy import event
@@ -9,7 +10,7 @@ from framewise.sources.walk import DiscoveredVideo, WalkErrors
 
 
 def _database(tmp_path):
-    engine = make_engine(f"sqlite:///{tmp_path / 'scan.sqlite'}")
+    engine = make_engine(os.environ["FRAMEWISE_DATABASE_URL"])
     Base.metadata.create_all(engine)
     return engine, make_session_factory(engine)
 

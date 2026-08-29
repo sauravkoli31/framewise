@@ -1,3 +1,4 @@
+import os
 """DELETE /sources/{id} lease renewal (mid-purge reclaim regression).
 
 BUG: the route claimed DELETING under a fixed 600s lease and ran the whole purge
@@ -22,7 +23,7 @@ from framewise.sources import source_ops
 
 
 def _client(monkeypatch, tmp_path):
-    monkeypatch.setenv("FRAMEWISE_DATABASE_URL", f"sqlite:///{tmp_path}/t.db")
+    monkeypatch.setenv("FRAMEWISE_DATABASE_URL", os.environ["FRAMEWISE_DATABASE_URL"])
     monkeypatch.setenv("FRAMEWISE_DATA_DIR", str(tmp_path / "data"))
     monkeypatch.setenv("FRAMEWISE_SOURCE_ROOTS", str(tmp_path / "m")); (tmp_path / "m").mkdir()
     monkeypatch.setenv("FRAMEWISE_ALLOWED_ORIGINS", "http://localhost")
@@ -43,7 +44,7 @@ def _seed_with_faces(eng, n_faces=6):
         fr = DetectionFrame(video_id=v.id, ts_seconds=1, image_sha="a" * 64)
         s.add(fr); s.flush()
         for i in range(n_faces):
-            s.add(Face(video_id=v.id, frame_id=fr.id, det_index=i, bbox="[]",
+            s.add(Face(video_id=v.id, frame_id=fr.id, det_index=i, bbox=[0.0, 0.0, 1.0, 1.0],
                        det_score=0.9, crop_sha=f"{i:064d}", quality_flags=0,
                        aligned=True))
         s.commit()

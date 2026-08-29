@@ -1,3 +1,4 @@
+import os
 """A rescan racing an undrained first scan must not double-enqueue the pipeline.
 
 The scan enqueues PROBE/HASH_VIDEO for new/changed/pending videos; a second
@@ -19,7 +20,7 @@ import framewise.media.handlers as H  # noqa: F401  (registers SCAN_SOURCE etc.)
 
 
 def _setup(tmp_path):
-    eng = make_engine(f"sqlite:///{tmp_path / 'test.db'}")
+    eng = make_engine(os.environ["FRAMEWISE_DATABASE_URL"])
     Base.metadata.create_all(eng)
     return eng, make_session_factory(eng)
 

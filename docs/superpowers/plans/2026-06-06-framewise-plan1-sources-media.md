@@ -804,7 +804,7 @@ def _drain(engine, worker_id="w1", limit=200):
 
 def test_full_pipeline_makes_a_video_ready(tmp_path, video_clip, monkeypatch):
     monkeypatch.setenv("FRAMEWISE_DATA_DIR", str(tmp_path / "data"))
-    eng = make_engine(f"sqlite:///{tmp_path/'db.sqlite'}")
+    eng = make_engine(f"retired embedded database:///{tmp_path/'db.retired embedded database'}")
     Base.metadata.create_all(eng)
     Session = make_session_factory(eng)
 
@@ -1125,7 +1125,7 @@ import framewise.media.handlers as H
 def test_two_clip_folder_indexes_to_ready(tmp_path, video_clip, monkeypatch):
     data = tmp_path / "data"
     monkeypatch.setattr(H, "DATA_DIR", data)
-    eng = make_engine(f"sqlite:///{tmp_path/'db.sqlite'}")
+    eng = make_engine(f"retired embedded database:///{tmp_path/'db.retired embedded database'}")
     Base.metadata.create_all(eng)
     Session = make_session_factory(eng)
 

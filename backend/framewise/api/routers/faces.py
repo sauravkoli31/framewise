@@ -4,6 +4,7 @@ from typing import Literal
 from fastapi import APIRouter, Body
 from fastapi.responses import JSONResponse
 from sqlalchemy import func, select
+from sqlalchemy.exc import DataError
 
 from framewise.api.deps import get_engine
 from framewise.contracts.envelope import error, ok, encode_cursor, safe_decode_cursor
@@ -220,7 +221,7 @@ def cluster_hero(cid: int):
             c.hero_face_id, c.hero_sha = res
             s.commit()
             return ok({"face_id": c.hero_face_id, "hero_sha": c.hero_sha})
-    except (OverflowError, ValueError):
+    except (OverflowError, ValueError, DataError):
         return JSONResponse(error("not_found", "cluster not found"), status_code=404)
 
 
@@ -230,8 +231,8 @@ def _run(fn, *a, **k):
             res = fn(s, *a, **k); s.commit(); return ok(res)
         except rv.ReviewError as exc:
             return review_error_response(exc)
-        except (OverflowError, ValueError):
-            # Huge ints (schemathesis) that can't fit in SQLite INTEGER → not-found
+        except (OverflowError, ValueError, DataError):
+            # Huge ints (schemathesis) that can't fit in legacy database INTEGER → not-found
             return JSONResponse(error("not_found", "resource not found"), status_code=404)
 
 
@@ -244,7 +245,7 @@ def name(cid: int, version: int = Body(...), name: str | None = Body(None),
     try:
         return _run(rv.name_cluster, cid, version, name=name, person_id=person_id,
                     face_ids=face_ids)
-    except (OverflowError, ValueError):
+    except (OverflowError, ValueError, DataError):
         return JSONResponse(error("not_found", "cluster not found"), status_code=404)
 
 
@@ -263,7 +264,7 @@ def merge(cluster_ids: list[int] = Body(...), versions: list[int] = Body(...),
 def eject(cid: int, version: int = Body(...), face_ids: list[int] = Body(...)):
     try:
         return _run(rv.eject_faces, cid, version, face_ids)
-    except (OverflowError, ValueError):
+    except (OverflowError, ValueError, DataError):
         return JSONResponse(error("not_found", "cluster not found"), status_code=404)
 
 
@@ -273,7 +274,7 @@ def eject(cid: int, version: int = Body(...), face_ids: list[int] = Body(...)):
 def not_a_person(cid: int, version: int = Body(..., embed=True)):
     try:
         return _run(rv.mark_not_a_person, cid, version)
-    except (OverflowError, ValueError):
+    except (OverflowError, ValueError, DataError):
         return JSONResponse(error("not_found", "cluster not found"), status_code=404)
 
 
@@ -310,7 +311,7 @@ def cluster_videos(cid: int):
             order = [vid for vid, _ in rows]
             by_id = {v.id: v for v in s.scalars(
                 select(Video).where(Video.id.in_(order)))} if order else {}
-        except (OverflowError, ValueError):
+        except (OverflowError, ValueError, DataError):
             order, by_id = [], {}
         videos = [_card(by_id[vid]) for vid in order if vid in by_id]
     return ok({"videos": videos})
@@ -327,7 +328,7 @@ def cluster_faces(cid: int, cursor: str | None = None):
                 select(Face).where(Face.cluster_id == cid)
                 .order_by(Face.det_score.desc(), Face.id).offset(off).limit(PAGE + 1)
             ).all()
-        except (OverflowError, ValueError):
+        except (OverflowError, ValueError, DataError):
             rows = []
         faces = [{"id": f.id, "crop_sha": f.crop_sha, "det_score": f.det_score}
                  for f in rows[:PAGE]]
@@ -349,7 +350,7 @@ def video_people(video_id: int):
                 select(Face.person_id, Face.cluster_id, Face.crop_sha)
                 .where(Face.video_id == video_id, Face.ignored == False)  # noqa: E712
                 .order_by(Face.det_score.desc(), Face.id)).all()         # best face first => cover
-        except (OverflowError, ValueError):
+        except (OverflowError, ValueError, DataError):
             rows = []
         person_ids = {r.person_id for r in rows if r.person_id is not None}
         confirmed = set(s.scalars(
@@ -408,7 +409,7 @@ def video_group_faces(video_id: int, person_id: int | None = None, cluster_id: i
         try:
             faces = [{"id": f.id, "crop_sha": f.crop_sha, "det_score": f.det_score}
                      for f in s.scalars(q)]
-        except (OverflowError, ValueError):
+        except (OverflowError, ValueError, DataError):
             faces = []
     return ok({"faces": faces})
 

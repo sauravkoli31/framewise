@@ -6,10 +6,10 @@
 
 **Architecture:** Diagnostic-first. Then, in `backend/framewise/faces/`: (1) lower `min_cluster_size`, (2) match against *k* KMeans-medoid per-person representatives, (3) a conservative, soft, reversible, **complete-linkage (clique)** cross-person auto-merge wired into `recluster_job`, (4) measured threshold tuning. No schema migration; reuses `Person`/`FaceCluster`/`Face`/`FaceConstraint`/`ActionLog` and the existing `undo()` (extended for FK-safe person recreation + id-reuse safety).
 
-**Tech Stack:** Python 3.12, SQLAlchemy 2.x, NumPy, scikit-learn (already a dep), pytest. SQLite (WAL, `foreign_keys=ON`). Spec: [docs/superpowers/specs/2026-06-07-cross-video-clustering-design.md](../specs/2026-06-07-cross-video-clustering-design.md) (see §10 for the v2 revisions this plan implements).
+**Tech Stack:** Python 3.12, SQLAlchemy 2.x, NumPy, scikit-learn (already a dep), pytest. retired embedded database (WAL, `foreign_keys=ON`). Spec: [docs/superpowers/specs/2026-06-07-cross-video-clustering-design.md](../specs/2026-06-07-cross-video-clustering-design.md) (see §10 for the v2 revisions this plan implements).
 
 **Conventions (from existing tests):**
-- Engine: `make_engine(f"sqlite:///{tmp_path/'db.sqlite'}")`; `Base.metadata.create_all(eng)`; `Session = make_session_factory(eng)`.
+- Engine: `make_engine(f"retired embedded database:///{tmp_path/'db.retired embedded database'}")`; `Base.metadata.create_all(eng)`; `Session = make_session_factory(eng)`.
 - A quality-passing face needs `quality_flags=0`, `embedding=pack_embedding(vec)`, `aligned=True`.
 - Embeddings are unit vectors; cosine == dot.
 - Run a single test from repo root: `cd backend && . .venv/bin/activate && pytest tests/<file>::<test> -v`.
@@ -68,7 +68,7 @@ def _face(s, v, fr, idx, vec, pid):
 
 
 def test_analyze_reports_operating_points(tmp_path):
-    eng = make_engine(f"sqlite:///{tmp_path/'db.sqlite'}"); Base.metadata.create_all(eng)
+    eng = make_engine(f"retired embedded database:///{tmp_path/'db.retired embedded database'}"); Base.metadata.create_all(eng)
     Session = make_session_factory(eng)
     with Session() as s:
         src = Source(label="s", root_path="/x"); s.add(src); s.flush()
@@ -223,7 +223,7 @@ def analyze(session, *, rep_k: int = cfg.REP_K) -> dict:
 
 def main() -> int:
     s = get_settings()
-    eng = make_engine(f"sqlite:///{s.data_dir}/framewise.db", read_only=True)
+    eng = make_engine(f"retired embedded database:///{s.data_dir}/framewise.db", read_only=True)
     Session = make_session_factory(eng)
     with Session() as session:
         print(json.dumps(analyze(session), indent=2))
@@ -350,7 +350,7 @@ def _seed(s, v, fr, axes):
 
 
 def _env(tmp_path):
-    eng = make_engine(f"sqlite:///{tmp_path/'db.sqlite'}"); Base.metadata.create_all(eng)
+    eng = make_engine(f"retired embedded database:///{tmp_path/'db.retired embedded database'}"); Base.metadata.create_all(eng)
     Session = make_session_factory(eng)
     s = Session().__enter__()
     src = Source(label="s", root_path="/x"); s.add(src); s.flush()
@@ -487,7 +487,7 @@ def test_assign_matches_a_minority_mode(tmp_path):
     has cosine ~1.0 to the axis-2 representative but only ~0.577 to the single
     MEAN of the three modes. With ASSIGN_COS just above the mean-cosine, the OLD
     single-mean code would NOT assign; the rep-based code MUST."""
-    eng = make_engine(f"sqlite:///{tmp_path/'db.sqlite'}"); Base.metadata.create_all(eng)
+    eng = make_engine(f"retired embedded database:///{tmp_path/'db.retired embedded database'}"); Base.metadata.create_all(eng)
     Session = make_session_factory(eng)
     with Session() as s:
         src = Source(label="s", root_path="/x"); s.add(src); s.flush()
@@ -596,7 +596,7 @@ from framewise.faces.review import undo, ReviewError
 
 
 def _env(tmp_path):
-    eng = make_engine(f"sqlite:///{tmp_path/'db.sqlite'}"); Base.metadata.create_all(eng)
+    eng = make_engine(f"retired embedded database:///{tmp_path/'db.retired embedded database'}"); Base.metadata.create_all(eng)
     return make_session_factory(eng)
 
 
@@ -725,7 +725,7 @@ def _person(s, v, fr, axis, n, status="unreviewed", base_det=0, jitter=0.0):
 
 
 def _new(tmp_path):
-    eng = make_engine(f"sqlite:///{tmp_path/'db.sqlite'}"); Base.metadata.create_all(eng)
+    eng = make_engine(f"retired embedded database:///{tmp_path/'db.retired embedded database'}"); Base.metadata.create_all(eng)
     return make_session_factory(eng)
 
 
@@ -1041,7 +1041,7 @@ from framewise.contracts.enums import VideoStatus
 
 
 def test_recluster_job_runs_auto_merge_before_ready():
-    eng = make_engine("sqlite:///:memory:"); Base.metadata.create_all(eng)
+    eng = make_engine("retired embedded database:///:memory:"); Base.metadata.create_all(eng)
     Session = make_session_factory(eng)
     with Session() as s:
         src = Source(label="s", root_path="/x"); s.add(src); s.flush()
@@ -1122,7 +1122,7 @@ def test_same_person_across_videos_one_person_two_identities_separate(tmp_path):
     if not (FACES / "personA_1.jpg").exists():
         import pytest; pytest.skip("face fixtures missing")
     from framewise.faces.merge import auto_merge_persons
-    eng = make_engine(f"sqlite:///{tmp_path/'db.sqlite'}"); Base.metadata.create_all(eng)
+    eng = make_engine(f"retired embedded database:///{tmp_path/'db.retired embedded database'}"); Base.metadata.create_all(eng)
     Session = make_session_factory(eng)
     with Session() as s:
         src = Source(label="s", root_path="/x"); s.add(src); s.flush()

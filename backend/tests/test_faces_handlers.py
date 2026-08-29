@@ -1,7 +1,10 @@
+import os
 import shutil
 import subprocess
 from pathlib import Path
 
+import numpy as np
+import pytest
 from sqlalchemy import func, select
 
 from framewise.contracts.enums import JobType, VideoStatus
@@ -42,7 +45,7 @@ def test_detect_faces_stores_faces_with_embeddings(tmp_path, monkeypatch):
     data = tmp_path / "data"
     monkeypatch.setattr("framewise.media.handlers.DATA_DIR", data)
     monkeypatch.setattr(FH, "DATA_DIR", data)
-    eng = make_engine(f"sqlite:///{tmp_path / 'db.sqlite'}")
+    eng = make_engine(os.environ["FRAMEWISE_DATABASE_URL"])
     Base.metadata.create_all(eng)
     Session = make_session_factory(eng)
     srcdir = tmp_path / "media"
@@ -61,8 +64,8 @@ def test_detect_faces_stores_faces_with_embeddings(tmp_path, monkeypatch):
         faces = list(s.scalars(select(Face)))
         assert len(faces) >= 1
         f = faces[0]
-        # embedding is float32[512] packed as bytes -> 512*4 = 2048 bytes
-        assert f.embedding is not None and len(f.embedding) == 512 * 4
+        assert f.embedding is not None and len(f.embedding) == 512
+        assert np.linalg.norm(np.asarray(f.embedding, np.float32)) == pytest.approx(1.0)
         assert f.crop_sha and artifact_path(data, ArtifactKind.CROP, f.crop_sha).exists()
         assert f.cluster_id is None and f.person_id is None  # clustering is Plan 2b
         assert s.scalar(select(func.count()).select_from(Face)) == len(faces)
@@ -91,7 +94,7 @@ def test_detect_faces_deduplicates_crops_within_video(tmp_path, monkeypatch):
     data = tmp_path / "data"
     monkeypatch.setattr("framewise.media.handlers.DATA_DIR", data)
     monkeypatch.setattr(FH, "DATA_DIR", data)
-    eng = make_engine(f"sqlite:///{tmp_path / 'db.sqlite'}")
+    eng = make_engine(os.environ["FRAMEWISE_DATABASE_URL"])
     Base.metadata.create_all(eng)
     Session = make_session_factory(eng)
     srcdir = tmp_path / "media"
@@ -122,7 +125,7 @@ def test_detect_faces_idempotent_on_rerun(tmp_path, monkeypatch):
     data = tmp_path / "data"
     monkeypatch.setattr("framewise.media.handlers.DATA_DIR", data)
     monkeypatch.setattr(FH, "DATA_DIR", data)
-    eng = make_engine(f"sqlite:///{tmp_path / 'db.sqlite'}")
+    eng = make_engine(os.environ["FRAMEWISE_DATABASE_URL"])
     Base.metadata.create_all(eng)
     Session = make_session_factory(eng)
     srcdir = tmp_path / "media"; srcdir.mkdir()

@@ -17,7 +17,7 @@ from pathlib import Path
 import cv2
 
 from framewise.config import get_settings
-from framewise.contracts.embeddings import pack_embedding
+from framewise.contracts.embeddings import embedding_vector
 from framewise.contracts.enums import JobType, VideoStatus
 from framewise.contracts.paths import ArtifactKind, artifact_path
 from framewise.db.models import DetectionFrame, Face
@@ -107,9 +107,9 @@ def detect_faces(payload: dict, ctx: dict) -> None:
                     continue
                 s.add(Face(
                     video_id=v.id, frame_id=d["frame_id"], det_index=d["det_index"],
-                    bbox=json.dumps([float(x) for x in d["bbox"]]),
+                    bbox=[float(x) for x in d["bbox"]],
                     det_score=d["det_score"], crop_sha=sha,
-                    embedding=pack_embedding(d["embedding"]),
+                    embedding=embedding_vector(d["embedding"]),
                     quality_flags=d["flags"], aligned=True))
                 face_count += 1
 
@@ -150,19 +150,14 @@ def recluster_job(payload: dict, ctx: dict) -> None:
             last_beat = time.monotonic()
 
     with Session(bind=ctx["conn"]) as s:
-        # Serialize across concurrent workers on Postgres. We commit BETWEEN the
-        # heavy phases (issue #7: so the SQLite reserved write lock is released
-        # between recluster / auto_merge / hero-I/O instead of being held for the
-        # whole pipeline and starving other jobs), so a txn-scoped advisory lock
+        # Serialize across concurrent workers. We commit between the heavy phases,
+        # so a transaction-scoped advisory lock
         # would release on the first commit and break serialization. Use a
         # SESSION-scoped advisory lock instead: it is held by the CONNECTION until
         # explicitly unlocked (or the connection closes) and therefore survives the
         # intermediate commits. The Session stays bound to ctx["conn"] and commit
         # never closes that connection, so lock+unlock run on the same connection.
-        # SQLite needs no lock (a single writer already serializes).
-        is_pg = s.bind.dialect.name == "postgresql"
-        if is_pg:
-            s.execute(text("SELECT pg_advisory_lock(:k)"), {"k": RECLUSTER_LOCK_KEY})
+        s.execute(text("SELECT pg_advisory_lock(:k)"), {"k": RECLUSTER_LOCK_KEY})
         try:
             recluster(s)
             s.commit()              # release the write lock before the next phase
@@ -182,12 +177,7 @@ def recluster_job(payload: dict, ctx: dict) -> None:
                       .values(status=VS.READY.value))
             s.commit()              # commits the READY flip + any tail heroes
         finally:
-            if is_pg:
-                # Always release the session-scoped lock on this same connection.
-                # Roll back first so a failed/partial transaction can't block the
-                # unlock (PendingRollbackError); on the happy path nothing is
-                # pending so this is a no-op. Commit the (data-free) unlock so the
-                # connection is left clean for q.complete/q.fail in run_once.
-                s.rollback()
-                s.execute(text("SELECT pg_advisory_unlock(:k)"), {"k": RECLUSTER_LOCK_KEY})
-                s.commit()
+            # Always release the session-scoped lock on this same connection.
+            s.rollback()
+            s.execute(text("SELECT pg_advisory_unlock(:k)"), {"k": RECLUSTER_LOCK_KEY})
+            s.commit()

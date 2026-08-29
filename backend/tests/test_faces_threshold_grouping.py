@@ -1,13 +1,14 @@
+import os
 import numpy as np
 from sqlalchemy import select, func
 from framewise.db.session import make_engine, make_session_factory
 from framewise.db.models import Base, Source, Video, DetectionFrame, Face, FaceCluster
-from framewise.contracts.embeddings import pack_embedding, l2_normalize
+from framewise.contracts.embeddings import embedding_vector, l2_normalize
 from framewise.faces.cluster import recluster
 
 
 def _setup(tmp_path):
-    eng = make_engine(f"sqlite:///{tmp_path/'db.sqlite'}"); Base.metadata.create_all(eng)
+    eng = make_engine(os.environ["FRAMEWISE_DATABASE_URL"]); Base.metadata.create_all(eng)
     return make_session_factory(eng)
 
 
@@ -25,8 +26,8 @@ def test_distinct_identities_form_separate_coherent_clusters(tmp_path):
             base = np.zeros(512, dtype=np.float32); base[ident] = 1.0
             for _ in range(6):
                 e = l2_normalize(base + rng.normal(0, 0.02, 512).astype(np.float32))
-                f = Face(video_id=v.id, frame_id=fr.id, det_index=di, bbox="[]", det_score=0.9,
-                         crop_sha=f"{di:064d}", embedding=pack_embedding(e), quality_flags=0, aligned=True)
+                f = Face(video_id=v.id, frame_id=fr.id, det_index=di, bbox=[0.0, 0.0, 1.0, 1.0], det_score=0.9,
+                         crop_sha=f"{di:064d}", embedding=embedding_vector(e), quality_flags=0, aligned=True)
                 s.add(f); s.flush(); identity_of[f.id] = ident; di += 1
         s.commit()
         res = recluster(s); s.commit()

@@ -1,3 +1,4 @@
+import os
 """EMBED_REFERENCE worker handler tests.
 
 These run with NO real ML: the inference backend is injected via the module-level
@@ -9,7 +10,7 @@ import numpy as np
 import pytest
 
 import framewise.faces.reference_handler as RH
-from framewise.contracts.embeddings import l2_normalize, unpack_embedding
+from framewise.contracts.embeddings import l2_normalize, embedding_array
 from framewise.contracts.enums import JobType, QualityFlag
 from framewise.contracts.paths import ArtifactKind, artifact_path
 from framewise.db.models import Base, PersonReference
@@ -52,7 +53,7 @@ class _FakeBackend:
 def _setup(tmp_path):
     data = tmp_path / "data"
     (data / "pending_refs").mkdir(parents=True)
-    eng = make_engine(f"sqlite:///{tmp_path / 'db.sqlite'}")
+    eng = make_engine(os.environ["FRAMEWISE_DATABASE_URL"])
     Base.metadata.create_all(eng)
     Session = make_session_factory(eng)
     return data, eng, Session
@@ -99,7 +100,7 @@ def test_embed_reference_ready_path(tmp_path, monkeypatch):
         assert ref.det_score == pytest.approx(0.97)
         assert ref.quality_flags == 0
         # embedding round-trips, unit-norm, and matches the injected vector
-        got = unpack_embedding(ref.embedding)
+        got = embedding_array(ref.embedding)
         assert np.linalg.norm(got) == pytest.approx(1.0, abs=1e-5)
         assert np.allclose(got, emb, atol=1e-6)
         # both artifacts written, content-addressed

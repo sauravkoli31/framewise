@@ -11,7 +11,7 @@ import numpy as np
 from sqlalchemy import select, func
 from sqlalchemy.orm import Session
 
-from framewise.contracts.embeddings import unpack_embedding
+from framewise.contracts.embeddings import embedding_array
 from framewise.contracts.enums import ClusterStatus
 from framewise.db.models import Face, FaceCluster
 from framewise.faces.reference_match import ClusterCand
@@ -109,7 +109,7 @@ def load_candidates(
             continue
 
         vecs = np.stack(
-            [unpack_embedding(f.embedding) for f in usable_faces]
+            [embedding_array(f.embedding) for f in usable_faces]
         ).astype(np.float32)   # (M, 512)
 
         sample_crops = [f.crop_sha for f in usable_faces[:_MAX_SAMPLE_CROPS]]

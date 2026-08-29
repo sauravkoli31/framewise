@@ -24,7 +24,7 @@ def test_video_detail_has_metadata_people_and_position(monkeypatch, tmp_path):
                       status="ready", duration=12.0, video_codec="h264", playable=True); s.add(v); s.flush()
             fr = DetectionFrame(video_id=v.id, ts_seconds=1, image_sha="z"*64); s.add(fr); s.flush()
             p = Person(name="Mom"); s.add(p); s.flush()
-            face = Face(video_id=v.id, frame_id=fr.id, det_index=0, bbox="[]", det_score=0.9,
+            face = Face(video_id=v.id, frame_id=fr.id, det_index=0, bbox=[0.0, 0.0, 1.0, 1.0], det_score=0.9,
                         crop_sha="0"*64, quality_flags=0, aligned=True, person_id=p.id,
                         locked=True)   # locked => user-confirmed person
             s.add(face); s.flush()

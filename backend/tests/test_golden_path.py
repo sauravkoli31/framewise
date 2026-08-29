@@ -1,3 +1,4 @@
+import os
 """Golden path: a folder of face videos indexes, clusters into people, and a
 named person filters the library — the whole product in one test.
 
@@ -26,7 +27,7 @@ def _drain(eng, limit=3000):
 
 
 def test_golden_path_scan_cluster_name_filter(tmp_path, face_clip, monkeypatch):
-    # The in-process worker and the API must share ONE sqlite file. The worker
+    # The in-process worker and the API must share ONE legacy database file. The worker
     # builds its engine directly; the API builds it from FRAMEWISE_DATA_DIR. Point
     # both at <data>/framewise.db.
     data = tmp_path / "data"
@@ -39,7 +40,7 @@ def test_golden_path_scan_cluster_name_filter(tmp_path, face_clip, monkeypatch):
     monkeypatch.setenv("FRAMEWISE_SOURCE_ROOTS", str(srcdir))
     monkeypatch.setenv("FRAMEWISE_ALLOWED_ORIGINS", "http://localhost")
 
-    db_url = f"sqlite:///{data}/framewise.db"
+    db_url = os.environ["FRAMEWISE_DATABASE_URL"]
     eng = make_engine(db_url)
     Base.metadata.create_all(eng)
     Session = make_session_factory(eng)

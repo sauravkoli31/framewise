@@ -51,10 +51,7 @@ def enqueue_coalesced(session: Session, job_type: JobType, payload: dict,
             text("SELECT 1 FROM jobs WHERE type=:t AND status='queued' LIMIT 1"),
             {"t": job_type.value}).first()
     else:
-        # Match the queued job's payload source_id (dialect-aware JSON extraction,
-        # centralised in framewise.jobs.sql). sid is an int (route/handler arg) so it
-        # is safe to bind as a parameter.
-        cond = payload_int_match(session.bind.dialect.name, "source_id", "= :sid")
+        cond = payload_int_match("source_id", "= :sid")
         exists = session.execute(
             text(f"SELECT 1 FROM jobs WHERE type=:t AND status='queued' "
                  f"AND {cond} LIMIT 1"),
@@ -79,7 +76,7 @@ def enqueue_unless_pending(session: Session, job_type: JobType, payload: dict,
     input), so interpolating it into the JSON-extraction expression is safe.
     Returns the new Job, or None if suppressed."""
     vid = payload[video_id_key]
-    cond = payload_int_match(session.bind.dialect.name, video_id_key, "= :vid")
+    cond = payload_int_match(video_id_key, "= :vid")
     exists = session.execute(
         text(f"SELECT 1 FROM jobs WHERE type=:t AND status IN ('queued','running') "
              f"AND {cond} LIMIT 1"),
@@ -99,14 +96,13 @@ def claim_next(conn: Connection, worker_id: str, lease_seconds: int,
         placeholders = ",".join(f":ex{i}" for i in range(len(names)))
         exclude_sql = f" AND type NOT IN ({placeholders})"
         params.update({f"ex{i}": n for i, n in enumerate(names)})
-    locking = " FOR UPDATE SKIP LOCKED" if conn.dialect.name == "postgresql" else ""
     row = conn.execute(text(f"""
         UPDATE jobs
         SET status='running', worker_id=:wid, lease_until=:lease,
             lease_epoch=lease_epoch+1, attempts=attempts+1, started_at=:now
         WHERE id = (SELECT id FROM jobs
                     WHERE status='queued' AND attempts < max_attempts{exclude_sql}
-                    ORDER BY priority, id LIMIT 1{locking})
+                    ORDER BY priority, id LIMIT 1 FOR UPDATE SKIP LOCKED)
         RETURNING id, type, payload, attempts, lease_epoch
     """), params).fetchone()
     conn.commit()
@@ -169,15 +165,11 @@ def fail(conn: Connection, job_id: int, error: str,
     # stamp finished_at only when the job becomes terminally failed (a requeue
     # keeps it NULL) so the activity "recent" list orders failures by when they
     # actually finished — NULL sorts last in a DESC ordering.
-    # Inside a CASE the bound ISO-string param types as `text`; Postgres won't
-    # assign text->timestamp there (direct assignment elsewhere coerces fine), so
-    # cast it for PG. SQLite has no `timestamp` cast type — leave its param bare.
-    ts = "CAST(:n AS TIMESTAMP)" if conn.dialect.name == "postgresql" else ":n"
     fence_sql, params = _fence(job_id, lease_epoch, worker_id)
     res = conn.execute(text(f"""
         UPDATE jobs
         SET status=CASE WHEN attempts >= max_attempts THEN 'failed' ELSE 'queued' END,
-            finished_at=CASE WHEN attempts >= max_attempts THEN {ts} ELSE NULL END,
+            finished_at=CASE WHEN attempts >= max_attempts THEN CAST(:n AS TIMESTAMP) ELSE NULL END,
             error=:e, worker_id=NULL, lease_until=NULL
         WHERE id=:i{fence_sql}
     """), {"e": error, "n": _utcnow().isoformat(), **params})
@@ -230,7 +222,9 @@ def reclaim_orphans(conn: Connection, worker_id: str | None = None) -> int:
 def renew_lease(conn: Connection, job_id: int | None, lease_seconds: int | None = None) -> None:
     """Extend a running job's lease (heartbeat) so a long handler isn't reclaimed
     as an orphan. Self-commits on a fresh connection from the same engine so the
-    new lease_until is visible to reclaim_orphans immediately. No-op if job_id is None."""
+    new lease_until is visible to reclaim_orphans immediately.
+
+    """
     if job_id is None:
         return
     if lease_seconds is None:

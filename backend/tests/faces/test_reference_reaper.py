@@ -1,3 +1,4 @@
+import os
 """Reaper for abandoned (unattached) reference rows + their temp files/artifacts."""
 from datetime import datetime, timedelta, timezone
 
@@ -13,7 +14,7 @@ from framewise.media import reference_store
 def _setup(tmp_path):
     data = tmp_path / "data"
     data.mkdir()
-    eng = make_engine(f"sqlite:///{tmp_path / 'db.sqlite'}")
+    eng = make_engine(os.environ["FRAMEWISE_DATABASE_URL"])
     Base.metadata.create_all(eng)
     return data, make_session_factory(eng)
 

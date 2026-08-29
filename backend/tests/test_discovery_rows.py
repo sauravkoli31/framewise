@@ -1,3 +1,4 @@
+import os
 from sqlalchemy import select
 from framewise.db.session import make_engine, make_session_factory
 from framewise.db.models import Base, Source, Video, DetectionFrame, Face, Person, WatchHistory
@@ -5,7 +6,7 @@ from framewise.discovery.rows import recently_added, unwatched, same_folder, wit
 
 
 def _setup(tmp_path):
-    eng = make_engine(f"sqlite:///{tmp_path/'db.sqlite'}"); Base.metadata.create_all(eng)
+    eng = make_engine(os.environ["FRAMEWISE_DATABASE_URL"]); Base.metadata.create_all(eng)
     return make_session_factory(eng)
 
 
@@ -45,10 +46,10 @@ def test_same_folder_and_same_people(tmp_path):
         a = _video(s, s1, "a.mp4"); b = _video(s, s1, "b.mp4"); c = _video(s, s2, "c.mp4")
         fr = DetectionFrame(video_id=a.id, ts_seconds=1, image_sha="z"*64); s.add(fr); s.flush()
         p = Person(name="Mom"); s.add(p); s.flush()
-        s.add(Face(video_id=a.id, frame_id=fr.id, det_index=0, bbox="[]", det_score=0.9,
+        s.add(Face(video_id=a.id, frame_id=fr.id, det_index=0, bbox=[0.0, 0.0, 1.0, 1.0], det_score=0.9,
                    crop_sha="0"*64, quality_flags=0, aligned=True, person_id=p.id))
         fr2 = DetectionFrame(video_id=c.id, ts_seconds=1, image_sha="y"*64); s.add(fr2); s.flush()
-        s.add(Face(video_id=c.id, frame_id=fr2.id, det_index=0, bbox="[]", det_score=0.9,
+        s.add(Face(video_id=c.id, frame_id=fr2.id, det_index=0, bbox=[0.0, 0.0, 1.0, 1.0], det_score=0.9,
                    crop_sha="1"*64, quality_flags=0, aligned=True, person_id=p.id))
         s.commit()
         assert [v.id for v in same_folder(s, a.id)] == [b.id]            # same source, not self
@@ -95,21 +96,17 @@ def test_on_this_day_matches_monthday_excludes_others_and_null(tmp_path):
         assert miss.id not in ids and nul.id not in ids
 
 
-def test_on_this_day_stmt_compiles_on_both_dialects():
-    """Postgres has no strftime — the statement must swap in to_char there
-    (a verbatim strftime hard-500s the whole home feed under Postgres)."""
-    from sqlalchemy.dialects import postgresql, sqlite
+def test_on_this_day_stmt_uses_postgresql_to_char():
+    from sqlalchemy.dialects import postgresql
     from framewise.discovery.rows import _on_this_day_stmt
     d = datetime(2026, 6, 6, tzinfo=timezone.utc)
-    pg_sql = str(_on_this_day_stmt("postgresql", d, 24).compile(dialect=postgresql.dialect()))
+    pg_sql = str(_on_this_day_stmt(d, 24).compile(dialect=postgresql.dialect()))
     assert "strftime" not in pg_sql
     assert "to_char" in pg_sql
-    lite_sql = str(_on_this_day_stmt("sqlite", d, 24).compile(dialect=sqlite.dialect()))
-    assert "strftime" in lite_sql
 
 
 def test_feed_includes_on_this_day_row(tmp_path):
-    """End-to-end on SQLite: a video whose fs_created shares today's month-day
+    """A video whose fs_created shares today's month-day
     still surfaces in the assembled home feed's on_this_day row."""
     from framewise.discovery.rows import feed
     Session = _setup(tmp_path)
@@ -132,7 +129,7 @@ def test_with_same_people_ranks_by_shared_count(tmp_path):
         p1 = Person(name="P1"); p2 = Person(name="P2"); s.add_all([p1, p2]); s.flush()
         fr = DetectionFrame(video_id=anchor.id, ts_seconds=1, image_sha="z"*64); s.add(fr); s.flush()
         def face(vid, pid, idx):
-            return Face(video_id=vid, frame_id=fr.id, det_index=idx, bbox="[]", det_score=0.9,
+            return Face(video_id=vid, frame_id=fr.id, det_index=idx, bbox=[0.0, 0.0, 1.0, 1.0], det_score=0.9,
                         crop_sha=f"{idx:064d}", quality_flags=0, aligned=True, person_id=pid)
         s.add_all([face(anchor.id, p1.id, 1), face(anchor.id, p2.id, 2),
                    face(more.id, p1.id, 3), face(more.id, p2.id, 4),   # shares 2
@@ -148,9 +145,9 @@ def test_with_same_people_excludes_ignored_faces(tmp_path):
         anchor = _video(s, src, "a.mp4"); cand = _video(s, src, "c.mp4")
         p = Person(name="P"); s.add(p); s.flush()
         fr = DetectionFrame(video_id=anchor.id, ts_seconds=1, image_sha="z"*64); s.add(fr); s.flush()
-        s.add(Face(video_id=anchor.id, frame_id=fr.id, det_index=0, bbox="[]", det_score=0.9,
+        s.add(Face(video_id=anchor.id, frame_id=fr.id, det_index=0, bbox=[0.0, 0.0, 1.0, 1.0], det_score=0.9,
                    crop_sha="0"*64, quality_flags=0, aligned=True, person_id=p.id))
-        s.add(Face(video_id=cand.id, frame_id=fr.id, det_index=1, bbox="[]", det_score=0.9,
+        s.add(Face(video_id=cand.id, frame_id=fr.id, det_index=1, bbox=[0.0, 0.0, 1.0, 1.0], det_score=0.9,
                    crop_sha="1"*64, quality_flags=0, aligned=True, person_id=p.id, ignored=True))
         s.commit()
         assert cand.id not in [v.id for v in with_same_people(s, anchor.id)]  # ignored face -> no match

@@ -1,3 +1,4 @@
+import os
 """SAMPLE_FRAMES must be idempotent: a re-run for the same video (mtime rescan
 resets it to PENDING; a crash between the handler commit and q.complete replays
 the job on reclaim) must not accumulate duplicate PreviewFrame/DetectionFrame
@@ -15,7 +16,7 @@ import framewise.media.handlers as H
 
 
 def _setup(tmp_path):
-    eng = make_engine(f"sqlite:///{tmp_path / 'test.db'}")
+    eng = make_engine(os.environ["FRAMEWISE_DATABASE_URL"])
     Base.metadata.create_all(eng)
     return eng, make_session_factory(eng)
 
@@ -96,7 +97,7 @@ def test_rerun_clears_prior_faces_before_frames(tmp_path, monkeypatch):
     DETECT_FACES, so the video still carries the prior run's Face rows, and each
     Face.frame_id references a DetectionFrame row. Deleting DetectionFrame while
     those faces still point at it violates the faces.frame_id FK (enforced by
-    PRAGMA foreign_keys=ON), the txn rolls back, and the video is left FAILED.
+    PostgreSQL foreign-key enforcement), the txn rolls back, and the video is left FAILED.
     sample_frames_video must clear the video's Face rows first (as detect_faces
     does) so re-sampling succeeds and hands off to detection cleanly."""
     eng, Session = _setup(tmp_path)
@@ -115,7 +116,7 @@ def test_rerun_clears_prior_faces_before_frames(tmp_path, monkeypatch):
         fr = DetectionFrame(video_id=vid, ts_seconds=9.5, image_sha="ee" * 32)
         s.add(fr); s.flush()
         s.add(Face(video_id=vid, frame_id=fr.id, det_index=0,
-                   bbox="[0,0,1,1]", det_score=0.9, crop_sha="ff" * 32,
+                   bbox=[0.0, 0.0, 1.0, 1.0], det_score=0.9, crop_sha="ff" * 32,
                    quality_flags=0, aligned=True))
         s.commit()
 
@@ -157,9 +158,9 @@ def test_rerun_clears_faces_with_constraints(tmp_path, monkeypatch):
         vid = v.id
         fr = DetectionFrame(video_id=vid, ts_seconds=9.5, image_sha="ee" * 32)
         s.add(fr); s.flush()
-        f1 = Face(video_id=vid, frame_id=fr.id, det_index=0, bbox="[0,0,1,1]",
+        f1 = Face(video_id=vid, frame_id=fr.id, det_index=0, bbox=[0.0, 0.0, 1.0, 1.0],
                   det_score=0.9, crop_sha="f1" * 32, quality_flags=0, aligned=True)
-        f2 = Face(video_id=vid, frame_id=fr.id, det_index=1, bbox="[0,0,1,1]",
+        f2 = Face(video_id=vid, frame_id=fr.id, det_index=1, bbox=[0.0, 0.0, 1.0, 1.0],
                   det_score=0.9, crop_sha="f2" * 32, quality_flags=0, aligned=True)
         s.add_all([f1, f2]); s.flush()
         s.add(FaceConstraint(face_a=f1.id, face_b=f2.id, type="CANNOT"))
@@ -198,9 +199,9 @@ def test_rerun_only_affects_target_video(tmp_path, monkeypatch):
         fra = DetectionFrame(video_id=vaid, ts_seconds=9.5, image_sha="fra")
         frb = DetectionFrame(video_id=vbid, ts_seconds=9.5, image_sha="frb")
         s.add_all([fra, frb]); s.flush()
-        s.add(Face(video_id=vaid, frame_id=fra.id, det_index=0, bbox="[]",
+        s.add(Face(video_id=vaid, frame_id=fra.id, det_index=0, bbox=[0.0, 0.0, 1.0, 1.0],
                    det_score=0.9, crop_sha="ca", quality_flags=0, aligned=True))
-        s.add(Face(video_id=vbid, frame_id=frb.id, det_index=0, bbox="[]",
+        s.add(Face(video_id=vbid, frame_id=frb.id, det_index=0, bbox=[0.0, 0.0, 1.0, 1.0],
                    det_score=0.9, crop_sha="cb", quality_flags=0, aligned=True))
         s.commit()
 
@@ -238,7 +239,7 @@ def test_rerun_clears_cluster_and_person_assigned_faces(tmp_path, monkeypatch):
         c = FaceCluster(person_id=p.id, size=1, status="named", version=1)
         s.add(c); s.flush()
         pid, cid = p.id, c.id
-        s.add(Face(video_id=vid, frame_id=fr.id, det_index=0, bbox="[]", det_score=0.9,
+        s.add(Face(video_id=vid, frame_id=fr.id, det_index=0, bbox=[0.0, 0.0, 1.0, 1.0], det_score=0.9,
                    crop_sha="c", quality_flags=0, aligned=True, cluster_id=cid, person_id=pid))
         s.commit()
 

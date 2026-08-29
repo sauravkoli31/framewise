@@ -1,3 +1,4 @@
+import os
 import numpy as np
 import pytest
 from sqlalchemy import select, func
@@ -6,7 +7,7 @@ from framewise.db.models import (
     Base, Source, Video, DetectionFrame, Face, Person, FaceCluster,
     PersonReference, ActionLog,
 )
-from framewise.contracts.embeddings import pack_embedding, l2_normalize
+from framewise.contracts.embeddings import embedding_vector, l2_normalize
 from framewise.faces.review import (
     create_person_from_reference, attach_reference, undo, ReviewError,
 )
@@ -26,8 +27,8 @@ def _mk_cluster(s, v_id, fr_id, n, base_axis):
     e = np.zeros(512, dtype=np.float32); e[base_axis] = 1.0; e = l2_normalize(e)
     for i in range(n):
         s.add(Face(video_id=v_id, frame_id=fr_id, det_index=(base_axis * 100 + i),
-                   bbox="[]", det_score=0.9, crop_sha=f"{base_axis * 100 + i:064d}",
-                   embedding=pack_embedding(e), quality_flags=0, aligned=True,
+                   bbox=[0.0, 0.0, 1.0, 1.0], det_score=0.9, crop_sha=f"{base_axis * 100 + i:064d}",
+                   embedding=embedding_vector(e), quality_flags=0, aligned=True,
                    person_id=None, cluster_id=c.id))
     s.flush(); return c
 
@@ -39,7 +40,7 @@ def _mk_reference(s, status="ready", crop_sha="ref" + "0" * 61):
 
 
 def _engine(tmp_path):
-    eng = make_engine(f"sqlite:///{tmp_path / 'db.sqlite'}")
+    eng = make_engine(os.environ["FRAMEWISE_DATABASE_URL"])
     Base.metadata.create_all(eng)
     return make_session_factory(eng)
 

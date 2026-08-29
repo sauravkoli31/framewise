@@ -1,19 +1,20 @@
+import os
 import numpy as np
 from framewise.db.session import make_engine, make_session_factory
 from framewise.db.models import (Base, Source, Video, DetectionFrame, Face,
                                  FaceCluster, Person)
-from framewise.contracts.embeddings import pack_embedding, l2_normalize
+from framewise.contracts.embeddings import embedding_vector, l2_normalize
 from framewise.faces.suggest import cluster_suggestions, _confidence, _contains_name
 
 
 def _setup(tmp_path):
-    eng = make_engine(f"sqlite:///{tmp_path/'db.sqlite'}"); Base.metadata.create_all(eng)
+    eng = make_engine(os.environ["FRAMEWISE_DATABASE_URL"]); Base.metadata.create_all(eng)
     return make_session_factory(eng)
 
 
 def _face(s, v, fr, idx, emb, person_id=None, cluster_id=None, locked=False, flags=0):
-    f = Face(video_id=v, frame_id=fr, det_index=idx, bbox="[]", det_score=0.9,
-             crop_sha=f"{idx:064d}", embedding=pack_embedding(emb), quality_flags=flags,
+    f = Face(video_id=v, frame_id=fr, det_index=idx, bbox=[0.0, 0.0, 1.0, 1.0], det_score=0.9,
+             crop_sha=f"{idx:064d}", embedding=embedding_vector(emb), quality_flags=flags,
              aligned=True, person_id=person_id, cluster_id=cluster_id, locked=locked)
     s.add(f); s.flush(); return f
 
@@ -48,7 +49,7 @@ def test_suggests_confirmed_person_and_skips_provisional(tmp_path):
             _face(s, v.id, fr.id, i, otherv, person_id=prov.id, locked=False)
         # Unreviewed cluster whose centroid == momv
         c = FaceCluster(size=2, status="unreviewed", version=1,
-                        centroid=pack_embedding(momv)); s.add(c); s.flush()
+                        centroid=embedding_vector(momv)); s.add(c); s.flush()
         s.commit()
         out = cluster_suggestions(s, [c.id])
         assert [g["person_id"] for g in out[c.id]] == [mom.id]
@@ -91,7 +92,7 @@ def test_path_name_corroborates_face_candidate_with_separator_normalization(tmp_
             _face(s, known_video.id, known_frame.id, i, embedding,
                   person_id=person.id, locked=True)
         cluster = FaceCluster(size=2, status="unreviewed", version=1,
-                              centroid=pack_embedding(embedding))
+                              centroid=embedding_vector(embedding))
         s.add(cluster); s.flush()
         _face(s, cluster_video.id, cluster_frame.id, 10, embedding,
               cluster_id=cluster.id)
@@ -136,7 +137,7 @@ def test_path_name_promotes_a_face_candidate_within_its_confidence_band(tmp_path
         centroid[0], centroid[1] = 0.41, 0.39
         centroid[2] = np.sqrt(1.0 - 0.41 ** 2 - 0.39 ** 2)
         cluster = FaceCluster(size=1, status="unreviewed", version=1,
-                              centroid=pack_embedding(centroid))
+                              centroid=embedding_vector(centroid))
         s.add(cluster); s.flush()
         _face(s, cluster_video.id, cluster_frame.id, 10, centroid,
               cluster_id=cluster.id)
@@ -182,7 +183,7 @@ def test_path_name_does_not_cross_the_face_confidence_band(tmp_path):
         centroid[0], centroid[1] = 0.40, 0.37
         centroid[2] = np.sqrt(1.0 - 0.40 ** 2 - 0.37 ** 2)
         cluster = FaceCluster(size=1, status="unreviewed", version=1,
-                              centroid=pack_embedding(centroid))
+                              centroid=embedding_vector(centroid))
         s.add(cluster); s.flush()
         _face(s, cluster_video.id, cluster_frame.id, 10, centroid,
               cluster_id=cluster.id)
@@ -214,7 +215,7 @@ def test_path_outside_configured_source_root_adds_no_evidence(tmp_path):
             _face(s, video.id, frame.id, i, embedding,
                   person_id=person.id, locked=True)
         cluster = FaceCluster(size=1, status="unreviewed", version=1,
-                              centroid=pack_embedding(embedding))
+                              centroid=embedding_vector(embedding))
         s.add(cluster); s.flush()
         _face(s, video.id, frame.id, 10, embedding, cluster_id=cluster.id)
         s.commit()
@@ -229,7 +230,7 @@ def test_no_confirmed_people_yields_empty(tmp_path):
         v, fr = _scaffold(s)
         momv = l2_normalize(np.array([1.0] + [0.0]*511, dtype=np.float32))
         c = FaceCluster(size=2, status="unreviewed", version=1,
-                        centroid=pack_embedding(momv)); s.add(c); s.flush()
+                        centroid=embedding_vector(momv)); s.add(c); s.flush()
         s.commit()
         assert cluster_suggestions(s, [c.id]) == {c.id: []}
 
@@ -275,7 +276,7 @@ def test_ranks_multiple_confirmed_people_by_score_and_caps_top_k(tmp_path):
         # centroid mostly along axis0, partly axis1, nothing on axis2
         blend = l2_normalize(axis(0) * 0.9 + axis(1) * 0.4)
         c = FaceCluster(size=2, status="unreviewed", version=1,
-                        centroid=pack_embedding(blend)); s.add(c); s.flush()
+                        centroid=embedding_vector(blend)); s.add(c); s.flush()
         s.commit()
         out = cluster_suggestions(s, [c.id], top_k=2)
         result = out[c.id]

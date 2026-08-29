@@ -62,7 +62,7 @@ def test_hardware_remote_unreachable(monkeypatch, tmp_path):
     from framewise.db.session import make_engine, make_session_factory
     from framewise.api.deps import get_engine
     get_engine.cache_clear()
-    eng = make_engine(f"sqlite:///{tmp_path / 'data' / 'framewise.sqlite'}")  # default path
+    eng = make_engine(f"retired embedded database:///{tmp_path / 'data' / 'framewise.retired embedded database'}")  # default path
     # ensure schema + remote mode row
     import os
     os.makedirs(tmp_path / "data", exist_ok=True)
@@ -73,7 +73,7 @@ def test_hardware_remote_unreachable(monkeypatch, tmp_path):
     body = c.get("/api/system/hardware").json()["data"]
     assert body["mode"] == "remote" and body["health"] == "unreachable"
 ```
-(Note: the second test depends on the app using the data-dir DB at `<DATA_DIR>/framewise.sqlite`. If `get_engine`'s DB path differs, adapt the engine path to match `framewise.api.deps.get_engine` so the `AppConfig` row is visible to the request. The essential assertion is mode=remote → health=unreachable for a dead URL.)
+(Note: the second test depends on the app using the data-dir DB at `<DATA_DIR>/framewise.retired embedded database`. If `get_engine`'s DB path differs, adapt the engine path to match `framewise.api.deps.get_engine` so the `AppConfig` row is visible to the request. The essential assertion is mode=remote → health=unreachable for a dead URL.)
 
 - [ ] **Step 2: Run → FAIL**
 

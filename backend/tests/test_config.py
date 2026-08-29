@@ -15,12 +15,39 @@ def test_source_roots_are_realpathed_and_listed(tmp_path, monkeypatch):
     assert all(isinstance(p, Path) and p.is_absolute() for p in s.source_roots)
 
 
+def test_source_roots_use_platform_path_separator(tmp_path, monkeypatch):
+    """Windows uses ``;`` so drive-letter colons remain part of each path."""
+    first = tmp_path / "first"
+    second = tmp_path / "second"
+    first.mkdir()
+    second.mkdir()
+    monkeypatch.setattr(os, "pathsep", ";")
+    monkeypatch.setenv("FRAMEWISE_SOURCE_ROOTS", f"{first};{second}")
+
+    assert Settings().source_roots == [first.resolve(), second.resolve()]
+
+
 def test_defaults(monkeypatch):
     monkeypatch.delenv("FRAMEWISE_SOURCE_ROOTS", raising=False)
     s = Settings()
     assert s.bind_host == "127.0.0.1"
     assert s.source_roots == []
     assert s.password_hash is None
+
+
+def test_model_root_defaults_under_data_dir(monkeypatch, tmp_path):
+    data = tmp_path / "data"
+    monkeypatch.setenv("FRAMEWISE_DATA_DIR", str(data))
+    monkeypatch.delenv("FRAMEWISE_MODEL_ROOT", raising=False)
+
+    assert Settings().model_root == data / "models"
+
+
+def test_model_root_can_be_overridden(monkeypatch, tmp_path):
+    model_root = tmp_path / "model-cache"
+    monkeypatch.setenv("FRAMEWISE_MODEL_ROOT", str(model_root))
+
+    assert Settings().model_root == model_root
 
 
 # --- issue #30: previously-scattered os.environ reads now live on Settings --
@@ -94,7 +121,7 @@ def test_run_once_and_renew_lease_share_settings_job_lease_seconds(monkeypatch, 
 
     monkeypatch.setenv("FRAMEWISE_JOB_LEASE_SECONDS", "55")
 
-    eng = make_engine(f"sqlite:///{tmp_path / 'run_once.sqlite'}")
+    eng = make_engine(os.environ["FRAMEWISE_DATABASE_URL"])
     Base.metadata.create_all(eng)
     Session = make_session_factory(eng)
     with Session() as s:
@@ -110,11 +137,11 @@ def test_run_once_and_renew_lease_share_settings_job_lease_seconds(monkeypatch, 
             text("SELECT lease_until FROM jobs WHERE id=:i"), {"i": job_id}
         ).scalar_one()
 
-    delta = (datetime.fromisoformat(lease_until) - before).total_seconds()
+    delta = (lease_until - before.replace(tzinfo=None)).total_seconds()
     assert 50 <= delta <= 60, f"expected ~55s lease (not the old 1200s default), got {delta}s"
 
     # jobs.queue.renew_lease resolves the SAME setting when unset.
-    eng2 = make_engine(f"sqlite:///{tmp_path / 'renew_lease.sqlite'}")
+    eng2 = make_engine(os.environ["FRAMEWISE_DATABASE_URL"])
     Base.metadata.create_all(eng2)
     Session2 = make_session_factory(eng2)
     with Session2() as s:
@@ -130,5 +157,5 @@ def test_run_once_and_renew_lease_share_settings_job_lease_seconds(monkeypatch, 
             text("SELECT lease_until FROM jobs WHERE id=:i"), {"i": job2_id}
         ).scalar_one()
 
-    delta2 = (datetime.fromisoformat(lease_until2) - before2).total_seconds()
+    delta2 = (lease_until2 - before2.replace(tzinfo=None)).total_seconds()
     assert 50 <= delta2 <= 60, f"expected ~55s lease (not the old 1200s default), got {delta2}s"

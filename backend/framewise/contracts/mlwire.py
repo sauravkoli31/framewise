@@ -12,7 +12,7 @@ Import-light by design (it is a low contracts-layer module): only base64 +
 pydantic + numpy + the sibling embedding/enum contracts. It deliberately never
 imports cv2 / insightface / torch, so JPEG (de)coding of the aligned crop stays
 on the callers (which already hold cv2); this module handles only the base64 and
-embedding pack/unpack conversions. ``wire_to_face`` builds the internal
+embedding numeric conversions. ``wire_to_face`` builds the internal
 ``FaceResult`` via a lazily-imported symbol so importing this module never drags
 in the heavy face pipeline.
 """
@@ -24,7 +24,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 from pydantic import BaseModel, ConfigDict, Field
 
-from framewise.contracts.embeddings import pack_embedding, unpack_embedding
+from framewise.contracts.embeddings import embedding_array
 from framewise.contracts.enums import QualityFlag
 
 if TYPE_CHECKING:
@@ -47,7 +47,7 @@ class WireFace(BaseModel):
     det_score: float
     landmarks: list[list[float]]
     flags: int
-    embedding_b64: str = Field(alias="embedding")
+    embedding: list[float]
     aligned_crop_b64: str = Field(alias="aligned_crop")
 
 
@@ -64,7 +64,7 @@ def face_to_wire(face, aligned_jpeg: bytes) -> WireFace:
 
     Mirrors the legacy ``_face_json`` encoding exactly: ``bbox`` / ``landmarks``
     as python floats, ``flags`` as ``int``, ``embedding`` as
-    ``base64(pack_embedding(...))``, ``aligned_crop`` as ``base64(jpeg-bytes)``.
+    a numeric float list, and ``aligned_crop`` as ``base64(jpeg-bytes)``.
     Passing ``b""`` (a failed ``cv2.imencode`` on the caller's side) yields
     ``""`` — identical to the old behavior.
     """
@@ -73,7 +73,7 @@ def face_to_wire(face, aligned_jpeg: bytes) -> WireFace:
         det_score=float(face.det_score),
         landmarks=[[float(x) for x in pt] for pt in face.landmarks],
         flags=int(face.flags),
-        embedding_b64=base64.b64encode(pack_embedding(face.embedding)).decode(),
+        embedding=embedding_array(face.embedding).tolist(),
         aligned_crop_b64=base64.b64encode(aligned_jpeg).decode(),
     )
 
@@ -111,6 +111,6 @@ def wire_to_face(wire: WireFace, aligned: np.ndarray) -> "FaceResult":
         det_score=float(wire.det_score),
         landmarks=np.asarray(wire.landmarks, np.float32),
         aligned=aligned,
-        embedding=unpack_embedding(base64.b64decode(wire.embedding_b64)),
+        embedding=embedding_array(wire.embedding),
         flags=QualityFlag(int(wire.flags)),
     )

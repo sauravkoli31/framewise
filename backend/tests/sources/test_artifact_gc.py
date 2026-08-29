@@ -31,7 +31,7 @@ from framewise.sources.artifact_gc import sweep_orphan_artifacts
 
 
 def _session(tmp_path):
-    eng = make_engine(f"sqlite:///{tmp_path/'db.sqlite'}")
+    eng = make_engine(os.environ["FRAMEWISE_DATABASE_URL"])
     Base.metadata.create_all(eng)
     return make_session_factory(eng)
 
@@ -74,7 +74,7 @@ def _seed_source_with_face(s, crop_sha: str, *, status: str = "idle") -> int:
     s.add(v); s.flush()
     fr = DetectionFrame(video_id=v.id, ts_seconds=1, image_sha="d" * 64)
     s.add(fr); s.flush()
-    s.add(Face(video_id=v.id, frame_id=fr.id, det_index=0, bbox="[]",
+    s.add(Face(video_id=v.id, frame_id=fr.id, det_index=0, bbox=[0.0, 0.0, 1.0, 1.0],
                det_score=0.9, crop_sha=crop_sha, quality_flags=0, aligned=True))
     s.flush()
     return src.id
@@ -242,7 +242,7 @@ def test_cap_respected(tmp_path):
 def test_orphan_query_chunked_over_large_candidate_set(tmp_path):
     """FIX 1: a kind dir with more on-disk shas than one orphan-query batch must be
     swept by CHUNKING the candidate set into per-batch orphan_shas calls (never one
-    giant IN-bind that overflows SQLite's variable limit). The referenced sha (kept
+    giant IN-bind that overflows legacy database's variable limit). The referenced sha (kept
     alive by a surviving Face row) is NEVER returned/unlinked even though it lives in
     a *different* batch from most orphans, and orphans across batches ARE reclaimed.
     """

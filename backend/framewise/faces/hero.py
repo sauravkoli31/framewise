@@ -40,7 +40,7 @@ _MISS = object()   # sentinel so a cached None (unreadable frame) is distinct fr
 
 
 def _bbox_area(face: Face) -> float:
-    x1, y1, x2, y2 = json.loads(face.bbox)
+    x1, y1, x2, y2 = face.bbox
     return max(0.0, x2 - x1) * max(0.0, y2 - y1)
 
 
@@ -175,7 +175,7 @@ def pick_hero(s: Session, cluster: FaceCluster, *,
         img = _decode_detection(fr.image_sha, image_cache)
         if img is None:
             continue   # purged/unreadable frame -> next candidate (spec failure chain)
-        enc = _encode_crop(img, json.loads(f.bbox))
+        enc = _encode_crop(img, f.bbox)
         if enc is None:
             continue
         sharp, raw = enc
@@ -199,7 +199,7 @@ def compute_cluster_heroes(s: Session,
 
     ``commit_every`` (if given) commits every N processed clusters so a long
     hero-I/O pass doesn't hold the backend's write lock for its whole duration
-    (issue #7: on SQLite the reserved write lock would otherwise starve other
+    (issue #7: on legacy database the reserved write lock would otherwise starve other
     jobs). Off by default (None) so existing callers are unchanged; the caller
     owns the final commit for any tail heroes after the last N boundary. Clusters
     are materialized up front so committing mid-pass can't invalidate the cursor.

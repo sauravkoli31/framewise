@@ -1,4 +1,3 @@
-import os
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
@@ -8,18 +7,11 @@ from framewise.db.models import Base
 from framewise.jobs import queue as q
 from framewise.contracts.enums import JobType
 
-PG = os.environ.get("FRAMEWISE_TEST_DATABASE_URL")
-pytestmark = pytest.mark.skipif(not PG, reason="no FRAMEWISE_TEST_DATABASE_URL (Postgres)")
-
-
 @pytest.fixture()
-def pg_engine():
-    eng = make_engine(PG)
-    # clean slate for this test's tables
-    Base.metadata.drop_all(eng)
+def pg_engine(test_schema_url):
+    eng = make_engine(test_schema_url)
     Base.metadata.create_all(eng)
     yield eng
-    Base.metadata.drop_all(eng)
     eng.dispose()
 
 
@@ -51,7 +43,7 @@ def test_concurrent_claims_are_disjoint_under_skip_locked(pg_engine):
 
 def test_full_queue_lifecycle_on_postgres(pg_engine):
     # Every queue op must run on Postgres, not just claim_next. This guards the
-    # raw-SQL timestamp/param hazards that SQLite tolerates but PG does not:
+    # raw-SQL timestamp/param hazards that legacy database tolerates but PG does not:
     #   - reclaim_orphans periodic call (NULL :wid -> AmbiguousParameter)
     #   - fail()'s `finished_at = CASE WHEN ... THEN :ts` (text->timestamp in CASE)
     Session = make_session_factory(pg_engine)

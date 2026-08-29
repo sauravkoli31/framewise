@@ -13,12 +13,13 @@ called) and pass after.
 from __future__ import annotations
 
 import json
+import os
 
 import numpy as np
 from sqlalchemy import select
 
 import framewise.faces.handlers as FH
-from framewise.contracts.embeddings import l2_normalize, pack_embedding
+from framewise.contracts.embeddings import l2_normalize, embedding_vector
 from framewise.contracts.paths import ArtifactKind, artifact_path
 from framewise.db.models import (
     Base, DetectionFrame, Face, FaceCluster, Person, PersonReference,
@@ -75,7 +76,7 @@ def test_recluster_job_renews_lease(tmp_path, monkeypatch):
     monkeypatch.setattr(q, "renew_lease",
                         lambda conn, job_id, *a, **k: calls.append(job_id))
 
-    eng = make_engine(f"sqlite:///{tmp_path / 'db.sqlite'}")
+    eng = make_engine(os.environ["FRAMEWISE_DATABASE_URL"])
     Base.metadata.create_all(eng)
     Session = make_session_factory(eng)
 
@@ -94,13 +95,13 @@ def test_recluster_job_renews_lease(tmp_path, monkeypatch):
         fr_b = DetectionFrame(video_id=v.id, ts_seconds=1.0, image_sha=sha_b)
         s.add_all([fr_a, fr_b]); s.flush()
         s.add(Face(video_id=v.id, frame_id=fr_a.id, det_index=0,
-                   bbox=json.dumps([10.0, 10.0, 110.0, 110.0]), det_score=0.9,
+                   bbox=[10.0, 10.0, 110.0, 110.0], det_score=0.9,
                    crop_sha="b" * 64, quality_flags=0, aligned=True,
-                   embedding=pack_embedding(emb_a)))
+                   embedding=embedding_vector(emb_a)))
         s.add(Face(video_id=v.id, frame_id=fr_b.id, det_index=0,
-                   bbox=json.dumps([10.0, 10.0, 110.0, 110.0]), det_score=0.85,
+                   bbox=[10.0, 10.0, 110.0, 110.0], det_score=0.85,
                    crop_sha="c" * 64, quality_flags=0, aligned=True,
-                   embedding=pack_embedding(emb_b)))
+                   embedding=embedding_vector(emb_b)))
         s.commit()
 
     with eng.connect() as conn:
@@ -128,7 +129,7 @@ def test_recluster_job_noop_heartbeat_without_job_id(tmp_path, monkeypatch):
     monkeypatch.setattr(FH, "DATA_DIR", data)
     monkeypatch.setattr(FH, "_LEASE_HEARTBEAT_SECS", -1.0, raising=False)
 
-    eng = make_engine("sqlite:///:memory:")
+    eng = make_engine(os.environ["FRAMEWISE_DATABASE_URL"])
     Base.metadata.create_all(eng)
     with eng.connect() as conn:
         # ctx has no "job_id": must complete without error.
@@ -153,7 +154,7 @@ def test_match_reference_renews_lease(tmp_path, monkeypatch):
     monkeypatch.setattr(q, "renew_lease",
                         lambda conn, job_id, *a, **k: calls.append(job_id))
 
-    eng = make_engine(f"sqlite:///{tmp_path / 'db.sqlite'}")
+    eng = make_engine(os.environ["FRAMEWISE_DATABASE_URL"])
     Base.metadata.create_all(eng)
     Session = make_session_factory(eng)
 
@@ -166,11 +167,11 @@ def test_match_reference_renews_lease(tmp_path, monkeypatch):
         s.add(fr); s.flush()
         person = Person(name="A"); s.add(person); s.flush()
         ref = PersonReference(person_id=person.id, status="ready",
-                              embedding=pack_embedding(qv)); s.add(ref); s.flush()
+                              embedding=embedding_vector(qv)); s.add(ref); s.flush()
         for i in range(3):
-            s.add(Face(video_id=v.id, frame_id=fr.id, det_index=i, bbox="[]",
+            s.add(Face(video_id=v.id, frame_id=fr.id, det_index=i, bbox=[0.0, 0.0, 1.0, 1.0],
                        det_score=0.9, crop_sha=f"crop{i:059d}",
-                       embedding=pack_embedding(qv), quality_flags=0, aligned=True))
+                       embedding=embedding_vector(qv), quality_flags=0, aligned=True))
         search = ReferenceSearch(person_id=person.id,
                                  reference_ids=json.dumps([ref.id]),
                                  status="pending"); s.add(search); s.flush()

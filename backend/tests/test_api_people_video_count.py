@@ -4,7 +4,7 @@ from framewise.api.app import create_app
 from framewise.api.deps import get_engine
 from framewise.db.models import Base, Source, Video, DetectionFrame, Face, Person
 from framewise.db.session import make_session_factory
-from framewise.contracts.embeddings import pack_embedding, l2_normalize
+from framewise.contracts.embeddings import embedding_vector, l2_normalize
 
 
 def _client(monkeypatch, tmp_path):
@@ -35,8 +35,8 @@ def test_people_reports_distinct_video_count(monkeypatch, tmp_path):
         v1, f1 = vid("a.mp4"); v2, f2 = vid("b.mp4")
         # 3 faces but across only 2 distinct videos
         for (v, fr, i) in [(v1, f1, 0), (v1, f1, 1), (v2, f2, 0)]:
-            s.add(Face(video_id=v.id, frame_id=fr.id, det_index=i, bbox="[]", det_score=0.9,
-                       crop_sha=f"{v.id}{i:063d}", embedding=pack_embedding(e),
+            s.add(Face(video_id=v.id, frame_id=fr.id, det_index=i, bbox=[0.0, 0.0, 1.0, 1.0], det_score=0.9,
+                       crop_sha=f"{v.id}{i:063d}", embedding=embedding_vector(e),
                        quality_flags=0, aligned=True, person_id=p.id, locked=True))
         s.commit()
 

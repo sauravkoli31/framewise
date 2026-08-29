@@ -1,19 +1,20 @@
+import os
 import numpy as np
 from sqlalchemy import select
 from framewise.db.session import make_engine, make_session_factory
 from framewise.db.models import Base, Source, Video, DetectionFrame, Face, Person
-from framewise.contracts.embeddings import pack_embedding, l2_normalize
+from framewise.contracts.embeddings import embedding_vector, l2_normalize
 from framewise.faces.cluster import assign_online
 
 
 def _setup(tmp_path):
-    eng = make_engine(f"sqlite:///{tmp_path/'db.sqlite'}"); Base.metadata.create_all(eng)
+    eng = make_engine(os.environ["FRAMEWISE_DATABASE_URL"]); Base.metadata.create_all(eng)
     return eng, make_session_factory(eng)
 
 
 def _add_face(s, v, fr, idx, emb, person_id=None, flags=0):
-    f = Face(video_id=v, frame_id=fr, det_index=idx, bbox="[]", det_score=0.9,
-             crop_sha=f"{idx:064d}", embedding=pack_embedding(emb), quality_flags=flags,
+    f = Face(video_id=v, frame_id=fr, det_index=idx, bbox=[0.0, 0.0, 1.0, 1.0], det_score=0.9,
+             crop_sha=f"{idx:064d}", embedding=embedding_vector(emb), quality_flags=flags,
              aligned=True, person_id=person_id)
     s.add(f); s.flush(); return f
 

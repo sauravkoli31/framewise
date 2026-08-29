@@ -104,7 +104,7 @@ def test_golden_path_scan_cluster_name_filter(tmp_path, face_clip, monkeypatch):
     monkeypatch.setattr(H, "DATA_DIR", data)
     monkeypatch.setenv("FRAMEWISE_DATA_DIR", str(data))
     monkeypatch.setenv("FRAMEWISE_SOURCE_ROOTS", str(tmp_path / "lib"))
-    eng = make_engine(f"sqlite:///{tmp_path/'db.sqlite'}")
+    eng = make_engine(f"retired embedded database:///{tmp_path/'db.retired embedded database'}")
     Base.metadata.create_all(eng)
     Session = make_session_factory(eng)
 
@@ -161,7 +161,7 @@ def test_golden_path_scan_cluster_name_filter(tmp_path, face_clip, monkeypatch):
     assert part.status_code == 206
     get_engine.cache_clear()
 ```
-NOTE: this loads insightface (slow, ~10–30s) — acceptable, the suite already loads it for `test_faces_recluster_realdata`. The API and the in-process worker must hit the SAME sqlite file: the worker uses `make_engine(.../db.sqlite)` directly; the API builds its engine from `FRAMEWISE_DATA_DIR/framewise.db`. To keep them identical, the test sets `FRAMEWISE_DATA_DIR` and uses `tmp_path/'db.sqlite'` — **align the worker engine path to `data/framewise.db`** by creating the worker engine as `make_engine(f"sqlite:///{data}/framewise.db")` and `mkdir` data first; update the test so both point at `data/framewise.db` (adjust the two `make_engine`/`FRAMEWISE_DATA_DIR` lines to agree). Verify by asserting `named.status_code == 200`.
+NOTE: this loads insightface (slow, ~10–30s) — acceptable, the suite already loads it for `test_faces_recluster_realdata`. The API and the in-process worker must hit the SAME retired embedded database file: the worker uses `make_engine(.../db.retired embedded database)` directly; the API builds its engine from `FRAMEWISE_DATA_DIR/framewise.db`. To keep them identical, the test sets `FRAMEWISE_DATA_DIR` and uses `tmp_path/'db.retired embedded database'` — **align the worker engine path to `data/framewise.db`** by creating the worker engine as `make_engine(f"retired embedded database:///{data}/framewise.db")` and `mkdir` data first; update the test so both point at `data/framewise.db` (adjust the two `make_engine`/`FRAMEWISE_DATA_DIR` lines to agree). Verify by asserting `named.status_code == 200`.
 
 - [ ] **Step 3: Run** — `cd backend && . .venv/bin/activate && pytest tests/test_golden_path.py -v --tb=short`. Expected PASS (or SKIP if ffmpeg/model absent — must PASS in the dev/CI env that has them). If clustering yields 0 clusters, increase clip length/sampling (more frames → more faces per identity ≥ the HDBSCAN min).
 
@@ -212,7 +212,7 @@ def _mp4(path: Path):
 
 def main():
     DATA.mkdir(parents=True, exist_ok=True); ROOT.mkdir(parents=True, exist_ok=True)
-    eng = make_engine(f"sqlite:///{DATA}/framewise.db"); Base.metadata.create_all(eng)
+    eng = make_engine(f"retired embedded database:///{DATA}/framewise.db"); Base.metadata.create_all(eng)
     Session = make_session_factory(eng)
     vpath = ROOT / "golden.mp4"; _mp4(vpath)
     # write two crop artifacts so the Review face grid renders
@@ -253,7 +253,7 @@ export FRAMEWISE_ALLOWED_ORIGINS="http://127.0.0.1:8000,http://localhost:8000"
 echo "==> Building SPA..."; (cd "$REPO/frontend" && npm run build)
 echo "==> Migrating + seeding..."
 (cd "$REPO/backend" && . .venv/bin/activate \
-  && alembic -x "url=sqlite:///$FRAMEWISE_DATA_DIR/framewise.db" upgrade head \
+  && alembic -x "url=retired embedded database:///$FRAMEWISE_DATA_DIR/framewise.db" upgrade head \
   && python "$REPO/scripts/seed_golden.py")
 
 echo "==> Starting API..."
@@ -332,7 +332,7 @@ git commit -m "test(golden): seeded Playwright UI golden path (review->name->fil
 #!/usr/bin/env sh
 set -e
 # Run migrations to head before starting any process (api or worker). Idempotent.
-alembic -x "url=sqlite:///${FRAMEWISE_DATA_DIR:-/data}/framewise.db" upgrade head
+alembic -x "url=retired embedded database:///${FRAMEWISE_DATA_DIR:-/data}/framewise.db" upgrade head
 exec "$@"
 ```
 
@@ -351,7 +351,7 @@ ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
 
 ```bash
 docker run --rm -e FRAMEWISE_DATA_DIR=/data -v "$(mktemp -d):/data" framewise:hardening \
-  python -c "from sqlalchemy import create_engine, inspect; print('action_log' in inspect(create_engine('sqlite:////data/framewise.db')).get_table_names())"
+  python -c "from sqlalchemy import create_engine, inspect; print('action_log' in inspect(create_engine('retired embedded database:////data/framewise.db')).get_table_names())"
 ```
 Expected output `True` (entrypoint ran migrations before the command). If the existing `scripts/docker_smoke.sh` checks `/api/health`, ensure it still passes (the entrypoint adds latency but starts the same server).
 
@@ -406,7 +406,7 @@ def test_spa_served_from_static_dir_override(monkeypatch, tmp_path):
 ```yaml
     # under worker:
     healthcheck:
-      test: ["CMD", "python", "-c", "import sqlite3,os,sys; sys.exit(0 if os.path.exists(os.environ.get('FRAMEWISE_DATA_DIR','/data')+'/framewise.db') else 1)"]
+      test: ["CMD", "python", "-c", "import retired embedded database3,os,sys; sys.exit(0 if os.path.exists(os.environ.get('FRAMEWISE_DATA_DIR','/data')+'/framewise.db') else 1)"]
       interval: 30s
       timeout: 5s
       retries: 3

@@ -46,7 +46,7 @@ def _seed_multi_cluster(eng):
 
         def mkface(cluster, vi, score, sha):
             v, fr = vids[vi], frs[vi]
-            f = Face(video_id=v.id, frame_id=fr.id, det_index=di[v.id], bbox="[]",
+            f = Face(video_id=v.id, frame_id=fr.id, det_index=di[v.id], bbox=[0.0, 0.0, 1.0, 1.0],
                      det_score=score, crop_sha=sha, quality_flags=0, aligned=True,
                      cluster_id=cluster.id)
             di[v.id] += 1
@@ -131,7 +131,7 @@ def test_review_list_includes_sample_crops(monkeypatch, tmp_path):
             c = FaceCluster(size=3, status="unreviewed", version=1); s.add(c); s.flush()
             fids = []
             for i in range(3):
-                f = Face(video_id=v.id, frame_id=fr.id, det_index=i, bbox="[]", det_score=0.9 - i*0.1,
+                f = Face(video_id=v.id, frame_id=fr.id, det_index=i, bbox=[0.0, 0.0, 1.0, 1.0], det_score=0.9 - i*0.1,
                          crop_sha=f"{i:064d}", quality_flags=0, aligned=True, cluster_id=c.id)
                 s.add(f); s.flush(); fids.append(f.id)
             c.medoid_face_ids = json.dumps([fids[1]])
@@ -153,7 +153,7 @@ def test_sample_crops_dedup_when_medoid_is_top_scoring(monkeypatch, tmp_path):
             c = FaceCluster(size=3, status="unreviewed", version=1); s.add(c); s.flush()
             top = None
             for i in range(3):
-                f = Face(video_id=v.id, frame_id=fr.id, det_index=i, bbox="[]", det_score=0.9 - i*0.1,
+                f = Face(video_id=v.id, frame_id=fr.id, det_index=i, bbox=[0.0, 0.0, 1.0, 1.0], det_score=0.9 - i*0.1,
                          crop_sha=f"{i:064d}", quality_flags=0, aligned=True, cluster_id=c.id)
                 s.add(f); s.flush()
                 if i == 0:
@@ -174,11 +174,11 @@ def test_sample_crops_excludes_cross_cluster_medoid(monkeypatch, tmp_path):
             v = Video(source_id=src.id, abs_path="/a", content_hash="h", filename="a"); s.add(v); s.flush()
             fr = DetectionFrame(video_id=v.id, ts_seconds=1, image_sha="z"*64); s.add(fr); s.flush()
             other = FaceCluster(size=1, status="unreviewed", version=1); s.add(other); s.flush()
-            of = Face(video_id=v.id, frame_id=fr.id, det_index=9, bbox="[]", det_score=0.99,
+            of = Face(video_id=v.id, frame_id=fr.id, det_index=9, bbox=[0.0, 0.0, 1.0, 1.0], det_score=0.99,
                       crop_sha="f"*64, quality_flags=0, aligned=True, cluster_id=other.id)
             s.add(of); s.flush()
             c = FaceCluster(size=1, status="unreviewed", version=1); s.add(c); s.flush()
-            own = Face(video_id=v.id, frame_id=fr.id, det_index=0, bbox="[]", det_score=0.5,
+            own = Face(video_id=v.id, frame_id=fr.id, det_index=0, bbox=[0.0, 0.0, 1.0, 1.0], det_score=0.5,
                        crop_sha="0"*64, quality_flags=0, aligned=True, cluster_id=c.id)
             s.add(own); s.flush()
             c.medoid_face_ids = json.dumps([of.id])   # stale medoid pointing at OTHER cluster's face

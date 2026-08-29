@@ -6,7 +6,7 @@ from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
 import framewise.faces.pipeline as P
-from framewise.contracts.embeddings import unpack_embedding
+from framewise.contracts.embeddings import embedding_array
 from framewise.mlservice import create_app
 from framewise.mlservice.app import require_token
 
@@ -93,6 +93,6 @@ def test_process_frames_shape_and_auth(monkeypatch):
     assert data[1]["faces"] == []
     face = data[0]["faces"][0]
     assert face["bbox"] == [1.0, 2.0, 3.0, 4.0]
-    emb = unpack_embedding(base64.b64decode(face["embedding"]))
+    emb = embedding_array(face["embedding"])
     assert emb.shape == (512,) and np.allclose(emb, np.arange(512) / 100.0, atol=1e-6)
     assert base64.b64decode(face["aligned_crop"])  # non-empty JPEG bytes

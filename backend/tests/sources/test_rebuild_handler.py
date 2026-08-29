@@ -1,3 +1,4 @@
+import os
 """Resume-by-state tests for the async rebuild orchestrator (§P1.2, Task 9).
 
 The handler is lease-fenced and crash-resumable: it dispatches purely on the
@@ -31,7 +32,7 @@ from framewise.sources.rebuild_handler import REBUILD_TICK_PRIORITY, rebuild_sou
 
 
 def _session(tmp_path):
-    eng = make_engine(f"sqlite:///{tmp_path/'db.sqlite'}")
+    eng = make_engine(os.environ["FRAMEWISE_DATABASE_URL"])
     Base.metadata.create_all(eng)
     return eng, make_session_factory(eng)
 
@@ -53,7 +54,7 @@ def _seed_purging(s, *, worker_id, job_id, n_videos=2, frames_per=3):
                                 image_sha=f"{vi}{fi}".ljust(64, "0"))
             s.add(fr)
             s.flush()
-            s.add(Face(video_id=v.id, frame_id=fr.id, det_index=0, bbox="[]",
+            s.add(Face(video_id=v.id, frame_id=fr.id, det_index=0, bbox=[0.0, 0.0, 1.0, 1.0],
                        det_score=0.9, crop_sha=f"c{vi}{fi}".ljust(64, "0"),
                        quality_flags=0, aligned=True))
             s.add(PreviewFrame(video_id=v.id, ts_seconds=fi,

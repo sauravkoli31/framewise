@@ -1,13 +1,14 @@
+import os
 import numpy as np
 from sqlalchemy import select
 from framewise.db.session import make_engine, make_session_factory
 from framewise.db.models import Base, Source, Video, DetectionFrame, Face, Person, FaceCluster, FaceConstraint
-from framewise.contracts.embeddings import pack_embedding, l2_normalize
+from framewise.contracts.embeddings import embedding_vector, l2_normalize
 from framewise.faces.review import name_cluster, eject_faces, undo, ReviewError
 
 
 def _setup(tmp_path, n_faces=2):
-    eng = make_engine(f"sqlite:///{tmp_path/'db.sqlite'}"); Base.metadata.create_all(eng)
+    eng = make_engine(os.environ["FRAMEWISE_DATABASE_URL"]); Base.metadata.create_all(eng)
     Session = make_session_factory(eng)
     with Session() as s:
         src = Source(label="s", root_path="/x"); s.add(src); s.flush()
@@ -18,8 +19,8 @@ def _setup(tmp_path, n_faces=2):
         e = l2_normalize(np.array([1.0]+[0.0]*511, dtype=np.float32))
         face_ids = []
         for i in range(n_faces):
-            f = Face(video_id=v.id, frame_id=fr.id, det_index=i, bbox="[]", det_score=0.9,
-                     crop_sha=f"{i:064d}", embedding=pack_embedding(e), quality_flags=0,
+            f = Face(video_id=v.id, frame_id=fr.id, det_index=i, bbox=[0.0, 0.0, 1.0, 1.0], det_score=0.9,
+                     crop_sha=f"{i:064d}", embedding=embedding_vector(e), quality_flags=0,
                      aligned=True, person_id=prov.id, cluster_id=c.id)
             s.add(f); s.flush(); face_ids.append(f.id)
         s.commit()
@@ -59,7 +60,7 @@ def test_undo_restores_cluster_version_and_status(tmp_path):
 
 
 def test_undo_unknown_token_errors(tmp_path):
-    eng = make_engine(f"sqlite:///{tmp_path/'db.sqlite'}"); Base.metadata.create_all(eng)
+    eng = make_engine(os.environ["FRAMEWISE_DATABASE_URL"]); Base.metadata.create_all(eng)
     Session = make_session_factory(eng)
     with Session() as s:
         import pytest
@@ -132,7 +133,7 @@ def test_undo_bulk_assign_restores(tmp_path):
 
 def test_undo_merge_restores_both_clusters_and_deletes_created(tmp_path):
     from framewise.faces.review import merge_clusters
-    eng = make_engine(f"sqlite:///{tmp_path/'db.sqlite'}"); Base.metadata.create_all(eng)
+    eng = make_engine(os.environ["FRAMEWISE_DATABASE_URL"]); Base.metadata.create_all(eng)
     Session = make_session_factory(eng)
     with Session() as s:
         src = Source(label="s", root_path="/x"); s.add(src); s.flush()
@@ -144,8 +145,8 @@ def test_undo_merge_restores_both_clusters_and_deletes_created(tmp_path):
             c = FaceCluster(person_id=p.id, size=2, status="unreviewed", version=1); s.add(c); s.flush()
             e = np.zeros(512, dtype=np.float32); e[axis] = 1.0; e = l2_normalize(e)
             for i in range(2):
-                s.add(Face(video_id=v.id, frame_id=fr.id, det_index=axis*10+i, bbox="[]", det_score=0.9,
-                           crop_sha=f"{axis*10+i:064d}", embedding=pack_embedding(e), quality_flags=0,
+                s.add(Face(video_id=v.id, frame_id=fr.id, det_index=axis*10+i, bbox=[0.0, 0.0, 1.0, 1.0], det_score=0.9,
+                           crop_sha=f"{axis*10+i:064d}", embedding=embedding_vector(e), quality_flags=0,
                            aligned=True, person_id=p.id, cluster_id=c.id))
             cl[axis] = (c.id, c.version, p.id)
         s.commit()

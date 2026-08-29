@@ -5,6 +5,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from sqlalchemy import select, func
+from sqlalchemy.exc import DataError
 
 from framewise.api.deps import get_engine
 from framewise.config import get_settings
@@ -18,6 +19,7 @@ from framewise.jobs.queue import enqueue
 
 MAX_SEARCH_REFERENCES = 20
 MATCH_REFERENCE_PRIORITY = 150
+_DATABASE_ID_MAX = 2**31 - 1
 
 router = APIRouter()
 
@@ -77,7 +79,7 @@ def rename_person(person_id: int, name: str = Body(..., embed=True)):
     with make_session_factory(get_engine())() as s:
         try:
             p = s.get(Person, person_id)
-        except (OverflowError, ValueError):
+        except (OverflowError, ValueError, DataError):
             p = None
         if p is None:
             return JSONResponse(error("not_found", "person not found"), status_code=404)
@@ -156,7 +158,7 @@ def reference_status(reference_id: int):
     with make_session_factory(get_engine())() as s:
         try:
             ref = s.get(PersonReference, reference_id)
-        except (OverflowError, ValueError):
+        except (OverflowError, ValueError, DataError):
             ref = None
         if ref is None:
             return JSONResponse(error("not_found", "reference not found"), status_code=404)
@@ -168,7 +170,7 @@ def reference_status(reference_id: int):
             "faces_detected": ref.faces_detected,
             "failure_reason": ref.failure_reason,
             "image_sha": ref.image_sha,
-            "bbox": json.loads(ref.bbox) if ref.bbox else None,
+            "bbox": ref.bbox,
             "image_w": ref.image_w,
             "image_h": ref.image_h,
         })
@@ -193,13 +195,12 @@ def create_search(body: CreateSearchBody):
         if body.person_id is not None:
             try:
                 person = s.get(Person, body.person_id)
-            except (OverflowError, ValueError):
-                person = None   # id past the signed-64 bind range can't exist
+            except (OverflowError, ValueError, DataError):
+                person = None   # an out-of-range identifier cannot exist
             if person is None:
                 return JSONResponse(error("bad_request", "unknown person"), status_code=400)
-        # Drop ids outside the signed-64 bind range from the lookup (they would
-        # OverflowError at bind time); they then fail the not-found check below.
-        bindable = [r for r in body.reference_ids if -(2**63) <= r < 2**63]
+        # PostgreSQL INTEGER identifiers are positive signed 32-bit values.
+        bindable = [r for r in body.reference_ids if 0 < r <= _DATABASE_ID_MAX]
         found = {r.id: r for r in s.scalars(
             select(PersonReference).where(PersonReference.id.in_(bindable)))}
         for rid in body.reference_ids:
@@ -235,7 +236,7 @@ def get_search(search_id: int):
     with make_session_factory(get_engine())() as s:
         try:
             search = s.get(ReferenceSearch, search_id)
-        except (OverflowError, ValueError):
+        except (OverflowError, ValueError, DataError):
             search = None
         if search is None:
             return JSONResponse(error("not_found", "search not found"), status_code=404)
@@ -263,7 +264,7 @@ _MATCHES_TOP_K_CAP = 100
 def reference_matches(reference_id: int, person_id: int | None = None,
                       top_k: int = 50):
     # Reference cores are ML-free; importing them keeps the API boot ml-free.
-    from framewise.contracts.embeddings import unpack_embedding
+    from framewise.contracts.embeddings import embedding_array
     from framewise.faces.reference_candidates import load_candidates
     from framewise.faces.reference_match import rank_clusters_for_reference
 
@@ -273,7 +274,7 @@ def reference_matches(reference_id: int, person_id: int | None = None,
     with make_session_factory(get_engine())() as s:
         try:
             ref = s.get(PersonReference, reference_id)
-        except (OverflowError, ValueError):
+        except (OverflowError, ValueError, DataError):
             ref = None
         if ref is None:
             return JSONResponse(error("not_found", "reference not found"), status_code=404)
@@ -282,11 +283,11 @@ def reference_matches(reference_id: int, person_id: int | None = None,
 
         try:
             candidates = load_candidates(s, exclude_person_id=person_id)
-        except (OverflowError, ValueError):
+        except (OverflowError, ValueError, DataError):
             # A huge person_id that can't map to a row excludes nothing.
             candidates = load_candidates(s, exclude_person_id=None)
 
-        ref_vec = unpack_embedding(ref.embedding)
+        ref_vec = embedding_array(ref.embedding)
         matches = rank_clusters_for_reference(ref_vec, candidates, top_k)
         items = [{
             "cluster_id": m.cluster_id,
@@ -326,7 +327,7 @@ def person_detail(person_id: int):
     with make_session_factory(get_engine())() as s:
         try:
             p = s.get(Person, person_id)
-        except (OverflowError, ValueError):
+        except (OverflowError, ValueError, DataError):
             p = None
         if p is None:
             return JSONResponse(error("not_found", "person not found"), status_code=404)
@@ -375,7 +376,7 @@ def create_person(name: str = Body(...),
             s.commit()
         except rv.ReviewError as exc:
             return review_error_response(exc)
-        except (OverflowError, ValueError):
+        except (OverflowError, ValueError, DataError):
             return JSONResponse(error("not_found", "resource not found"), status_code=404)
         person = s.get(Person, res["person_id"])
         return ok({"id": res["person_id"], "name": person.name,
@@ -398,10 +399,16 @@ def attach_reference_endpoint(person_id: int, reference_id: int,
     for the multi-reference form."""
     from framewise.faces import review as rv
     with make_session_factory(get_engine())() as s:
+        if not (0 < person_id <= _DATABASE_ID_MAX and
+                0 < reference_id <= _DATABASE_ID_MAX and
+                all(0 < cid <= _DATABASE_ID_MAX for cid in cluster_ids)):
+            return JSONResponse(error("not_found", "resource not found"), status_code=404)
         try:
             ref = s.get(PersonReference, reference_id)
-        except (OverflowError, ValueError):
+        except (OverflowError, ValueError, DataError):
             ref = None
+        if ref is None:
+            return JSONResponse(error("not_found", "resource not found"), status_code=404)
         # cross-person guard: a ref bound to another person can't be re-attached.
         if ref is not None and ref.person_id is not None and ref.person_id != person_id:
             return JSONResponse(
@@ -415,7 +422,7 @@ def attach_reference_endpoint(person_id: int, reference_id: int,
             s.commit()
         except rv.ReviewError as exc:
             return review_error_response(exc)
-        except (OverflowError, ValueError):
+        except (OverflowError, ValueError, DataError):
             return JSONResponse(error("not_found", "resource not found"), status_code=404)
         return ok({"undo_token": res["undo_token"]})
 
@@ -437,12 +444,18 @@ def attach_references_endpoint(person_id: int,
     reverses all attachments atomically."""
     from framewise.faces import review as rv
     with make_session_factory(get_engine())() as s:
+        if not (0 < person_id <= _DATABASE_ID_MAX and
+                all(0 < rid <= _DATABASE_ID_MAX for rid in reference_ids) and
+                all(0 < cid <= _DATABASE_ID_MAX for cid in cluster_ids)):
+            return JSONResponse(error("not_found", "resource not found"), status_code=404)
         # cross-person guard for every supplied reference id
         for rid in reference_ids:
             try:
                 ref = s.get(PersonReference, rid)
-            except (OverflowError, ValueError):
+            except (OverflowError, ValueError, DataError):
                 ref = None
+            if ref is None:
+                return JSONResponse(error("not_found", "resource not found"), status_code=404)
             if ref is not None and ref.person_id is not None and ref.person_id != person_id:
                 return JSONResponse(
                     error("reference_already_attached",
@@ -455,7 +468,7 @@ def attach_references_endpoint(person_id: int,
             s.commit()
         except rv.ReviewError as exc:
             return review_error_response(exc)
-        except (OverflowError, ValueError):
+        except (OverflowError, ValueError, DataError):
             return JSONResponse(error("not_found", "resource not found"), status_code=404)
         return ok({"undo_token": res["undo_token"]})
 
@@ -474,7 +487,7 @@ def delete_reference(person_id: int, reference_id: int):
         try:
             person = s.get(Person, person_id)
             ref = s.get(PersonReference, reference_id)
-        except (OverflowError, ValueError):
+        except (OverflowError, ValueError, DataError):
             person = ref = None
         if person is None or ref is None:
             return JSONResponse(error("not_found", "reference not found"), status_code=404)

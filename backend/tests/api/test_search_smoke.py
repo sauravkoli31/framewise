@@ -10,7 +10,7 @@ import json
 import numpy as np
 from sqlalchemy.orm import Session
 
-from framewise.contracts.embeddings import l2_normalize, pack_embedding
+from framewise.contracts.embeddings import l2_normalize, embedding_vector
 from framewise.db.models import (
     DetectionFrame, Face, FaceCluster, PersonReference, ReferenceSearch, Source, Video,
 )
@@ -86,10 +86,10 @@ def test_search_smoke_end_to_end(monkeypatch, tmp_path):
                 video_id=v.id,
                 frame_id=fr.id,
                 det_index=0,
-                bbox="[]",
+                bbox=[0.0, 0.0, 1.0, 1.0],
                 det_score=0.95,
                 crop_sha=crop,
-                embedding=pack_embedding(query_vec),
+                embedding=embedding_vector(query_vec),
                 quality_flags=0,
                 aligned=True,
                 cluster_id=cluster.id,
@@ -106,7 +106,7 @@ def test_search_smoke_end_to_end(monkeypatch, tmp_path):
             # PersonReference (ready, embedding == query_vec)
             ref = PersonReference(
                 status="ready",
-                embedding=pack_embedding(query_vec),
+                embedding=embedding_vector(query_vec),
                 crop_sha="r" * 64,
             )
             s.add(ref)

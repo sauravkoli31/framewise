@@ -1,3 +1,4 @@
+import os
 import json
 import pytest
 from pathlib import Path
@@ -10,7 +11,7 @@ from framewise.sources.service import purge_source, SourceError
 
 
 def _session(tmp_path):
-    eng = make_engine(f"sqlite:///{tmp_path/'db.sqlite'}"); Base.metadata.create_all(eng)
+    eng = make_engine(os.environ["FRAMEWISE_DATABASE_URL"]); Base.metadata.create_all(eng)
     return make_session_factory(eng)
 
 
@@ -33,11 +34,11 @@ def _seed_two_sources(s, data_dir):
     cluster = FaceCluster(person_id=person.id, size=2, status="unreviewed", version=1); s.add(cluster); s.flush()
     # A: a face with the SHARED crop sha + an EXCLUSIVE crop sha; B: a face with the SHARED crop sha
     shared, excl = "c"*64, "f"*64
-    fa = Face(video_id=va.id, frame_id=fra.id, det_index=0, bbox="[]", det_score=0.9, crop_sha=shared,
+    fa = Face(video_id=va.id, frame_id=fra.id, det_index=0, bbox=[0.0, 0.0, 1.0, 1.0], det_score=0.9, crop_sha=shared,
               quality_flags=0, aligned=True, person_id=person.id, cluster_id=cluster.id)
-    fa2 = Face(video_id=va.id, frame_id=fra.id, det_index=1, bbox="[]", det_score=0.9, crop_sha=excl,
+    fa2 = Face(video_id=va.id, frame_id=fra.id, det_index=1, bbox=[0.0, 0.0, 1.0, 1.0], det_score=0.9, crop_sha=excl,
                quality_flags=0, aligned=True, person_id=person.id, cluster_id=cluster.id)
-    fb = Face(video_id=vb.id, frame_id=frb.id, det_index=0, bbox="[]", det_score=0.9, crop_sha=shared,
+    fb = Face(video_id=vb.id, frame_id=frb.id, det_index=0, bbox=[0.0, 0.0, 1.0, 1.0], det_score=0.9, crop_sha=shared,
               quality_flags=0, aligned=True, person_id=person.id, cluster_id=cluster.id)
     s.add_all([fa, fa2, fb]); s.flush()
     person.cover_face_id = fa.id   # cover points at an A face (will be deleted)
@@ -98,7 +99,7 @@ def test_delete_orphans_person_when_not_shared(tmp_path):
         fr = DetectionFrame(video_id=v.id, ts_seconds=1, image_sha="z"*64); s.add(fr); s.flush()
         p = Person(name="Solo"); s.add(p); s.flush()
         cl = FaceCluster(person_id=p.id, size=1, status="unreviewed", version=1); s.add(cl); s.flush()
-        s.add(Face(video_id=v.id, frame_id=fr.id, det_index=0, bbox="[]", det_score=0.9,
+        s.add(Face(video_id=v.id, frame_id=fr.id, det_index=0, bbox=[0.0, 0.0, 1.0, 1.0], det_score=0.9,
                    crop_sha="c"*64, quality_flags=0, aligned=True, person_id=p.id, cluster_id=cl.id))
         s.commit()
         purge_source(s, a.id, data, keep_source=False); s.commit()
@@ -127,16 +128,16 @@ def test_purge_deletes_face_constraints(tmp_path):
     """Regression: purge must delete FaceConstraints touching the source's faces
     via a SELECT subquery, not a materialized face-id list. A large library has
     tens of thousands of faces, and `.in_(python_list)` binds one parameter each,
-    overflowing SQLite's limit ("too many SQL variables") — the bug this guards."""
+    overflowing legacy database's limit ("too many SQL variables") — the bug this guards."""
     data = tmp_path / "data"
     Session = _session(tmp_path)
     with Session() as s:
         a = Source(label="A", root_path="/a"); s.add(a); s.flush()
         v = Video(source_id=a.id, abs_path="/a/v", content_hash="h", filename="a.mp4"); s.add(v); s.flush()
         fr = DetectionFrame(video_id=v.id, ts_seconds=1, image_sha="d"*64); s.add(fr); s.flush()
-        f1 = Face(video_id=v.id, frame_id=fr.id, det_index=0, bbox="[]", det_score=0.9,
+        f1 = Face(video_id=v.id, frame_id=fr.id, det_index=0, bbox=[0.0, 0.0, 1.0, 1.0], det_score=0.9,
                   crop_sha="c"*64, quality_flags=0, aligned=True)
-        f2 = Face(video_id=v.id, frame_id=fr.id, det_index=1, bbox="[]", det_score=0.9,
+        f2 = Face(video_id=v.id, frame_id=fr.id, det_index=1, bbox=[0.0, 0.0, 1.0, 1.0], det_score=0.9,
                   crop_sha="e"*64, quality_flags=0, aligned=True)
         s.add_all([f1, f2]); s.flush()
         s.add(FaceConstraint(face_a=f1.id, face_b=f2.id, type="CANNOT")); s.commit()
@@ -170,7 +171,7 @@ def test_purge_source_removes_exclusive_hero_artifact(tmp_path):
         cl = FaceCluster(person_id=p.id, size=1, status="unreviewed", version=1,
                          hero_sha=hero_sha, hero_face_id=None)
         s.add(cl); s.flush()
-        s.add(Face(video_id=v.id, frame_id=fr.id, det_index=0, bbox="[]",
+        s.add(Face(video_id=v.id, frame_id=fr.id, det_index=0, bbox=[0.0, 0.0, 1.0, 1.0],
                    det_score=0.9, crop_sha="c" * 64, quality_flags=0,
                    aligned=True, person_id=p.id, cluster_id=cl.id))
         s.flush()
@@ -224,10 +225,10 @@ def test_purge_source_keeps_shared_hero_artifact(tmp_path):
                            hero_sha=shared_hero_sha)
         s.add_all([cl_a, cl_b]); s.flush()
 
-        s.add(Face(video_id=va.id, frame_id=fra.id, det_index=0, bbox="[]",
+        s.add(Face(video_id=va.id, frame_id=fra.id, det_index=0, bbox=[0.0, 0.0, 1.0, 1.0],
                    det_score=0.9, crop_sha="c" * 64, quality_flags=0,
                    aligned=True, person_id=pa.id, cluster_id=cl_a.id))
-        s.add(Face(video_id=vb.id, frame_id=frb.id, det_index=0, bbox="[]",
+        s.add(Face(video_id=vb.id, frame_id=frb.id, det_index=0, bbox=[0.0, 0.0, 1.0, 1.0],
                    det_score=0.9, crop_sha="d" * 64, quality_flags=0,
                    aligned=True, person_id=pb.id, cluster_id=cl_b.id))
         s.flush()

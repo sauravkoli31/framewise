@@ -7,7 +7,7 @@ auto-scan-on-create). Two layers:
 
 - a *pure* transition table (`next_state`) — the only place legal moves live;
 - a guarded-UPDATE executor (`try_transition` and friends, added in Task 3) that
-  applies a transition atomically under concurrent workers on SQLite AND Postgres.
+  applies a transition atomically under concurrent workers on legacy database AND Postgres.
 
 Handlers call `next_state`/`try_transition`; nothing else touches `sources.status`.
 """
@@ -116,7 +116,7 @@ def try_transition(session: Session, source_id: int, expected: SourceState,
 
     The guard `status=:expected AND (op_worker_id IS NULL OR op_worker_id=:me)`
     is the compare-and-swap: it is correct under concurrent callers on Postgres
-    (the atomic UPDATE serializes at the row) AND on SQLite (the single writer
+    (the atomic UPDATE serializes at the row) AND on legacy database (the single writer
     serializes the two UPDATEs; the loser's WHERE then matches zero rows). The
     own-or-unowned clause lets the owning worker re-assert/renew its lease while
     refusing a different worker.
@@ -130,7 +130,7 @@ def try_transition(session: Session, source_id: int, expected: SourceState,
     `_utcnow().isoformat()` — a UTC-aware datetime formatted as
     "YYYY-MM-DDTHH:MM:SS+00:00". This is the only format reclaim_stale_ops
     compares against (also via isoformat()), so lexical string ordering equals
-    chronological ordering on SQLite. A non-UTC-offset write (e.g. naive
+    chronological ordering on legacy database. A non-UTC-offset write (e.g. naive
     datetime, local tz, or a raw ORM column write) would silently mis-sort the
     "<" comparison and either over-reclaim or fail to reclaim stale ops.
     """
@@ -233,7 +233,7 @@ def reclaim_stale_ops(session: Session, *, now: datetime | None = None) -> int:
     LEASE-FORMAT INVARIANT: the `:now` parameter is compared lexically against
     op_lease_until via `op_lease_until < :now`. Both sides MUST use the same
     isoformat() representation (UTC "+00:00" offset) so lexical order equals
-    chronological order on SQLite. See try_transition for the write-side invariant.
+    chronological order on legacy database. See try_transition for the write-side invariant.
     """
     now_iso = (now or _utcnow()).isoformat()
 

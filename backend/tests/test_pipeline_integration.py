@@ -1,3 +1,4 @@
+import os
 from sqlalchemy import select, func
 from framewise.db.session import make_engine, make_session_factory
 from framewise.db.models import Base, Source, Video, PreviewFrame, DetectionFrame
@@ -11,7 +12,7 @@ import framewise.faces.handlers  # noqa: F401  (registers DETECT_FACES, required
 def test_two_clip_folder_indexes_to_ready(tmp_path, video_clip, monkeypatch):
     data = tmp_path / "data"
     monkeypatch.setattr(H, "DATA_DIR", data)
-    eng = make_engine(f"sqlite:///{tmp_path/'db.sqlite'}")
+    eng = make_engine(os.environ["FRAMEWISE_DATABASE_URL"])
     Base.metadata.create_all(eng)
     Session = make_session_factory(eng)
 

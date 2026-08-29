@@ -29,12 +29,12 @@ def _seed(eng):
         # Provisional: a clustering-created person + unreviewed cluster, faces UNLOCKED.
         prov = Person(name="Person 1"); s.add(prov); s.flush()
         pc = FaceCluster(person_id=prov.id, size=1, status="unreviewed"); s.add(pc); s.flush()
-        s.add(Face(video_id=v.id, frame_id=fr.id, det_index=0, bbox="[]", det_score=0.9,
+        s.add(Face(video_id=v.id, frame_id=fr.id, det_index=0, bbox=[0.0, 0.0, 1.0, 1.0], det_score=0.9,
                    crop_sha="p"*64, quality_flags=0, aligned=True,
                    person_id=prov.id, cluster_id=pc.id, locked=False))
         # Confirmed: a user-named person, faces LOCKED.
         named = Person(name="Alice"); s.add(named); s.flush()
-        s.add(Face(video_id=v.id, frame_id=fr.id, det_index=1, bbox="[]", det_score=0.9,
+        s.add(Face(video_id=v.id, frame_id=fr.id, det_index=1, bbox=[0.0, 0.0, 1.0, 1.0], det_score=0.9,
                    crop_sha="a"*64, quality_flags=0, aligned=True,
                    person_id=named.id, locked=True))
         s.commit()

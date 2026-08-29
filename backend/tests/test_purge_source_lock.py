@@ -10,7 +10,7 @@ from framewise.sources.service import purge_source, SOURCE_OP_LOCK_NS
 PG = os.environ.get("FRAMEWISE_TEST_DATABASE_URL")
 
 
-@pytest.mark.skipif(not PG, reason="Postgres-only: advisory locks are a no-op on SQLite")
+@pytest.mark.skipif(not PG, reason="Postgres-only: advisory locks are a no-op on legacy database")
 def test_purge_source_holds_advisory_lock_until_commit(tmp_path):
     # Regression: deleting a source while a SCAN_SOURCE concurrently upserts its
     # videos used to FK-violate (videos_source_id_fkey) on DELETE FROM sources —

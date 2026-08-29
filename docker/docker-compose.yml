@@ -1,6 +1,6 @@
 services:
   db:
-    image: postgres:18
+    image: pgvector/pgvector:pg17
     environment:
       POSTGRES_DB: framewise
       POSTGRES_USER: framewise
@@ -11,9 +11,7 @@ services:
     ports:
       - "127.0.0.1:5432:5432"
     volumes:
-      # Postgres 18+ stores data in a major-version subdir; mount the PARENT
-      # (/var/lib/postgresql), NOT /var/lib/postgresql/data, or it refuses to start.
-      - framewise-pgdata:/var/lib/postgresql
+      - framewise-pgdata:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U framewise -d framewise"]
       interval: 5s
@@ -110,8 +108,7 @@ services:
     cap_drop:
       - ALL
     healthcheck:
-      # DB-agnostic: verify the worker can reach its configured database
-      # (SQLite file or Postgres) rather than assuming a framewise.db file exists.
+      # Verify the worker can reach PostgreSQL.
       test:
         - CMD
         - python

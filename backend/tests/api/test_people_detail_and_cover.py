@@ -36,11 +36,11 @@ def test_person_detail_metadata(monkeypatch, tmp_path):
             v1, v2, fr1, fr2 = _setup(s)
             p = Person(name="Mom", cover_crop_sha="cc" * 32); s.add(p); s.flush()
             # 3 faces across 2 distinct videos (one ignored, excluded from count)
-            s.add(Face(video_id=v1.id, frame_id=fr1.id, det_index=0, bbox="[]",
+            s.add(Face(video_id=v1.id, frame_id=fr1.id, det_index=0, bbox=[0.0, 0.0, 1.0, 1.0],
                        det_score=0.9, crop_sha="01" * 32, person_id=p.id))
-            s.add(Face(video_id=v2.id, frame_id=fr2.id, det_index=0, bbox="[]",
+            s.add(Face(video_id=v2.id, frame_id=fr2.id, det_index=0, bbox=[0.0, 0.0, 1.0, 1.0],
                        det_score=0.9, crop_sha="02" * 32, person_id=p.id))
-            s.add(Face(video_id=v2.id, frame_id=fr2.id, det_index=1, bbox="[]",
+            s.add(Face(video_id=v2.id, frame_id=fr2.id, det_index=1, bbox=[0.0, 0.0, 1.0, 1.0],
                        det_score=0.9, crop_sha="03" * 32, person_id=p.id, ignored=True))
             r1 = PersonReference(person_id=p.id, status="ready", crop_sha="aa" * 32,
                                  image_sha="bb" * 32)
@@ -84,11 +84,11 @@ def test_person_detail_confirmed_face_count(monkeypatch, tmp_path):
         with make_session_factory(eng)() as s:
             v1, _v2, fr1, _fr2 = _setup(s)
             p = Person(name="Mom"); s.add(p); s.flush()
-            s.add(Face(video_id=v1.id, frame_id=fr1.id, det_index=0, bbox="[]",
+            s.add(Face(video_id=v1.id, frame_id=fr1.id, det_index=0, bbox=[0.0, 0.0, 1.0, 1.0],
                        det_score=0.9, crop_sha="11" * 32, person_id=p.id, locked=True))
-            s.add(Face(video_id=v1.id, frame_id=fr1.id, det_index=1, bbox="[]",
+            s.add(Face(video_id=v1.id, frame_id=fr1.id, det_index=1, bbox=[0.0, 0.0, 1.0, 1.0],
                        det_score=0.9, crop_sha="12" * 32, person_id=p.id, locked=False))
-            s.add(Face(video_id=v1.id, frame_id=fr1.id, det_index=2, bbox="[]",
+            s.add(Face(video_id=v1.id, frame_id=fr1.id, det_index=2, bbox=[0.0, 0.0, 1.0, 1.0],
                        det_score=0.9, crop_sha="13" * 32, person_id=p.id,
                        locked=True, ignored=True))
             s.commit()
@@ -109,14 +109,14 @@ def test_list_cover_override_and_fallback(monkeypatch, tmp_path):
             v1, v2, fr1, fr2 = _setup(s)
             # Person A: explicit cover_crop_sha override (no cover_face_id reliance)
             a = Person(name="A", cover_crop_sha="ov" * 32); s.add(a); s.flush()
-            fa = Face(video_id=v1.id, frame_id=fr1.id, det_index=0, bbox="[]",
+            fa = Face(video_id=v1.id, frame_id=fr1.id, det_index=0, bbox=[0.0, 0.0, 1.0, 1.0],
                       det_score=0.9, crop_sha="fa" * 32, person_id=a.id, locked=True)
             s.add(fa); s.flush()
             a.cover_face_id = fa.id  # present but should be SHADOWED by the override
 
             # Person B: no override -> falls back to cover_face_id -> Face.crop_sha
             b = Person(name="B"); s.add(b); s.flush()
-            fb = Face(video_id=v2.id, frame_id=fr2.id, det_index=0, bbox="[]",
+            fb = Face(video_id=v2.id, frame_id=fr2.id, det_index=0, bbox=[0.0, 0.0, 1.0, 1.0],
                       det_score=0.9, crop_sha="fb" * 32, person_id=b.id, locked=True)
             s.add(fb); s.flush()
             b.cover_face_id = fb.id
@@ -149,7 +149,7 @@ def test_list_includes_reference_only_person(monkeypatch, tmp_path):
                                   crop_sha="rc" * 32, image_sha="ri" * 32))
             # A normal faced person, to prove the outer join didn't break them.
             faced = Person(name="Faced"); s.add(faced); s.flush()
-            ff = Face(video_id=v1.id, frame_id=fr1.id, det_index=0, bbox="[]",
+            ff = Face(video_id=v1.id, frame_id=fr1.id, det_index=0, bbox=[0.0, 0.0, 1.0, 1.0],
                       det_score=0.9, crop_sha="ff" * 32, person_id=faced.id, locked=True)
             s.add(ff); s.flush()
             faced.cover_face_id = ff.id

@@ -1,9 +1,10 @@
+import os
 import json
 import numpy as np
 from sqlalchemy import select, func
 from framewise.db.session import make_engine, make_session_factory
 from framewise.db.models import Base, Source, Video, DetectionFrame, Face, Person, FaceCluster, ActionLog
-from framewise.contracts.embeddings import pack_embedding, l2_normalize
+from framewise.contracts.embeddings import embedding_vector, l2_normalize
 from framewise.faces.review import mark_not_a_person, bulk_assign
 
 
@@ -12,14 +13,14 @@ def _cluster(s, v, fr, axis, n=3):
     c = FaceCluster(person_id=p.id, size=n, status="unreviewed", version=1); s.add(c); s.flush()
     e = np.zeros(512, dtype=np.float32); e[axis]=1.0; e=l2_normalize(e)
     for i in range(n):
-        s.add(Face(video_id=v, frame_id=fr, det_index=axis*100+i, bbox="[]", det_score=0.9,
-                   crop_sha=f"{axis*100+i:064d}", embedding=pack_embedding(e), quality_flags=0,
+        s.add(Face(video_id=v, frame_id=fr, det_index=axis*100+i, bbox=[0.0, 0.0, 1.0, 1.0], det_score=0.9,
+                   crop_sha=f"{axis*100+i:064d}", embedding=embedding_vector(e), quality_flags=0,
                    aligned=True, person_id=p.id, cluster_id=c.id))
     s.flush(); return c
 
 
 def _ctx(tmp_path):
-    eng = make_engine(f"sqlite:///{tmp_path/'db.sqlite'}"); Base.metadata.create_all(eng)
+    eng = make_engine(os.environ["FRAMEWISE_DATABASE_URL"]); Base.metadata.create_all(eng)
     Session = make_session_factory(eng)
     with Session() as s:
         src = Source(label="s", root_path="/x"); s.add(src); s.flush()

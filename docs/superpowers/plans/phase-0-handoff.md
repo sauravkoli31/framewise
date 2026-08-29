@@ -208,7 +208,7 @@ review judged the foundation **READY WITH CAVEATS**; these are the caveats.
   `same_folder`/`similar` id arrays are directly fetchable (one call, shared
   card shape), so the Detail/Player screen does NOT need N+1 per-id calls.
 - `GET /api/videos` now clamps person/id params to the signed-64 range before
-  binding (an oversized id like `2**63` used to 500 at SQLite bind time and made
+  binding (an oversized id like `2**63` used to 500 at retired embedded database bind time and made
   the schemathesis contract gate seed-flaky; now robustly green).
 - `POST /api/videos/{id}/watch` now 404s on tombstoned videos (symmetry with
   stream/detail).

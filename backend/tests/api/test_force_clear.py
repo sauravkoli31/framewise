@@ -1,3 +1,4 @@
+import os
 """POST /sources/{id}/force-clear — operator wedge-breaker (§P1.1/§P1.10).
 
 Unconditionally resets a wedged source op back to IDLE (the operator escape hatch
@@ -15,7 +16,7 @@ from framewise.sources import source_ops
 
 
 def _client(monkeypatch, tmp_path):
-    monkeypatch.setenv("FRAMEWISE_DATABASE_URL", f"sqlite:///{tmp_path}/t.db")
+    monkeypatch.setenv("FRAMEWISE_DATABASE_URL", os.environ["FRAMEWISE_DATABASE_URL"])
     monkeypatch.setenv("FRAMEWISE_DATA_DIR", str(tmp_path / "data"))
     monkeypatch.setenv("FRAMEWISE_ALLOWED_ORIGINS", "http://localhost")
     get_engine.cache_clear()

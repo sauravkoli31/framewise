@@ -86,7 +86,7 @@ def _seed(session, n, dim=512):
 
 
 def test_load_face_matrix_returns_ids_and_unit_rows(tmp_path):
-    eng = make_engine(f"sqlite:///{tmp_path/'db.sqlite'}"); Base.metadata.create_all(eng)
+    eng = make_engine(f"retired embedded database:///{tmp_path/'db.retired embedded database'}"); Base.metadata.create_all(eng)
     Session = make_session_factory(eng)
     with Session() as s:
         _seed(s, 5); s.commit()
@@ -97,7 +97,7 @@ def test_load_face_matrix_returns_ids_and_unit_rows(tmp_path):
 
 
 def test_load_face_matrix_empty(tmp_path):
-    eng = make_engine(f"sqlite:///{tmp_path/'db.sqlite'}"); Base.metadata.create_all(eng)
+    eng = make_engine(f"retired embedded database:///{tmp_path/'db.retired embedded database'}"); Base.metadata.create_all(eng)
     Session = make_session_factory(eng)
     with Session() as s:
         ids, mat = load_face_matrix(s, Face.person_id.is_(None))
@@ -171,7 +171,7 @@ def _face(s, v, fr, idx, emb, person_id=None, flags=0):
 
 
 def test_person_medoid_is_unit_and_near_its_members(tmp_path):
-    eng = make_engine(f"sqlite:///{tmp_path/'db.sqlite'}"); Base.metadata.create_all(eng)
+    eng = make_engine(f"retired embedded database:///{tmp_path/'db.retired embedded database'}"); Base.metadata.create_all(eng)
     Session = make_session_factory(eng)
     with Session() as s:
         src = Source(label="s", root_path="/x"); s.add(src); s.flush()
@@ -245,7 +245,7 @@ from framewise.faces.cluster import assign_online
 
 
 def _setup(tmp_path):
-    eng = make_engine(f"sqlite:///{tmp_path/'db.sqlite'}"); Base.metadata.create_all(eng)
+    eng = make_engine(f"retired embedded database:///{tmp_path/'db.retired embedded database'}"); Base.metadata.create_all(eng)
     return eng, make_session_factory(eng)
 
 
@@ -364,7 +364,7 @@ def _seed_groups(s):
 
 
 def test_recluster_forms_two_persons_and_leaves_noise(tmp_path):
-    eng = make_engine(f"sqlite:///{tmp_path/'db.sqlite'}"); Base.metadata.create_all(eng)
+    eng = make_engine(f"retired embedded database:///{tmp_path/'db.retired embedded database'}"); Base.metadata.create_all(eng)
     Session = make_session_factory(eng)
     with Session() as s:
         _seed_groups(s); s.commit()
@@ -476,7 +476,7 @@ LABELS = [("personA_1.jpg", "A"), ("personA_2.jpg", "A"),
 def test_real_faces_cluster_into_two_pure_people(tmp_path):
     if not (FACES / "personA_1.jpg").exists():
         import pytest; pytest.skip("face fixtures missing")
-    eng = make_engine(f"sqlite:///{tmp_path/'db.sqlite'}"); Base.metadata.create_all(eng)
+    eng = make_engine(f"retired embedded database:///{tmp_path/'db.retired embedded database'}"); Base.metadata.create_all(eng)
     Session = make_session_factory(eng)
     with Session() as s:
         src = Source(label="s", root_path="/x"); s.add(src); s.flush()
@@ -552,7 +552,7 @@ def test_detect_then_recluster_groups_faces(tmp_path, monkeypatch):
     data = tmp_path / "data"
     monkeypatch.setattr("framewise.media.handlers.DATA_DIR", data)
     monkeypatch.setattr(FH, "DATA_DIR", data)
-    eng = make_engine(f"sqlite:///{tmp_path/'db.sqlite'}"); Base.metadata.create_all(eng)
+    eng = make_engine(f"retired embedded database:///{tmp_path/'db.retired embedded database'}"); Base.metadata.create_all(eng)
     Session = make_session_factory(eng)
     srcdir = tmp_path / "media"; srcdir.mkdir()
     _face_clip(srcdir / "face.mp4", seconds=6)   # longer -> >=3 detection frames -> >=3 faces

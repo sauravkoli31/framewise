@@ -34,7 +34,7 @@ RNG = np.random.default_rng(99)
 
 
 def _client(monkeypatch, tmp_path):
-    """Build a TestClient backed by a fresh in-process SQLite DB."""
+    """Build a TestClient backed by a fresh in-process legacy database DB."""
     monkeypatch.setenv("FRAMEWISE_DATA_DIR", str(tmp_path / "data"))
     monkeypatch.setenv("FRAMEWISE_SOURCE_ROOTS", str(tmp_path / "media"))
     (tmp_path / "media").mkdir()
@@ -104,7 +104,7 @@ def test_review_queue_carries_hero_and_videos(monkeypatch, tmp_path):
                     video_id=v1.id,
                     frame_id=fr1.id,
                     det_index=0,
-                    bbox="[]",
+                    bbox=[0.0, 0.0, 1.0, 1.0],
                     det_score=0.9,
                     crop_sha="c" * 64,
                     quality_flags=0,
@@ -116,7 +116,7 @@ def test_review_queue_carries_hero_and_videos(monkeypatch, tmp_path):
                     video_id=v2.id,
                     frame_id=fr2.id,
                     det_index=0,
-                    bbox="[]",
+                    bbox=[0.0, 0.0, 1.0, 1.0],
                     det_score=0.85,
                     crop_sha="d" * 64,
                     quality_flags=0,
@@ -187,7 +187,7 @@ def test_hero_endpoint_returns_cached(monkeypatch, tmp_path):
                 video_id=v.id,
                 frame_id=fr.id,
                 det_index=0,
-                bbox="[]",
+                bbox=[0.0, 0.0, 1.0, 1.0],
                 det_score=0.9,
                 crop_sha="a" * 64,
                 quality_flags=0,
@@ -254,7 +254,7 @@ def test_hero_endpoint_recomputes_when_hero_ejected(monkeypatch, tmp_path):
                 video_id=v.id,
                 frame_id=fr.id,
                 det_index=0,
-                bbox=json.dumps([10.0, 10.0, 110.0, 110.0]),
+                bbox=[10.0, 10.0, 110.0, 110.0],
                 det_score=0.9,
                 crop_sha="z" * 64,
                 quality_flags=0,
@@ -268,7 +268,7 @@ def test_hero_endpoint_recomputes_when_hero_ejected(monkeypatch, tmp_path):
                 video_id=v.id,
                 frame_id=fr.id,
                 det_index=1,
-                bbox=json.dumps([10.0, 10.0, 110.0, 110.0]),
+                bbox=[10.0, 10.0, 110.0, 110.0],
                 det_score=0.85,
                 crop_sha="y" * 64,
                 quality_flags=0,
@@ -344,7 +344,7 @@ def test_hero_endpoint_computes_when_missing(monkeypatch, tmp_path):
                 video_id=v.id,
                 frame_id=fr.id,
                 det_index=0,
-                bbox=json.dumps([10.0, 10.0, 110.0, 110.0]),
+                bbox=[10.0, 10.0, 110.0, 110.0],
                 det_score=0.9,
                 crop_sha="w" * 64,
                 quality_flags=0,
@@ -386,7 +386,7 @@ def test_hero_endpoint_404_unknown_cluster(monkeypatch, tmp_path):
         assert data["ok"] is False
         assert data["error"]["code"] == "not_found"
 
-        # Huge int that overflows SQLite INTEGER
+        # Huge int that overflows legacy database INTEGER
         huge = 10 ** 20
         resp2 = client.get(f"/api/clusters/{huge}/hero")
         assert resp2.status_code == 404, (

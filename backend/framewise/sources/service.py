@@ -82,12 +82,11 @@ def purge_source(session: Session, source_id: int, data_dir: Path, *,
     if src is None:
         raise SourceError("source not found")
 
-    # Serialize against a concurrent SCAN_SOURCE for this source on Postgres
+    # Serialize against a concurrent SCAN_SOURCE for this source.
     # (see SOURCE_OP_LOCK_NS). Txn-scoped — released when the caller commits — so a
     # scan can't insert videos between our video-delete and the source-delete.
-    if session.bind.dialect.name == "postgresql":
-        session.execute(text("SELECT pg_advisory_xact_lock(:ns, :sid)"),
-                        {"ns": SOURCE_OP_LOCK_NS, "sid": source_id})
+    session.execute(text("SELECT pg_advisory_xact_lock(:ns, :sid)"),
+                    {"ns": SOURCE_OP_LOCK_NS, "sid": source_id})
 
     video_ids = [v for (v,) in session.execute(
         select(Video.id).where(Video.source_id == source_id)).all()]
@@ -113,9 +112,7 @@ def purge_source(session: Session, source_id: int, data_dir: Path, *,
 
         # Delete FaceConstraints via a SELECT subquery, not a materialized list of
         # face ids: a large library has tens of thousands of faces, and
-        # `.in_(python_list)` binds one parameter per id, overflowing SQLite's
-        # SQLITE_MAX_VARIABLE_NUMBER ("too many SQL variables"). The subquery keeps
-        # only the (small) video_ids list as bound parameters.
+        # Use a subquery instead of materializing every face identifier.
         face_id_subq = select(Face.id).where(Face.video_id.in_(video_ids))
         session.execute(sa_delete(FaceConstraint).where(
             FaceConstraint.face_a.in_(face_id_subq) | FaceConstraint.face_b.in_(face_id_subq)))

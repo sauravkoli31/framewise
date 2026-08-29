@@ -1,3 +1,4 @@
+import os
 from framewise.contracts.enums import JobType
 from framewise.db.models import Base
 from framewise.db.session import make_engine, make_session_factory
@@ -5,7 +6,7 @@ from framewise.jobs import queue as q
 
 
 def _engine(tmp_path):
-    eng = make_engine(f"sqlite:///{tmp_path / 'db.sqlite'}")
+    eng = make_engine(os.environ["FRAMEWISE_DATABASE_URL"])
     Base.metadata.create_all(eng)
     return eng
 

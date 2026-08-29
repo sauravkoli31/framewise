@@ -1,13 +1,14 @@
+import os
 import numpy as np
 from sqlalchemy import select, func
 from framewise.db.session import make_engine, make_session_factory
 from framewise.db.models import Base, Source, Video, DetectionFrame, Face, Person, FaceCluster, FaceConstraint
-from framewise.contracts.embeddings import pack_embedding, l2_normalize
+from framewise.contracts.embeddings import embedding_vector, l2_normalize
 from framewise.faces.review import eject_faces
 
 
 def test_eject_unassigns_and_adds_cannot_link(tmp_path):
-    eng = make_engine(f"sqlite:///{tmp_path/'db.sqlite'}"); Base.metadata.create_all(eng)
+    eng = make_engine(os.environ["FRAMEWISE_DATABASE_URL"]); Base.metadata.create_all(eng)
     Session = make_session_factory(eng)
     with Session() as s:
         src = Source(label="s", root_path="/x"); s.add(src); s.flush()
@@ -18,8 +19,8 @@ def test_eject_unassigns_and_adds_cannot_link(tmp_path):
         ids = []
         for i in range(4):
             e = l2_normalize(np.array([1.0]+[0.0]*511, dtype=np.float32))
-            f = Face(video_id=v.id, frame_id=fr.id, det_index=i, bbox="[]", det_score=0.9,
-                     crop_sha=f"{i:064d}", embedding=pack_embedding(e), quality_flags=0,
+            f = Face(video_id=v.id, frame_id=fr.id, det_index=i, bbox=[0.0, 0.0, 1.0, 1.0], det_score=0.9,
+                     crop_sha=f"{i:064d}", embedding=embedding_vector(e), quality_flags=0,
                      aligned=True, person_id=p.id, cluster_id=c.id); s.add(f); s.flush(); ids.append(f.id)
         s.commit()
         res = eject_faces(s, c.id, c.version, [ids[0], ids[1]])
@@ -36,7 +37,7 @@ def test_eject_snapshots_cluster_state(tmp_path):
     """Cluster snapshot is stored so undo can restore exact version/status."""
     import json
     from framewise.db.models import ActionLog
-    eng = make_engine(f"sqlite:///{tmp_path/'db.sqlite'}"); Base.metadata.create_all(eng)
+    eng = make_engine(os.environ["FRAMEWISE_DATABASE_URL"]); Base.metadata.create_all(eng)
     Session = make_session_factory(eng)
     with Session() as s:
         src = Source(label="s", root_path="/x"); s.add(src); s.flush()
@@ -47,8 +48,8 @@ def test_eject_snapshots_cluster_state(tmp_path):
         ids = []
         for i in range(3):
             e = l2_normalize(np.array([1.0]+[0.0]*511, dtype=np.float32))
-            f = Face(video_id=v.id, frame_id=fr.id, det_index=i, bbox="[]", det_score=0.9,
-                     crop_sha=f"{i:064d}", embedding=pack_embedding(e), quality_flags=0,
+            f = Face(video_id=v.id, frame_id=fr.id, det_index=i, bbox=[0.0, 0.0, 1.0, 1.0], det_score=0.9,
+                     crop_sha=f"{i:064d}", embedding=embedding_vector(e), quality_flags=0,
                      aligned=True, person_id=p.id, cluster_id=c.id); s.add(f); s.flush(); ids.append(f.id)
         s.commit()
         pre_version = c.version; pre_status = c.status

@@ -1,6 +1,7 @@
+import os
 """Issue #7: recluster_job must NOT hold the backend write lock for the whole
 pipeline. It now commits BETWEEN the heavy phases (recluster / auto_merge /
-hero-I/O) so the SQLite reserved write lock is released between them, and on
+hero-I/O) so the legacy database reserved write lock is released between them, and on
 Postgres serializes with a SESSION-scoped advisory lock (survives the commits)
 released in a finally.
 
@@ -20,7 +21,7 @@ from sqlalchemy.orm import Session as OrmSession
 
 import framewise.faces.handlers as FH
 import framewise.faces.hero as hero
-from framewise.contracts.embeddings import DIM, l2_normalize, pack_embedding
+from framewise.contracts.embeddings import DIM, l2_normalize, embedding_vector
 from framewise.contracts.enums import VideoStatus
 from framewise.contracts.paths import ArtifactKind, artifact_path
 from framewise.db.models import (
@@ -75,9 +76,9 @@ def _seed_two_identities(Session, data_dir):
                 s.add(fr)
                 s.flush()
                 s.add(Face(video_id=v.id, frame_id=fr.id, det_index=idx,
-                           bbox=json.dumps([10.0, 10.0, 110.0, 110.0]),
+                           bbox=[10.0, 10.0, 110.0, 110.0],
                            det_score=0.9, crop_sha=f"{idx:064d}",
-                           embedding=pack_embedding(emb), quality_flags=0, aligned=True))
+                           embedding=embedding_vector(emb), quality_flags=0, aligned=True))
                 idx += 1
                 n_faces += 1
         vid = v.id
@@ -95,7 +96,7 @@ def test_recluster_job_splits_transaction_and_state_is_correct(tmp_path, monkeyp
     # is exercised too (not just the between-phase commits).
     monkeypatch.setattr(FH, "_HERO_COMMIT_EVERY", 1)
 
-    eng = make_engine(f"sqlite:///{tmp_path / 'db.sqlite'}")
+    eng = make_engine(os.environ["FRAMEWISE_DATABASE_URL"])
     Base.metadata.create_all(eng)
     Session = make_session_factory(eng)
     vid, n_faces = _seed_two_identities(Session, data)
@@ -135,36 +136,28 @@ def test_recluster_job_splits_transaction_and_state_is_correct(tmp_path, monkeyp
         assert s.get(Video, vid).status == VideoStatus.READY.value
 
 
-def test_recluster_job_uses_session_scoped_advisory_lock_on_pg_dialect(tmp_path, monkeypatch):
+def test_recluster_job_uses_session_scoped_advisory_lock(tmp_path, monkeypatch):
     """On the postgresql dialect, recluster_job acquires pg_advisory_lock at the
     start and releases it with pg_advisory_unlock at the end (session-scoped
     lock+unlock — the lifecycle that keeps serialization across the new commits).
 
-    We run against SQLite with the two advisory-lock functions registered as
-    no-op recorders and the dialect NAME forced to 'postgresql' so the PG branch
-    fires without a real Postgres — mirroring how test_recluster_lock_pg.py pins
-    the lock primitive, but exercising the handler's lock lifecycle end-to-end."""
+    The test runs the real PostgreSQL functions and records the emitted SQL so it
+    exercises the handler's lock lifecycle end-to-end."""
     data = tmp_path / "data"
     monkeypatch.setattr(FH, "DATA_DIR", data)
     monkeypatch.setattr(hero, "DATA_DIR", data)
 
-    eng = make_engine(f"sqlite:///{tmp_path / 'db.sqlite'}")
-    calls: list[tuple[str, int]] = []
+    eng = make_engine(os.environ["FRAMEWISE_DATABASE_URL"])
+    calls: list[str] = []
 
-    @event.listens_for(eng, "connect")
-    def _register_pg_stubs(dbapi_conn, _rec):   # noqa: ANN001
-        dbapi_conn.create_function(
-            "pg_advisory_lock", 1, lambda k: calls.append(("lock", int(k))) or 1)
-        dbapi_conn.create_function(
-            "pg_advisory_unlock", 1, lambda k: calls.append(("unlock", int(k))) or 1)
+    @event.listens_for(eng, "before_cursor_execute")
+    def _record_advisory_sql(_conn, _cursor, statement, _params, _context, _many):
+        if "pg_advisory" in statement:
+            calls.append(statement)
 
     Base.metadata.create_all(eng)
     Session = make_session_factory(eng)
     _seed_two_identities(Session, data)
-
-    # Make the handler take its postgresql branch (only .name is read; the actual
-    # SQLite compiler/driver is untouched, so all real SQL still runs on SQLite).
-    monkeypatch.setattr(eng.dialect, "name", "postgresql")
 
     with eng.connect() as conn:
         assert conn.dialect.name == "postgresql"
@@ -172,10 +165,10 @@ def test_recluster_job_uses_session_scoped_advisory_lock_on_pg_dialect(tmp_path,
         conn.commit()
 
     assert calls, "handler did not issue any advisory-lock call on the pg dialect"
-    assert calls[0] == ("lock", FH.RECLUSTER_LOCK_KEY), "must acquire the lock first"
-    assert calls[-1] == ("unlock", FH.RECLUSTER_LOCK_KEY), "must release the lock last"
-    assert [c[0] for c in calls].count("lock") == 1
-    assert [c[0] for c in calls].count("unlock") == 1
+    assert "pg_advisory_lock" in calls[0], "must acquire the lock first"
+    assert "pg_advisory_unlock" in calls[-1], "must release the lock last"
+    assert sum("pg_advisory_lock" in statement for statement in calls) == 1
+    assert sum("pg_advisory_unlock" in statement for statement in calls) == 1
 
     # Sanity: the pipeline still produced correct output through the PG branch.
     with Session() as s:

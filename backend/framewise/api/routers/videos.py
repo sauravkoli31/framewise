@@ -1,6 +1,7 @@
 from fastapi import APIRouter
 from fastapi.responses import JSONResponse
 from sqlalchemy import select, func, distinct, union_all, case, or_, String
+from sqlalchemy.exc import DataError
 
 from framewise.api.deps import get_engine
 from framewise.contracts.envelope import ok, error, encode_cursor, safe_decode_cursor
@@ -12,7 +13,7 @@ from framewise.faces.identity import confirmed_person_ids_subq
 
 router = APIRouter()
 PAGE = 60
-_INT64_MAX = 2**63 - 1   # SQLite INTEGER is signed 64-bit; binding a larger int raises OverflowError
+_INT64_MAX = 2**63 - 1
 _SORTS = {"newest", "oldest", "longest", "recent_watch", "largest"}
 
 
@@ -27,7 +28,7 @@ def _parse_csv(raw: str) -> list[str]:
 
 
 def _clamp_size(raw: int | None) -> int | None:
-    """Clamp a size bound (bytes) into the SQLite signed-64 range; None passes through.
+    """Clamp a size bound (bytes) into the legacy database signed-64 range; None passes through.
     Negatives become 0 so an absurd lower bound can't accidentally exclude everything."""
     if raw is None:
         return None
@@ -41,7 +42,7 @@ def _clamp_size(raw: int | None) -> int | None:
 def _parse_ids(raw: str) -> list[int]:
     """Parse a comma-separated id list into clamped, deduped ints. Drops blanks,
     non-numeric tokens, and out-of-(signed-64)-range values so they can never
-    reach the SQLite bind layer (which would 500). Order-preserving + deduped."""
+    reach the legacy database bind layer (which would 500). Order-preserving + deduped."""
     out: list[int] = []
     for tok in raw.split(","):
         tok = tok.strip()
@@ -248,7 +249,7 @@ def video_detail(video_id: int):
     with make_session_factory(get_engine())() as s:
         try:
             v = s.get(Video, video_id)
-        except (OverflowError, ValueError):
+        except (OverflowError, ValueError, DataError):
             v = None
         if v is None or v.deleted:
             return JSONResponse(error("not_found", "video not found"), status_code=404)

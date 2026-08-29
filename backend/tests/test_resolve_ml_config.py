@@ -1,10 +1,11 @@
+import os
 from framewise.db.models import AppConfig, Base
 from framewise.db.session import make_engine, make_session_factory
 from framewise.faces.backends import resolve_ml_config
 
 
 def _session(tmp_path):
-    eng = make_engine(f"sqlite:///{tmp_path / 'db.sqlite'}")
+    eng = make_engine(os.environ["FRAMEWISE_DATABASE_URL"])
     Base.metadata.create_all(eng)
     return make_session_factory(eng)
 

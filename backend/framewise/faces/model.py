@@ -1,3 +1,4 @@
+import os
 from dataclasses import dataclass
 from functools import lru_cache
 
@@ -67,7 +68,7 @@ def provider_info() -> dict:
     }
 
 
-def _load_recognition_dynbatch(providers: list[str], ctx_id: int):
+def _load_recognition_dynbatch(providers: list[str], ctx_id: int, model_root):
     """buffalo_l's ArcFace recognition model, loaded with a dynamic output batch
     dim so get_feat can embed a batch of crops in one call. Stock buffalo_l
     declares a fixed {1,512} output; CPU/CoreML tolerate a batched {N,512} output
@@ -82,7 +83,7 @@ def _load_recognition_dynbatch(providers: list[str], ctx_id: int):
     from insightface.model_zoo import get_model as _zoo_get_model
     from insightface.model_zoo.arcface_onnx import ArcFaceONNX
 
-    model_dir = os.path.expanduser("~/.insightface/models/buffalo_l")
+    model_dir = os.path.join(os.fspath(model_root), "models", "buffalo_l")
     rec_file = next(
         (f for f in sorted(glob.glob(os.path.join(model_dir, "**", "*.onnx"),
                                      recursive=True))
@@ -114,9 +115,15 @@ class FaceModel:
     during .get()). Recognition is loaded separately via
     _load_recognition_dynbatch so embed_batch can embed N crops in one call."""
 
-    def __init__(self) -> None:
+    def __init__(self, model_root=None) -> None:
         import onnxruntime as ort
         from insightface.app import FaceAnalysis
+
+        if model_root is None:
+            from framewise.config import get_settings
+
+            model_root = get_settings().model_root
+        model_root = os.fspath(model_root)
 
         available = set(ort.get_available_providers())
         providers = select_providers(available)
@@ -126,10 +133,11 @@ class FaceModel:
         ctx_id = -1 if providers[0] == "CPUExecutionProvider" else 0
         # Detection-only: a full FaceAnalysis app would also run ArcFace recognition
         # per face inside .get() (batch=1), defeating the batched embed below.
-        self._app = FaceAnalysis(name="buffalo_l", allowed_modules=["detection"],
+        self._app = FaceAnalysis(name="buffalo_l", root=model_root,
+                                 allowed_modules=["detection"],
                                  providers=providers)
         self._app.prepare(ctx_id=ctx_id, det_size=(640, 640))
-        self._rec = _load_recognition_dynbatch(providers, ctx_id)
+        self._rec = _load_recognition_dynbatch(providers, ctx_id, model_root)
 
     def detect(self, img_bgr: np.ndarray) -> list[Detection]:
         faces = self._app.get(img_bgr)

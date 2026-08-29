@@ -1,3 +1,4 @@
+import os
 """confirmed_person_ids_subq widening for reference-only persons.
 
 FIX 3b: a person created from a reference photo with NO selected clusters has
@@ -5,7 +6,7 @@ zero locked faces. The widened `confirmed_person_ids_subq` must still treat them
 as confirmed via their attached, ready PersonReference — otherwise they are
 orphaned (excluded from /people and from the suggestion pool).
 
-Pins a fresh per-test SQLite (the dev .env points at an un-migrated Postgres).
+Pins a fresh per-test legacy database (the dev .env points at an un-migrated Postgres).
 """
 from sqlalchemy import select
 
@@ -17,7 +18,7 @@ from framewise.faces.identity import confirmed_person_ids_subq
 
 
 def _engine(tmp_path):
-    eng = make_engine(f"sqlite:///{tmp_path / 'db.sqlite'}")
+    eng = make_engine(os.environ["FRAMEWISE_DATABASE_URL"])
     Base.metadata.create_all(eng)
     return make_session_factory(eng)
 
@@ -49,7 +50,7 @@ def test_locked_face_person_still_confirmed(tmp_path):
     with Session() as s:
         v, fr = _scaffold(s)
         p = Person(name="Faced"); s.add(p); s.flush()
-        s.add(Face(video_id=v.id, frame_id=fr.id, det_index=0, bbox="[]",
+        s.add(Face(video_id=v.id, frame_id=fr.id, det_index=0, bbox=[0.0, 0.0, 1.0, 1.0],
                    det_score=0.9, crop_sha="f" * 64, quality_flags=0, aligned=True,
                    person_id=p.id, locked=True))
         s.commit()

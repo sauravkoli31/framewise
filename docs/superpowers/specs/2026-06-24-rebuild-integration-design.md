@@ -47,7 +47,7 @@ Land the source-"Rebuild" redesign (currently on `feat/rebuild-redesign`, 30 com
 
 ## Data-safety specifics
 
-- **Migrations:** every new migration chained on master's head with a fresh unique revision id (resolves the `b1c2d3e4f5a6` collision); upgrade+downgrade tested on SQLite; `pg_dump` backup before any live apply.
+- **Migrations:** every new migration chained on master's head with a fresh unique revision id (resolves the `b1c2d3e4f5a6` collision); upgrade+downgrade tested on retired embedded database; `pg_dump` backup before any live apply.
 - **Purge/tombstone correctness** is the #1 data-loss vector — reconciled to master's `abs_path` model, with set-based deletes scoped strictly to the target source, and content-addressed artifacts protected by a library-wide reference check before GC.
 - **Rollback:** integration branch isolated; master untouched until the final merge; live DB `pg_dump` backup retained.
 

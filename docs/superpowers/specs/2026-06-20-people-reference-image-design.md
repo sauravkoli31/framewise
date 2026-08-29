@@ -132,7 +132,7 @@ new kind. Add `REFERENCE` to the source-purge `_purge`/`still_referenced` tables
 ### 5.4 Migration
 One Alembic revision, `down_revision = 'a2b3c4d5e6f7'` (current single head):
 `create_table('person_references')` + `add_column('people','cover_crop_sha')`. `downgrade()` uses
-batch-alter for the SQLite `drop_column`. Covered by `test_alembic_upgrade.py` round-trip.
+batch-alter for the retired embedded database `drop_column`. Covered by `test_alembic_upgrade.py` round-trip.
 
 ## 6. Backend Components
 

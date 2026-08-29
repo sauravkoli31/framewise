@@ -1,3 +1,4 @@
+import os
 """Tests for framewise.faces.reference_candidates — DB loader."""
 import json
 
@@ -8,7 +9,7 @@ from framewise.db.session import make_engine, make_session_factory
 from framewise.db.models import (
     Base, Source, Video, DetectionFrame, Face, FaceCluster, Person,
 )
-from framewise.contracts.embeddings import pack_embedding, l2_normalize
+from framewise.contracts.embeddings import embedding_vector, l2_normalize
 
 
 # ---------------------------------------------------------------------------
@@ -16,7 +17,7 @@ from framewise.contracts.embeddings import pack_embedding, l2_normalize
 # ---------------------------------------------------------------------------
 
 def _setup(tmp_path):
-    eng = make_engine(f"sqlite:///{tmp_path / 'db.sqlite'}")
+    eng = make_engine(os.environ["FRAMEWISE_DATABASE_URL"])
     Base.metadata.create_all(eng)
     return make_session_factory(eng)
 
@@ -37,10 +38,10 @@ def _add_face(s, video_id, frame_id, idx, emb=None, quality_flags=0,
     """Add a Face row; returns it."""
     if crop_sha is None:
         crop_sha = f"crop_{idx:060d}"
-    blob = pack_embedding(emb) if emb is not None else None
+    blob = embedding_vector(emb) if emb is not None else None
     f = Face(
         video_id=video_id, frame_id=frame_id, det_index=idx,
-        bbox="[]", det_score=0.9,
+        bbox=[0.0, 0.0, 1.0, 1.0], det_score=0.9,
         crop_sha=crop_sha,
         embedding=blob,
         quality_flags=quality_flags,

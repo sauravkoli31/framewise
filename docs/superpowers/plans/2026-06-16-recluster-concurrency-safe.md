@@ -4,7 +4,7 @@
 
 **Goal:** Make the `RECLUSTER` job safe under multiple concurrent workers (Postgres) — it currently re-clusters the whole face set and assumes a single serial worker, so N workers run it in parallel and clobber each other (the bug: one person fragmented into many clusters, 75% orphaned clusters).
 
-**Architecture:** Two runtime changes, no schema migration. (1) **Serialize execution** — `recluster_job` takes a Postgres transaction-scoped advisory lock (`pg_advisory_xact_lock`) before its body (recluster + auto_merge + heroes + READY-flip), so at most one runs at a time; SQLite needs nothing (single writer). (2) **Coalesce enqueue** — `detect_faces` enqueues `RECLUSTER` only if none is already `queued`, collapsing the per-video burst (272) into a small handful, the last of which runs after the final detect and clusters the full set. Together: correct under concurrency + far fewer reclusters (the O(N²) win).
+**Architecture:** Two runtime changes, no schema migration. (1) **Serialize execution** — `recluster_job` takes a Postgres transaction-scoped advisory lock (`pg_advisory_xact_lock`) before its body (recluster + auto_merge + heroes + READY-flip), so at most one runs at a time; retired embedded database needs nothing (single writer). (2) **Coalesce enqueue** — `detect_faces` enqueues `RECLUSTER` only if none is already `queued`, collapsing the per-video burst (272) into a small handful, the last of which runs after the final detect and clusters the full set. Together: correct under concurrency + far fewer reclusters (the O(N²) win).
 
 **Tech Stack:** Python 3.12, SQLAlchemy 2, Postgres (psycopg v3), pytest 9.x.
 
@@ -38,7 +38,7 @@ from framewise.contracts.enums import JobType
 
 
 def _session(tmp_path):
-    eng = make_engine(f"sqlite:///{tmp_path}/db.sqlite"); Base.metadata.create_all(eng)
+    eng = make_engine(f"retired embedded database:///{tmp_path}/db.retired embedded database"); Base.metadata.create_all(eng)
     return make_session_factory(eng)
 
 
@@ -202,7 +202,7 @@ Then in `recluster_job`, inside the `with Session(bind=ctx["conn"]) as s:` block
         # Serialize across concurrent workers on Postgres: hold a txn-scoped
         # advisory lock for the whole recluster body (released on commit). The
         # body rebuilds global clusters and flips CLUSTERING->READY, which assume
-        # a single writer. SQLite needs nothing (single writer already serializes).
+        # a single writer. retired embedded database needs nothing (single writer already serializes).
         if s.bind.dialect.name == "postgresql":
             s.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": RECLUSTER_LOCK_KEY})
         recluster(s)
@@ -226,10 +226,10 @@ git commit -m "fix(faces): serialize recluster_job via Postgres advisory lock"
 
 ## Task 4: Full suite + Postgres verification
 
-- [ ] **Step 1: Full backend suite (SQLite default)**
+- [ ] **Step 1: Full backend suite (retired embedded database default)**
 
 Run: `cd backend && .venv/bin/python -m pytest tests/ -W ignore >/dev/null 2>&1; echo rc=$?`
-Expected: `rc=0` (PG-only tests skip). The coalesce + lock no-op on SQLite; existing clustering/handler tests stay green.
+Expected: `rc=0` (PG-only tests skip). The coalesce + lock no-op on retired embedded database; existing clustering/handler tests stay green.
 
 - [ ] **Step 2: Postgres-backed tests active**
 

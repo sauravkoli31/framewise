@@ -1,3 +1,4 @@
+import os
 """Purge wiring for REFERENCE artifacts and PersonReference crop_sha.
 
 Tests that purge_source:
@@ -22,7 +23,7 @@ from framewise.sources.service import purge_source
 
 
 def _session(tmp_path):
-    eng = make_engine(f"sqlite:///{tmp_path / 'db.sqlite'}")
+    eng = make_engine(os.environ["FRAMEWISE_DATABASE_URL"])
     Base.metadata.create_all(eng)
     return make_session_factory(eng)
 
@@ -43,7 +44,7 @@ def _seed_source_with_person_face(s, source_label, person, crop_sha):
     s.add(v); s.flush()
     fr = DetectionFrame(video_id=v.id, ts_seconds=1.0, image_sha="d" * 64)
     s.add(fr); s.flush()
-    face = Face(video_id=v.id, frame_id=fr.id, det_index=0, bbox="[]",
+    face = Face(video_id=v.id, frame_id=fr.id, det_index=0, bbox=[0.0, 0.0, 1.0, 1.0],
                 det_score=0.9, crop_sha=crop_sha, quality_flags=0, aligned=True,
                 person_id=person.id)
     s.add(face); s.flush()
@@ -137,7 +138,7 @@ def test_purge_keeps_crop_when_person_reference_holds_it(tmp_path):
         s.add(vb); s.flush()
         frb = DetectionFrame(video_id=vb.id, ts_seconds=1.0, image_sha="e" * 64)
         s.add(frb); s.flush()
-        s.add(Face(video_id=vb.id, frame_id=frb.id, det_index=0, bbox="[]",
+        s.add(Face(video_id=vb.id, frame_id=frb.id, det_index=0, bbox=[0.0, 0.0, 1.0, 1.0],
                    det_score=0.9, crop_sha="bb" * 32, quality_flags=0,
                    aligned=True, person_id=p.id))
         s.flush()

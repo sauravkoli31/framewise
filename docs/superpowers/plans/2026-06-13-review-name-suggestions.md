@@ -181,7 +181,7 @@ Add to `backend/tests/test_faces_medoids.py` (reuses the existing `_face` helper
 def test_person_representatives_can_restrict_to_person_ids(tmp_path):
     from framewise.db.session import make_engine, make_session_factory
     from framewise.db.models import Base, Source, Video, DetectionFrame, Person
-    eng = make_engine(f"sqlite:///{tmp_path/'db.sqlite'}"); Base.metadata.create_all(eng)
+    eng = make_engine(f"retired embedded database:///{tmp_path/'db.retired embedded database'}"); Base.metadata.create_all(eng)
     Session = make_session_factory(eng)
     with Session() as s:
         src = Source(label="s", root_path="/x"); s.add(src); s.flush()
@@ -266,7 +266,7 @@ from framewise.faces.suggest import cluster_suggestions, _confidence
 
 
 def _setup(tmp_path):
-    eng = make_engine(f"sqlite:///{tmp_path/'db.sqlite'}"); Base.metadata.create_all(eng)
+    eng = make_engine(f"retired embedded database:///{tmp_path/'db.retired embedded database'}"); Base.metadata.create_all(eng)
     return make_session_factory(eng)
 
 

@@ -1,3 +1,4 @@
+import os
 """Identity cleanup in the chunked purge (ghost-cluster regression).
 
 BUG: ``purge_source_derived`` deleted a source's faces/videos but never the
@@ -27,7 +28,7 @@ from framewise.sources.purge import purge_source_derived
 
 
 def _session(tmp_path):
-    eng = make_engine(f"sqlite:///{tmp_path/'db.sqlite'}")
+    eng = make_engine(os.environ["FRAMEWISE_DATABASE_URL"])
     Base.metadata.create_all(eng)
     return eng, make_session_factory(eng)
 
@@ -45,7 +46,7 @@ def _seed_face(s, *, source_id, label, cluster, person=None):
     s.add(v); s.flush()
     fr = DetectionFrame(video_id=v.id, ts_seconds=1, image_sha=_usha(label, "fr"))
     s.add(fr); s.flush()
-    f = Face(video_id=v.id, frame_id=fr.id, det_index=0, bbox="[]", det_score=0.9,
+    f = Face(video_id=v.id, frame_id=fr.id, det_index=0, bbox=[0.0, 0.0, 1.0, 1.0], det_score=0.9,
              crop_sha=_usha(label, "crop"), quality_flags=0, aligned=True,
              cluster_id=cluster.id, person_id=person.id if person else None)
     s.add(f); s.flush()
@@ -151,7 +152,7 @@ def test_purge_nulls_dangling_cover_on_surviving_person(tmp_path):
 def test_review_list_excludes_purged_ghost_cluster(monkeypatch, tmp_path):
     """End-to-end: an 'unreviewed' cluster visible in GET /clusters/review before
     the purge disappears from the review queue after its source is purged."""
-    monkeypatch.setenv("FRAMEWISE_DATABASE_URL", f"sqlite:///{tmp_path}/t.db")
+    monkeypatch.setenv("FRAMEWISE_DATABASE_URL", os.environ["FRAMEWISE_DATABASE_URL"])
     monkeypatch.setenv("FRAMEWISE_DATA_DIR", str(tmp_path / "data"))
     monkeypatch.setenv("FRAMEWISE_ALLOWED_ORIGINS", "http://localhost")
     get_engine.cache_clear()

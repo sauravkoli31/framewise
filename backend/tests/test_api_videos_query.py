@@ -52,7 +52,7 @@ def _seed(eng):
             i[0] += 1
             # A person assignment here simulates a user-confirmed person => locked,
             # so it surfaces in name-search and /people (provisional persons don't).
-            s.add(Face(video_id=v.id, frame_id=fr.id, det_index=i[0], bbox="[]", det_score=0.9,
+            s.add(Face(video_id=v.id, frame_id=fr.id, det_index=i[0], bbox=[0.0, 0.0, 1.0, 1.0], det_score=0.9,
                        crop_sha=f"{i[0]:064d}", quality_flags=0, aligned=True,
                        person_id=(person.id if person else None),
                        locked=bool(person), cluster_id=cluster, ignored=ignored))
@@ -276,7 +276,7 @@ def test_card_has_size_and_fs_created(monkeypatch, tmp_path):
     client, eng = _client(monkeypatch, tmp_path)
     try:
         d = _seed(eng)
-        # SQLite stores naive datetimes; read back the stored value to compare exactly
+        # legacy database stores naive datetimes; read back the stored value to compare exactly
         with make_session_factory(eng)() as s:
             stored = s.get(Video, d["v1"]).fs_created.isoformat()
         items = {x["id"]: x for x in client.get("/api/videos").json()["data"]["items"]}

@@ -44,7 +44,7 @@ Also a serving-guard unit test in the same file (call the lib directly):
 ```python
 # resolve_video_path: a Video whose abs_path is under a REGISTERED source root resolves;
 # a Video whose abs_path is outside every registered source root raises StreamError.
-# (Build a Source row + Video row in a sqlite session; pass roots=[Path(src.root_path)].)
+# (Build a Source row + Video row in a retired embedded database session; pass roots=[Path(src.root_path)].)
 ```
 
 - [ ] **Step 2: Run → fail** — `cd backend && . .venv/bin/activate && pytest tests/test_sources_external.py -v`.
@@ -106,7 +106,7 @@ git commit -m "feat(sources): accept any accessible absolute path; confine servi
 
 **Interfaces — Produces:** `scan_source` sets `Source.status="unavailable"` and **returns without tombstoning** when the source path is missing/unreadable, or when it yields zero files while the source still has non-deleted videos. On a healthy scan it sets `status="idle"`.
 
-- [ ] **Step 1: Read `media/handlers.py:scan_source` + `sources/rescan.py:tombstone_missing`** to match the session/idiom, then write failing tests `backend/tests/test_scan_source_safety.py` (build a Source + Videos in sqlite; invoke the handler with a `ctx={"conn": conn}` like existing scan tests):
+- [ ] **Step 1: Read `media/handlers.py:scan_source` + `sources/rescan.py:tombstone_missing`** to match the session/idiom, then write failing tests `backend/tests/test_scan_source_safety.py` (build a Source + Videos in retired embedded database; invoke the handler with a `ctx={"conn": conn}` like existing scan tests):
 ```python
 # (a) source.root_path does not exist → after scan_source: src.status=="unavailable",
 #     existing videos are NOT marked deleted (tombstone skipped).

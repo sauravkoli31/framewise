@@ -8,7 +8,7 @@ import json
 
 import numpy as np
 
-from framewise.contracts.embeddings import pack_embedding, l2_normalize
+from framewise.contracts.embeddings import embedding_vector, l2_normalize
 from framewise.db.models import (Source, Video, DetectionFrame, Face, Person,
                                  FaceCluster, PersonReference)
 from framewise.db.session import make_session_factory
@@ -36,7 +36,7 @@ def _seed(eng):
         v = Video(source_id=src.id, abs_path="/a", content_hash="h", filename="a"); s.add(v); s.flush()
         fr = DetectionFrame(video_id=v.id, ts_seconds=1, image_sha="a" * 64); s.add(fr); s.flush()
 
-        ref = PersonReference(status="ready", embedding=pack_embedding(REF),
+        ref = PersonReference(status="ready", embedding=embedding_vector(REF),
                               crop_sha="re" * 32, det_score=0.9, quality_flags=0,
                               faces_detected=1)
         s.add(ref); s.flush()
@@ -47,11 +47,11 @@ def _seed(eng):
         def mk_cluster(cos, person_id=None):
             c = FaceCluster(person_id=person_id, size=2, status="unreviewed", version=1)
             s.add(c); s.flush()
-            emb = pack_embedding(_vec(cos))
+            emb = embedding_vector(_vec(cos))
             fids = []
             for _ in range(2):
                 di = det_counter["n"]; det_counter["n"] += 1  # unique per natural key
-                f = Face(video_id=v.id, frame_id=fr.id, det_index=di, bbox="[]",
+                f = Face(video_id=v.id, frame_id=fr.id, det_index=di, bbox=[0.0, 0.0, 1.0, 1.0],
                          det_score=0.9, crop_sha=f"{di:064d}",
                          embedding=emb, quality_flags=0, aligned=True, cluster_id=c.id)
                 s.add(f); s.flush()

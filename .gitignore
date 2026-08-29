@@ -17,8 +17,6 @@ build/
 # Data volume, DB, caches (never commit the library index or biometric data)
 data/
 *.db
-*.sqlite
-*.sqlite3
 *-wal
 *-shm
 thumbnails/

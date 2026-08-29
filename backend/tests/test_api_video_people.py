@@ -33,7 +33,7 @@ def _seed(eng):
 
         def face(v, fr, score=0.9, **kw):
             n[0] += 1
-            f = Face(video_id=v.id, frame_id=fr.id, det_index=n[0], bbox="[]", det_score=score,
+            f = Face(video_id=v.id, frame_id=fr.id, det_index=n[0], bbox=[0.0, 0.0, 1.0, 1.0], det_score=score,
                      crop_sha=f"{n[0]:064d}", quality_flags=0, aligned=True, **kw)
             s.add(f); s.flush(); return f
 

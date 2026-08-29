@@ -1,3 +1,4 @@
+import os
 """Chunked, FK-ordered, set-based derived-data purge (§P1.4, Task 7).
 
 `purge_source_derived(session, source_id, *, chunk_size, on_progress)` deletes a
@@ -11,8 +12,8 @@ Key invariants under test:
   * FK integrity holds at EVERY commit (run with chunk_size=1).
   * All derived rows are gone; the Source row remains.
   * Idempotent / resumable: a second run continues from whatever remains.
-  * A large source (> SQLite's bound-variable limit of distinct shas) purges
-    WITHOUT error — no whole-source id/sha set is bound into one IN(...).
+  * A large source purges without binding a whole-source id/sha set into one
+    ``IN (...)`` expression.
 """
 import json
 
@@ -28,7 +29,7 @@ from framewise.sources.purge import PurgeResult, purge_source_derived
 
 
 def _session(tmp_path):
-    eng = make_engine(f"sqlite:///{tmp_path/'db.sqlite'}")
+    eng = make_engine(os.environ["FRAMEWISE_DATABASE_URL"])
     Base.metadata.create_all(eng)
     return make_session_factory(eng)
 
@@ -68,11 +69,11 @@ def _seed_source_with_derived(s, *, label, root, shared_crop=None):
     s.add(cl); s.flush()
     crop1 = shared_crop or _usha(label, "crop1")
     crop2 = _usha(label, "crop2")
-    f1 = Face(video_id=v1.id, frame_id=fr1.id, det_index=0, bbox="[]", det_score=0.9,
+    f1 = Face(video_id=v1.id, frame_id=fr1.id, det_index=0, bbox=[0.0, 0.0, 1.0, 1.0], det_score=0.9,
               crop_sha=crop1, quality_flags=0, aligned=True, cluster_id=cl.id)
-    f2 = Face(video_id=v1.id, frame_id=fr1.id, det_index=1, bbox="[]", det_score=0.9,
+    f2 = Face(video_id=v1.id, frame_id=fr1.id, det_index=1, bbox=[0.0, 0.0, 1.0, 1.0], det_score=0.9,
               crop_sha=crop2, quality_flags=0, aligned=True, cluster_id=cl.id)
-    f3 = Face(video_id=v2.id, frame_id=fr2.id, det_index=0, bbox="[]", det_score=0.9,
+    f3 = Face(video_id=v2.id, frame_id=fr2.id, det_index=0, bbox=[0.0, 0.0, 1.0, 1.0], det_score=0.9,
               crop_sha=_usha(label, "crop3"), quality_flags=0, aligned=True, cluster_id=cl.id)
     s.add_all([f1, f2, f3]); s.flush()
     s.add(FaceConstraint(face_a=f1.id, face_b=f2.id, type="CANNOT"))
@@ -102,23 +103,14 @@ def test_purges_all_derived_keeps_source(tmp_path):
 
 def test_fk_integrity_holds_at_every_commit(tmp_path):
     """With chunk_size=1 every commit is a candidate FK-violation point. Assert a
-    foreign-key check passes after the call (SQLite PRAGMA foreign_key_check
-    returns no rows when integrity holds)."""
+    constraint-checked follow-up transaction can still commit."""
     Session = _session(tmp_path)
     with Session() as s:
         ids = _seed_source_with_derived(s, label="A", root="/a")
         s.commit()
         purge_source_derived(s, ids["src"], chunk_size=1)
-        violations = s.execute(text("PRAGMA foreign_key_check")).fetchall()
-        assert violations == [], f"FK violations after purge: {violations}"
-
-
-def test_fk_pragma_enabled(tmp_path):
-    """Guard: the test engine actually enforces FKs (else the FK-order test is a
-    no-op). make_engine runs PRAGMA foreign_keys=ON on SQLite."""
-    Session = _session(tmp_path)
-    with Session() as s:
-        assert s.execute(text("PRAGMA foreign_keys")).scalar() == 1
+        s.execute(text("SET CONSTRAINTS ALL IMMEDIATE"))
+        s.commit()
 
 
 def test_resumable_after_partial_run(tmp_path):
@@ -147,8 +139,8 @@ def test_resumable_after_partial_run(tmp_path):
         remaining = (_count(s, Face) + _count(s, DetectionFrame) + _count(s, Video)
                      + _count(s, FaceConstraint) + _count(s, PreviewFrame)
                      + _count(s, WatchHistory))
-        # FK integrity still holds mid-purge
-        assert s.execute(text("PRAGMA foreign_key_check")).fetchall() == []
+        # FK integrity still holds mid-purge.
+        s.execute(text("SET CONSTRAINTS ALL IMMEDIATE"))
 
         # resume to completion
         result = purge_source_derived(s, ids["src"], chunk_size=1)
@@ -171,23 +163,8 @@ def test_idempotent_second_run_is_noop(tmp_path):
                 and result.detection_frames == 0)
 
 
-def test_large_source_purges_without_variable_limit_overflow(tmp_path):
-    """A source with MORE distinct shas than SQLite's bound-variable limit must
-    purge WITHOUT error. The purge no longer binds the whole source's sha set into a
-    single ``IN (...)`` (that overflowed mid-purge and threw on exactly the large
-    source this feature targets); GC owns orphan reclamation from disk, so the purge
-    just deletes the rows in FK-safe chunks.
-
-    Modern SQLite's compiled bound-variable cap is large (32766), so to exercise the
-    failure mode deterministically on any host we pin the connection's
-    SQLITE_LIMIT_VARIABLE_NUMBER down to the conservative stock value (999) for the
-    duration of the purge — exactly the cap the GC batches against — and seed >999
-    distinct shas per holder. The old unbatched orphan computation bound all of them
-    into one IN() and raised; the fixed purge completes cleanly."""
-    import sqlite3
-
-    from sqlalchemy import event
-
+def test_large_source_purges_in_chunks(tmp_path):
+    """A large source purges without materializing its full derived-data set."""
     Session = _session(tmp_path)
     n = 1200  # > 999 distinct shas per holder
     with Session() as s:
@@ -200,31 +177,14 @@ def test_large_source_purges_without_variable_limit_overflow(tmp_path):
             fr = DetectionFrame(video_id=v.id, ts_seconds=1,
                                 image_sha=_usha("big", f"frame{i}"))
             s.add(fr); s.flush()
-            s.add(Face(video_id=v.id, frame_id=fr.id, det_index=0, bbox="[]",
+            s.add(Face(video_id=v.id, frame_id=fr.id, det_index=0, bbox=[0.0, 0.0, 1.0, 1.0],
                        det_score=0.9, crop_sha=_usha("big", f"crop{i}"),
                        quality_flags=0, aligned=True))
             s.add(PreviewFrame(video_id=v.id, ts_seconds=2,
                                image_sha=_usha("big", f"prev{i}")))
         s.commit()
 
-        eng = s.get_bind()
-
-        # Pin the host SQLite's bound-variable cap to the conservative 999 so a
-        # single big IN() deterministically overflows (the bug this guards against).
-        def _pin_var_limit(dbapi_conn, _rec):
-            if isinstance(dbapi_conn, sqlite3.Connection):
-                dbapi_conn.setlimit(sqlite3.SQLITE_LIMIT_VARIABLE_NUMBER, 999)
-
-        event.listen(eng, "connect", _pin_var_limit)
-        # apply to the already-open connection too (the listener only fires on new
-        # connects).
-        raw = s.connection().connection.dbapi_connection
-        if isinstance(raw, sqlite3.Connection):
-            raw.setlimit(sqlite3.SQLITE_LIMIT_VARIABLE_NUMBER, 999)
-        try:
-            result = purge_source_derived(s, src.id, chunk_size=5000)
-        finally:
-            event.remove(eng, "connect", _pin_var_limit)
+        result = purge_source_derived(s, src.id, chunk_size=250)
 
         assert result.done
         assert result.videos == n
@@ -309,7 +269,7 @@ def test_on_chunk_abort_stops_within_one_chunk(tmp_path):
         fr = DetectionFrame(video_id=v.id, ts_seconds=1, image_sha=_usha("A", "fr"))
         s.add(fr); s.flush()
         for i in range(6):
-            s.add(Face(video_id=v.id, frame_id=fr.id, det_index=i, bbox="[]",
+            s.add(Face(video_id=v.id, frame_id=fr.id, det_index=i, bbox=[0.0, 0.0, 1.0, 1.0],
                        det_score=0.9, crop_sha=_usha("A", f"crop{i}"),
                        quality_flags=0, aligned=True))
         s.commit()

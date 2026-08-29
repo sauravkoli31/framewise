@@ -1,3 +1,4 @@
+import os
 import shutil, subprocess
 from pathlib import Path
 from sqlalchemy import select, func
@@ -33,7 +34,7 @@ def test_detect_then_recluster_groups_faces(tmp_path, monkeypatch):
     data = tmp_path / "data"
     monkeypatch.setattr("framewise.media.handlers.DATA_DIR", data)
     monkeypatch.setattr(FH, "DATA_DIR", data)
-    eng = make_engine(f"sqlite:///{tmp_path/'db.sqlite'}"); Base.metadata.create_all(eng)
+    eng = make_engine(os.environ["FRAMEWISE_DATABASE_URL"]); Base.metadata.create_all(eng)
     Session = make_session_factory(eng)
     srcdir = tmp_path / "media"; srcdir.mkdir()
     _face_clip(srcdir / "face.mp4", seconds=6)   # longer -> >=3 detection frames -> >=3 faces

@@ -14,6 +14,7 @@ All other built-in conformance checks remain active.
 from __future__ import annotations
 
 import os
+import uuid
 
 import pytest
 import schemathesis
@@ -63,6 +64,33 @@ def contract_schema(tmp_path_factory):
     """
     tmpdir = tmp_path_factory.mktemp("contract_db")
 
+    from sqlalchemy import text
+    from sqlalchemy.engine import make_url
+    from framewise.db.session import make_engine
+
+    base_url = os.environ["FRAMEWISE_TEST_DATABASE_URL"]
+    schema_name = f"fw_contract_{uuid.uuid4().hex}"
+    control_engine = make_engine(base_url)
+    with control_engine.begin() as connection:
+        connection.execute(text(f'CREATE SCHEMA "{schema_name}"'))
+        connection.execute(text(
+            f'CREATE TABLE "{schema_name}".alembic_version '
+            "(version_num varchar(32) NOT NULL PRIMARY KEY)"
+        ))
+        connection.execute(text(
+            f'INSERT INTO "{schema_name}".alembic_version (version_num) '
+            "VALUES ('20260829_pgvector')"
+        ))
+    parsed = make_url(base_url)
+    query = dict(parsed.query)
+    query["options"] = f"-csearch_path={schema_name},public"
+    query["application_name"] = schema_name
+    schema_url = parsed.set(query=query).render_as_string(hide_password=False)
+
+    previous = {key: os.environ.get(key) for key in (
+        "FRAMEWISE_DATABASE_URL", "FRAMEWISE_DATA_DIR", "FRAMEWISE_ALLOWED_ORIGINS"
+    )}
+    os.environ["FRAMEWISE_DATABASE_URL"] = schema_url
     os.environ["FRAMEWISE_DATA_DIR"] = str(tmpdir)
     os.environ["FRAMEWISE_ALLOWED_ORIGINS"] = _ALLOWED_ORIGIN
 
@@ -70,15 +98,16 @@ def contract_schema(tmp_path_factory):
 
     get_engine.cache_clear()
 
-    from framewise.api.app import create_app
     from framewise.db.models import Base
+
+    engine = get_engine()
+    Base.metadata.create_all(engine)
 
     # serve_spa=False: test the pure API surface; the SPA static catch-all
     # (present once frontend/dist is built) would otherwise shadow disallowed-
     # method handling on /api/* and strip the RFC-required Allow header.
+    from framewise.api.app import create_app
     app = create_app(serve_spa=False)
-    engine = get_engine()
-    Base.metadata.create_all(engine)
 
     # Load schema via ASGI test client.  Pass Host so the middleware does not
     # reject the /openapi.json request itself (same guard applies everywhere).
@@ -91,7 +120,20 @@ def contract_schema(tmp_path_factory):
 
     yield schema
 
+    engine.dispose()
     get_engine.cache_clear()
+    with control_engine.begin() as connection:
+        connection.execute(text(
+            "SELECT pg_terminate_backend(pid) FROM pg_stat_activity "
+            "WHERE application_name=:name AND pid <> pg_backend_pid()"
+        ), {"name": schema_name})
+        connection.execute(text(f'DROP SCHEMA IF EXISTS "{schema_name}" CASCADE'))
+    control_engine.dispose()
+    for key, value in previous.items():
+        if value is None:
+            os.environ.pop(key, None)
+        else:
+            os.environ[key] = value
 
 
 # ---------------------------------------------------------------------------
