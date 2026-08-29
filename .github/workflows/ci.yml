@@ -58,6 +58,14 @@ jobs:
       - name: Install dependencies
         run: uv sync --frozen --all-extras
 
+      # The pgvector image installs extension binaries but PostgreSQL does not
+      # enable them in a database automatically. Run the production baseline so
+      # CI provisions vector + pg_trgm and exercises the real migration path.
+      - name: Initialize test database
+        run: uv run --no-sync alembic -x url="$FRAMEWISE_TEST_DATABASE_URL" upgrade head
+        env:
+          FRAMEWISE_TEST_DATABASE_URL: postgresql+psycopg://framewise_test:framewise_test@127.0.0.1:5432/framewise_test
+
       # backend/pyproject.toml has no [build-system], so uv treats the project
       # as virtual and installs only dependencies — the framewise package
       # itself resolves via PYTHONPATH, matching the local editable install.

@@ -46,3 +46,15 @@ def test_repository_has_no_legacy_database_traces():
         if hits:
             violations.append(f"{relative}: {', '.join(hits)}")
     assert not violations, "Legacy database traces remain:\n" + "\n".join(violations)
+
+
+def test_ci_migrates_postgres_before_running_backend_tests():
+    """CI must enable required extensions via the real baseline migration."""
+    workflow = (ROOT / ".github" / "workflows" / "ci.yml").read_text(
+        encoding="utf-8"
+    )
+    migration = 'alembic -x url="$FRAMEWISE_TEST_DATABASE_URL" upgrade head'
+    test_run = "uv run --no-sync pytest"
+
+    assert migration in workflow
+    assert workflow.index(migration) < workflow.index(test_run)
