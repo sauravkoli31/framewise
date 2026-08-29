@@ -17,6 +17,7 @@ import type {
   ReviewQueueResponse,
   SearchStatus,
   SortMode,
+  StorageSnapshot,
   VideoCard,
   VideoDetail,
   VideoGroup,
@@ -408,6 +409,10 @@ export function fetchActivity(afterId = 0) {
 
 export function fetchHardware() {
   return apiGet<HardwareStatus>("/system/hardware");
+}
+
+export function fetchSystemStorage() {
+  return apiGet<StorageSnapshot>("/system/storage");
 }
 
 export function fetchProgress() {

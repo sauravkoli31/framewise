@@ -487,6 +487,46 @@ export const handlers = [
     }),
   ),
 
+  http.get("/api/system/storage", () =>
+    HttpResponse.json({
+      ok: true,
+      data: {
+        storage: {
+          total_bytes: 5_368_709_120,
+          data_directory_bytes: 1_073_741_824,
+          database_bytes: 4_294_967_296,
+          categories: {
+            thumbnails: 104_857_600,
+            face_crops: 209_715_200,
+            preview_frames: 314_572_800,
+            detection_frames: 157_286_400,
+            preview_cache: 125_829_120,
+            hero_crops: 52_428_800,
+            reference_images: 41_943_040,
+            pending_uploads: 10_485_760,
+            other: 56_623_104,
+          },
+        },
+        library: {
+          videos: {
+            active: 120,
+            ready: 111,
+            processing: 7,
+            failed: 2,
+            deleted: 4,
+            source_bytes: 536_870_912_000,
+          },
+          named_people: 38,
+          faces: 12_400,
+          unreviewed_groups: 17,
+          sources: 3,
+          reference_images: 22,
+        },
+        jobs: { queued: 5, running: 2, failed: 1 },
+      },
+    }),
+  ),
+
   http.get("/api/clustering/quality", () =>
     HttpResponse.json({
       ok: true,

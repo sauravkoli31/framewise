@@ -1,12 +1,23 @@
-"""System / hardware status: which accelerator the face model runs on, what's
-available, and best-effort live metrics. Read-only; safe to poll."""
+"""Read-only System settings endpoints for storage and hardware status."""
 from fastapi import APIRouter
 
 from framewise.contracts.envelope import ok
+from framewise.config import get_settings
 from framewise.faces.model import provider_info
 from framewise.system.metrics import hardware_metrics
+from framewise.system.storage import storage_snapshot
 
 router = APIRouter()
+
+
+@router.get("/system/storage")
+def system_storage() -> dict:
+    from framewise.api.deps import get_engine
+    from framewise.db.session import make_session_factory
+
+    with make_session_factory(get_engine())() as session:
+        snapshot = storage_snapshot(session, get_settings().data_dir)
+    return ok(snapshot)
 
 
 @router.get("/system/hardware")
