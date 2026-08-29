@@ -1,11 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import {
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-  within,
-} from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { server } from "../../mocks/server";
@@ -73,48 +67,43 @@ test("empty state when no people", async () => {
   expect(await screen.findByTestId("empty-state")).toBeInTheDocument();
 });
 
-test("review banner shows count + link when total > 0", async () => {
-  server.use(
-    http.get("/api/clusters/review", () =>
-      HttpResponse.json({
-        ok: true,
-        data: { items: [], next_cursor: null, total: 3 },
-      }),
-    ),
-  );
+test("needs-attention lane links to a focused person review", async () => {
   renderPeople();
-  const banner = await screen.findByTestId("review-banner");
-  expect(banner).toHaveTextContent("3 face groups waiting to be named");
-  const link = within(banner).getByRole("link", { name: /review now/i });
-  expect(link).toHaveAttribute("href", "/review");
+  const link = await screen.findByRole("link", {
+    name: /review 1 likely groups for mom/i,
+  });
+  expect(link).toHaveAttribute("href", "/review?person=1");
 });
 
-test("review banner uses singular for a single group", async () => {
-  server.use(
-    http.get("/api/clusters/review", () =>
-      HttpResponse.json({
-        ok: true,
-        data: { items: [], next_cursor: null, total: 1 },
-      }),
-    ),
-  );
+test("photo creation is on demand instead of a permanent rail", async () => {
   renderPeople();
-  const banner = await screen.findByTestId("review-banner");
-  expect(banner).toHaveTextContent("1 face group waiting to be named");
-  expect(banner).not.toHaveTextContent("face groups");
+  expect(screen.queryByTestId("photos-panel")).not.toBeInTheDocument();
+  fireEvent.click(
+    await screen.findByRole("button", { name: /add person from photos/i }),
+  );
+  expect(await screen.findByTestId("photos-panel")).toBeInTheDocument();
 });
 
-test("review banner hidden when total is 0", async () => {
+test("needs-attention lane is hidden when there is no identity work", async () => {
   server.use(
-    http.get("/api/clusters/review", () =>
+    http.get("/api/identity/attention", () =>
       HttpResponse.json({
         ok: true,
-        data: { items: [], next_cursor: null, total: 0 },
+        data: {
+          summary: {
+            review_total: 0,
+            confident_total: 0,
+            people_missing_references: 0,
+          },
+          likely_people: [],
+          missing_references: [],
+        },
       }),
     ),
   );
   renderPeople();
-  // people grid renders, but no banner
   await screen.findByTestId("people");
-  expect(screen.queryByTestId("review-banner")).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole("heading", { name: /needs attention/i }),
+  ).not.toBeInTheDocument();
 });

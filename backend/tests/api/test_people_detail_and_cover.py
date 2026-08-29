@@ -57,6 +57,8 @@ def test_person_detail_metadata(monkeypatch, tmp_path):
         assert data["cover_crop_sha"] == "cc" * 32
         # distinct non-ignored videos = v1, v2 -> 2
         assert data["video_count"] == 2
+        # Only confirmed (locked), non-ignored faces count toward identity detail.
+        assert data["face_count"] == 0
         # references metadata, no video list bundled
         assert "videos" not in data
         refs = {ref["id"]: ref for ref in data["references"]}
@@ -72,6 +74,28 @@ def test_person_detail_bad_id_404(monkeypatch, tmp_path):
     try:
         assert client.get("/api/people/99999").status_code == 404
         assert client.get(f"/api/people/{10**40}").status_code == 404
+    finally:
+        _clear()
+
+
+def test_person_detail_confirmed_face_count(monkeypatch, tmp_path):
+    client, eng = make_client(monkeypatch, tmp_path)
+    try:
+        with make_session_factory(eng)() as s:
+            v1, _v2, fr1, _fr2 = _setup(s)
+            p = Person(name="Mom"); s.add(p); s.flush()
+            s.add(Face(video_id=v1.id, frame_id=fr1.id, det_index=0, bbox="[]",
+                       det_score=0.9, crop_sha="11" * 32, person_id=p.id, locked=True))
+            s.add(Face(video_id=v1.id, frame_id=fr1.id, det_index=1, bbox="[]",
+                       det_score=0.9, crop_sha="12" * 32, person_id=p.id, locked=False))
+            s.add(Face(video_id=v1.id, frame_id=fr1.id, det_index=2, bbox="[]",
+                       det_score=0.9, crop_sha="13" * 32, person_id=p.id,
+                       locked=True, ignored=True))
+            s.commit()
+            pid = p.id
+
+        data = client.get(f"/api/people/{pid}").json()["data"]
+        assert data["face_count"] == 1
     finally:
         _clear()
 

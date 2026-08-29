@@ -421,6 +421,7 @@ export interface PersonDetail {
     status: string;
   }[];
   video_count: number;
+  face_count: number;
 }
 
 export interface RebuildProgress {
