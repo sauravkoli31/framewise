@@ -289,6 +289,7 @@ def bulk_assign(cluster_ids: list[int] = Body(...), versions: list[int] = Body(.
 @router.post("/actions/undo",
              responses={200: {"description": "Undo successful"},
                         400: {"description": "Unknown or already-undone token"},
+                        404: {"description": "Malformed token not found"},
                         **_422})
 def undo(undo_token: str = Body(..., embed=True)):
     return _run(rv.undo, undo_token)
