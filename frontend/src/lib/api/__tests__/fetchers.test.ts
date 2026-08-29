@@ -2,7 +2,7 @@ import { HttpResponse, http } from "msw";
 import { describe, expect, test } from "vitest";
 import { server } from "../../../mocks/server";
 import { artifactUrl, formatDuration } from "../../format";
-import { fetchFeed, fetchVideos, saveWatch } from "../client";
+import { fetchFeed, fetchReviewQueue, fetchVideos, saveWatch } from "../client";
 
 describe("fetchers", () => {
   test("fetchVideos builds people+match+cursor query and unwraps envelope", async () => {
@@ -51,6 +51,29 @@ describe("fetchers", () => {
     );
     await saveWatch(7, 12.5, true);
     expect(body).toEqual({ position_s: 12.5, completed: true });
+  });
+
+  test("fetchReviewQueue encodes cursor, suggested person, and sort", async () => {
+    let seen: URL | undefined;
+    server.use(
+      http.get("/api/clusters/review", ({ request }) => {
+        seen = new URL(request.url);
+        return HttpResponse.json({
+          ok: true,
+          data: { items: [], next_cursor: null, total: 0 },
+        });
+      }),
+    );
+
+    await fetchReviewQueue({
+      cursor: "c2",
+      suggestedPerson: 7,
+      sort: "match",
+    });
+
+    expect(seen?.searchParams.get("cursor")).toBe("c2");
+    expect(seen?.searchParams.get("suggested_person")).toBe("7");
+    expect(seen?.searchParams.get("sort")).toBe("match");
   });
 });
 

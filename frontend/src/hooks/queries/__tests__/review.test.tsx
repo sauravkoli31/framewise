@@ -22,7 +22,139 @@ test("useReviewQueue passes suggested_person to the API and returns its total", 
       });
     }),
   );
-  const { result } = renderHook(() => useReviewQueue(7), { wrapper });
+  const { result } = renderHook(
+    () => useReviewQueue({ person: 7, sort: "match" }),
+    { wrapper },
+  );
   await waitFor(() => expect(result.current.total).toBe(4));
   expect(seenUrl).toContain("suggested_person=7");
+  expect(seenUrl).toContain("sort=match");
+});
+
+test("useReviewQueue fetches another page only when explicitly requested", async () => {
+  const requests: Array<string | null> = [];
+  server.use(
+    http.get("*/api/clusters/review", ({ request }) => {
+      const cursor = new URL(request.url).searchParams.get("cursor");
+      requests.push(cursor);
+      const pages = {
+        null: {
+          items: [
+            {
+              cluster_id: 1,
+              version: 1,
+              size: 4,
+              faces: 4,
+              status: "ready",
+              sample_crops: [],
+              hero_sha: null,
+              videos: 1,
+            },
+          ],
+          next_cursor: "p2",
+          total: 2,
+        },
+        p2: {
+          items: [
+            {
+              cluster_id: 2,
+              version: 1,
+              size: 3,
+              faces: 3,
+              status: "ready",
+              sample_crops: [],
+              hero_sha: null,
+              videos: 1,
+            },
+          ],
+          next_cursor: null,
+          total: 2,
+        },
+      };
+      return HttpResponse.json({ ok: true, data: pages[cursor ?? "null"] });
+    }),
+  );
+
+  const { result } = renderHook(() => useReviewQueue({}), { wrapper });
+  await waitFor(() => expect(result.current.items).toHaveLength(1));
+  expect(requests).toEqual([null]);
+  expect(result.current.firstPageItems.map((item) => item.cluster_id)).toEqual([
+    1,
+  ]);
+  expect(result.current.hasNextPage).toBe(true);
+
+  const items = await result.current.fetchNextPage();
+
+  expect(requests).toEqual([null, "p2"]);
+  expect(items.map((item) => item.cluster_id)).toEqual([1, 2]);
+  await waitFor(() => expect(result.current.items).toHaveLength(2));
+});
+
+test("useReviewQueue loadAll returns every page", async () => {
+  const requests: Array<string | null> = [];
+  server.use(
+    http.get("*/api/clusters/review", ({ request }) => {
+      const cursor = new URL(request.url).searchParams.get("cursor");
+      requests.push(cursor);
+      const pages = {
+        null: {
+          items: [
+            {
+              cluster_id: 1,
+              version: 1,
+              size: 3,
+              faces: 3,
+              status: "ready",
+              sample_crops: [],
+              hero_sha: null,
+              videos: 1,
+            },
+          ],
+          next_cursor: "p2",
+          total: 3,
+        },
+        p2: {
+          items: [
+            {
+              cluster_id: 2,
+              version: 1,
+              size: 2,
+              faces: 2,
+              status: "ready",
+              sample_crops: [],
+              hero_sha: null,
+              videos: 1,
+            },
+          ],
+          next_cursor: "p3",
+          total: 3,
+        },
+        p3: {
+          items: [
+            {
+              cluster_id: 3,
+              version: 1,
+              size: 1,
+              faces: 1,
+              status: "ready",
+              sample_crops: [],
+              hero_sha: null,
+              videos: 1,
+            },
+          ],
+          next_cursor: null,
+          total: 3,
+        },
+      };
+      return HttpResponse.json({ ok: true, data: pages[cursor ?? "null"] });
+    }),
+  );
+
+  const { result } = renderHook(() => useReviewQueue({}), { wrapper });
+  await waitFor(() => expect(requests).toEqual([null]));
+
+  const items = await result.current.loadAll();
+
+  expect(requests).toEqual([null, "p2", "p3"]);
+  expect(items.map((item) => item.cluster_id)).toEqual([1, 2, 3]);
 });

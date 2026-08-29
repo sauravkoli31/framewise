@@ -158,16 +158,23 @@ export function saveWatch(id: number, position_s: number, completed = false) {
   });
 }
 
-export function fetchReviewQueue(
-  cursor?: string | null,
-  suggestedPerson?: number,
-) {
+export type ReviewSort = "largest" | "match";
+
+export type ReviewQueueParams = {
+  cursor?: string | null;
+  suggestedPerson?: number;
+  sort?: ReviewSort;
+};
+
+export function fetchReviewQueue(params: ReviewQueueParams = {}) {
   const p = new URLSearchParams();
-  if (cursor) p.set("cursor", cursor);
-  if (suggestedPerson != null)
-    p.set("suggested_person", String(suggestedPerson));
-  const q = p.toString();
-  return apiGet<ReviewQueueResponse>(`/clusters/review${q ? `?${q}` : ""}`);
+  if (params.cursor) p.set("cursor", params.cursor);
+  if (params.suggestedPerson != null)
+    p.set("suggested_person", String(params.suggestedPerson));
+  if (params.sort) p.set("sort", params.sort);
+  return apiGet<ReviewQueueResponse>(
+    `/clusters/review${p.size ? `?${p}` : ""}`,
+  );
 }
 
 export function fetchIdentityAttention() {

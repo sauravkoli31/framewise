@@ -17,7 +17,7 @@ export function PersonMatchCandidates({
   personName,
 }: PersonMatchCandidatesProps) {
   const qc = useQueryClient();
-  const q = useReviewQueue(personId);
+  const q = useReviewQueue({ person: personId });
   const candidates: ClusterReviewItem[] = q.items;
 
   const [selected, setSelected] = useState<Set<number>>(new Set());

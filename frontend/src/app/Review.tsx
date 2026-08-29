@@ -81,7 +81,7 @@ export function Review() {
     items: rawItems,
     total,
     isLoading: queueLoading,
-  } = useReviewQueue(personId);
+  } = useReviewQueue({ person: personId });
   const items = useMemo(
     () => (personId != null ? rawItems : sortReviewItems(rawItems, reviewSort)),
     [rawItems, personId, reviewSort],
