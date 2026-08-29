@@ -1,3 +1,4 @@
+import os
 import numpy as np
 from framewise.db.session import make_engine, make_session_factory
 from framewise.db.models import (Base, Source, Video, DetectionFrame, Face,
@@ -7,7 +8,7 @@ from framewise.faces.suggest import cluster_suggestions, _confidence, _contains_
 
 
 def _setup(tmp_path):
-    eng = make_engine(f"sqlite:///{tmp_path/'db.sqlite'}"); Base.metadata.create_all(eng)
+    eng = make_engine(os.environ["FRAMEWISE_DATABASE_URL"]); Base.metadata.create_all(eng)
     return make_session_factory(eng)
 
 

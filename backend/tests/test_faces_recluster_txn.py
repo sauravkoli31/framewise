@@ -1,3 +1,4 @@
+import os
 """Issue #7: recluster_job must NOT hold the backend write lock for the whole
 pipeline. It now commits BETWEEN the heavy phases (recluster / auto_merge /
 hero-I/O) so the SQLite reserved write lock is released between them, and on
@@ -95,7 +96,7 @@ def test_recluster_job_splits_transaction_and_state_is_correct(tmp_path, monkeyp
     # is exercised too (not just the between-phase commits).
     monkeypatch.setattr(FH, "_HERO_COMMIT_EVERY", 1)
 
-    eng = make_engine(f"sqlite:///{tmp_path / 'db.sqlite'}")
+    eng = make_engine(os.environ["FRAMEWISE_DATABASE_URL"])
     Base.metadata.create_all(eng)
     Session = make_session_factory(eng)
     vid, n_faces = _seed_two_identities(Session, data)
@@ -148,7 +149,7 @@ def test_recluster_job_uses_session_scoped_advisory_lock_on_pg_dialect(tmp_path,
     monkeypatch.setattr(FH, "DATA_DIR", data)
     monkeypatch.setattr(hero, "DATA_DIR", data)
 
-    eng = make_engine(f"sqlite:///{tmp_path / 'db.sqlite'}")
+    eng = make_engine(os.environ["FRAMEWISE_DATABASE_URL"])
     calls: list[tuple[str, int]] = []
 
     @event.listens_for(eng, "connect")

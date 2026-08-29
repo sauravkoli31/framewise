@@ -31,7 +31,7 @@ from framewise.sources.artifact_gc import sweep_orphan_artifacts
 
 
 def _session(tmp_path):
-    eng = make_engine(f"sqlite:///{tmp_path/'db.sqlite'}")
+    eng = make_engine(os.environ["FRAMEWISE_DATABASE_URL"])
     Base.metadata.create_all(eng)
     return make_session_factory(eng)
 

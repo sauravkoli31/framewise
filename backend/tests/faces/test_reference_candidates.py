@@ -1,3 +1,4 @@
+import os
 """Tests for framewise.faces.reference_candidates — DB loader."""
 import json
 
@@ -16,7 +17,7 @@ from framewise.contracts.embeddings import pack_embedding, l2_normalize
 # ---------------------------------------------------------------------------
 
 def _setup(tmp_path):
-    eng = make_engine(f"sqlite:///{tmp_path / 'db.sqlite'}")
+    eng = make_engine(os.environ["FRAMEWISE_DATABASE_URL"])
     Base.metadata.create_all(eng)
     return make_session_factory(eng)
 

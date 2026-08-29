@@ -1,3 +1,4 @@
+import os
 """Tests for framewise.faces.hero — hero selection, portrait crop, sharpness gate.
 
 TDD: these tests are written BEFORE hero.py exists.
@@ -44,7 +45,7 @@ def _save_frame(data_dir, img: np.ndarray) -> str:
 
 def _make_db(tmp_path):
     """Create an in-memory (file-backed) SQLite DB and return (engine, Session)."""
-    eng = make_engine(f"sqlite:///{tmp_path / 'test.db'}")
+    eng = make_engine(os.environ["FRAMEWISE_DATABASE_URL"])
     Base.metadata.create_all(eng)
     return eng, make_session_factory(eng)
 
@@ -570,7 +571,7 @@ def test_recluster_job_populates_heroes(tmp_path, monkeypatch):
     monkeypatch.setattr(hero, "DATA_DIR", data)
     monkeypatch.setattr(FH, "DATA_DIR", data)
 
-    eng = make_engine(f"sqlite:///{tmp_path / 'db.sqlite'}")
+    eng = make_engine(os.environ["FRAMEWISE_DATABASE_URL"])
     Base.metadata.create_all(eng)
     Session = make_session_factory(eng)
 

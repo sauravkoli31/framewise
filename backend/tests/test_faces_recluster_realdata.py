@@ -1,3 +1,4 @@
+import os
 import cv2
 from pathlib import Path
 from sqlalchemy import select, func
@@ -15,7 +16,7 @@ LABELS = [("personA_1.jpg", "A"), ("personA_2.jpg", "A"),
 def test_real_faces_cluster_into_two_pure_people(tmp_path):
     if not (FACES / "personA_1.jpg").exists():
         import pytest; pytest.skip("face fixtures missing")
-    eng = make_engine(f"sqlite:///{tmp_path/'db.sqlite'}"); Base.metadata.create_all(eng)
+    eng = make_engine(os.environ["FRAMEWISE_DATABASE_URL"]); Base.metadata.create_all(eng)
     Session = make_session_factory(eng)
     with Session() as s:
         src = Source(label="s", root_path="/x"); s.add(src); s.flush()
@@ -47,7 +48,7 @@ def test_same_person_across_videos_one_person_two_identities_separate(tmp_path):
     if not (FACES / "personA_1.jpg").exists():
         import pytest; pytest.skip("face fixtures missing")
     from framewise.faces.merge import auto_merge_persons
-    eng = make_engine(f"sqlite:///{tmp_path/'db.sqlite'}"); Base.metadata.create_all(eng)
+    eng = make_engine(os.environ["FRAMEWISE_DATABASE_URL"]); Base.metadata.create_all(eng)
     Session = make_session_factory(eng)
     with Session() as s:
         src = Source(label="s", root_path="/x"); s.add(src); s.flush()

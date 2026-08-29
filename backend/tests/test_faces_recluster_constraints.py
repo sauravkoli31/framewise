@@ -1,3 +1,4 @@
+import os
 import numpy as np
 from sqlalchemy import select, func
 from framewise.db.session import make_engine, make_session_factory
@@ -24,7 +25,7 @@ def _seed_close_pair(s):
 def test_recluster_respects_cannot_link(tmp_path):
     """cannot-link constraint between two faces in the same HDBSCAN cluster splits
     them into different persons. Faces are identical so all land in one cluster."""
-    eng = make_engine(f"sqlite:///{tmp_path/'db.sqlite'}"); Base.metadata.create_all(eng)
+    eng = make_engine(os.environ["FRAMEWISE_DATABASE_URL"]); Base.metadata.create_all(eng)
     Session = make_session_factory(eng)
     with Session() as s:
         ids = _seed_close_pair(s)
@@ -38,7 +39,7 @@ def test_recluster_respects_cannot_link(tmp_path):
 
 
 def test_recluster_skips_ignored_faces(tmp_path):
-    eng = make_engine(f"sqlite:///{tmp_path/'db.sqlite'}"); Base.metadata.create_all(eng)
+    eng = make_engine(os.environ["FRAMEWISE_DATABASE_URL"]); Base.metadata.create_all(eng)
     Session = make_session_factory(eng)
     with Session() as s:
         ids = _seed_close_pair(s)

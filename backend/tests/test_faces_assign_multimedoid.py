@@ -1,3 +1,4 @@
+import os
 # backend/tests/test_faces_assign_multimedoid.py
 import numpy as np
 from sqlalchemy import select
@@ -17,7 +18,7 @@ def test_assign_matches_a_minority_mode(tmp_path):
     has cosine ~1.0 to the axis-2 representative but only ~0.577 to the single
     MEAN of the three modes. With ASSIGN_COS just above the mean-cosine, the OLD
     single-mean code would NOT assign; the rep-based code MUST."""
-    eng = make_engine(f"sqlite:///{tmp_path/'db.sqlite'}"); Base.metadata.create_all(eng)
+    eng = make_engine(os.environ["FRAMEWISE_DATABASE_URL"]); Base.metadata.create_all(eng)
     Session = make_session_factory(eng)
     with Session() as s:
         src = Source(label="s", root_path="/x"); s.add(src); s.flush()

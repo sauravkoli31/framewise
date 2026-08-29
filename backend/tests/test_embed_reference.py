@@ -1,3 +1,4 @@
+import os
 """EMBED_REFERENCE worker handler tests.
 
 These run with NO real ML: the inference backend is injected via the module-level
@@ -52,7 +53,7 @@ class _FakeBackend:
 def _setup(tmp_path):
     data = tmp_path / "data"
     (data / "pending_refs").mkdir(parents=True)
-    eng = make_engine(f"sqlite:///{tmp_path / 'db.sqlite'}")
+    eng = make_engine(os.environ["FRAMEWISE_DATABASE_URL"])
     Base.metadata.create_all(eng)
     Session = make_session_factory(eng)
     return data, eng, Session

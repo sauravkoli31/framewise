@@ -1,8 +1,9 @@
 import os
-import sys
-import tempfile
+import uuid
 
 import pytest
+from sqlalchemy import text
+from sqlalchemy.engine import make_url
 
 
 def _db_name(url: str) -> str:
@@ -11,16 +12,15 @@ def _db_name(url: str) -> str:
 
 
 def _is_safe_test_db(url: str) -> bool:
-    """True if `url` is a throwaway/test database the suite may freely write to.
-
-    SQLite (file or :memory:) is always a throwaway in tests. For server DBs
-    (Postgres etc.) only obvious test databases are allowed — the database name
-    must end in `_test` or contain `test`. Anything else (e.g. the live
-    `framewise` DB) is treated as unsafe."""
-    u = (url or "").strip().lower()
-    if not u or u.startswith("sqlite"):
-        return True
-    return _db_name(u).endswith("_test") or "test" in _db_name(u)
+    """Return whether the URL names the dedicated PostgreSQL test database."""
+    if not url:
+        return False
+    parsed = make_url(url)
+    return (
+        parsed.drivername == "postgresql+psycopg"
+        and bool(parsed.database)
+        and "test" in parsed.database.lower()
+    )
 
 
 # Deployment-specific FRAMEWISE_* settings that `backend/.env` supplies to the
@@ -53,60 +53,61 @@ def _neutralize_env_file() -> None:
 
 
 def pytest_configure(config):
-    """Safety net: never let the test suite write to a non-test database.
-
-    `backend/.env` points FRAMEWISE_DATABASE_URL at the live Postgres `framewise`
-    DB, so any test that doesn't pin its own SQLite would write into real data
-    (this happened once — the legacy API tests seeded hundreds of junk Source
-    rows into the live DB). `_neutralize_env_file()` removes that leak at the
-    source, so in normal runs the redirect below never fires; it stays as
-    defense-in-depth for anyone whose shell still exports a live
-    FRAMEWISE_DATABASE_URL. Here we resolve the effective DB URL the app would
-    use; if it's a non-test, non-SQLite database we redirect the WHOLE session to
-    a throwaway SQLite (default) or hard-abort when FRAMEWISE_TEST_DB_STRICT=1.
-
-    Tests that pin their own per-test SQLite still override this; the redirect
-    only governs the default engine that unpinned tests would otherwise share."""
+    """Require an explicitly configured, dedicated PostgreSQL test database."""
+    test_url = os.environ.get("FRAMEWISE_TEST_DATABASE_URL", "")
     _neutralize_env_file()
-
-    from framewise.config import get_settings
-
-    url = get_settings().database_url or ""
-    if _is_safe_test_db(url):
-        return
-
-    name = _db_name(url)
-    if os.environ.get("FRAMEWISE_TEST_DB_STRICT") == "1":
-        pytest.exit(
-            f"ABORTING: FRAMEWISE_DATABASE_URL points at non-test database "
-            f"'{name}'. Point it at a *_test database or a sqlite:/// URL to run "
-            f"tests.",
-            returncode=3,
+    if not _is_safe_test_db(test_url):
+        raise pytest.UsageError(
+            "FRAMEWISE_TEST_DATABASE_URL must use postgresql+psycopg and name "
+            "a database containing 'test'"
         )
+    os.environ["FRAMEWISE_DATABASE_URL"] = test_url
 
-    safe = os.path.join(tempfile.mkdtemp(prefix="framewise-test-db-"), "test.db")
-    os.environ["FRAMEWISE_DATABASE_URL"] = f"sqlite:///{safe}"
-    # Drop any engine cached against the unsafe URL (get_settings is uncached and
-    # re-reads the env var, which takes precedence over .env in pydantic-settings).
+
+@pytest.fixture(autouse=True)
+def test_schema_url(monkeypatch):
+    """Give every test its own PostgreSQL schema and make it the app default."""
+    from framewise.api.deps import get_engine
+    from framewise.db.session import make_engine
+
+    base_url = os.environ["FRAMEWISE_TEST_DATABASE_URL"]
+    schema_name = f"fw_test_{uuid.uuid4().hex}"
+    control_engine = make_engine(base_url)
+    with control_engine.begin() as connection:
+        extensions = set(
+            connection.execute(
+                text(
+                    "SELECT extname FROM pg_extension "
+                    "WHERE extname IN ('vector', 'pg_trgm')"
+                )
+            ).scalars()
+        )
+        if extensions != {"vector", "pg_trgm"}:
+            pytest.fail("test database requires vector and pg_trgm extensions")
+        connection.execute(text(f'CREATE SCHEMA "{schema_name}"'))
+
+    parsed = make_url(base_url)
+    query = dict(parsed.query)
+    query["options"] = f"-csearch_path={schema_name},public"
+    schema_url = parsed.set(query=query).render_as_string(hide_password=False)
+    monkeypatch.setenv("FRAMEWISE_DATABASE_URL", schema_url)
+    get_engine.cache_clear()
+
+    yield schema_url
+
     try:
-        from framewise.api.deps import get_engine
-
+        cached_engine = get_engine()
+        cached_engine.dispose()
         get_engine.cache_clear()
-    except Exception:  # pragma: no cover - defensive
-        pass
-    sys.stderr.write(
-        "\n" + "=" * 78 + "\n"
-        f"  DB SAFETY: blocked the test suite from using non-test database '{name}'.\n"
-        f"  Redirected this session to a throwaway SQLite:\n    {safe}\n"
-        "  (set FRAMEWISE_TEST_DB_STRICT=1 to hard-abort instead; point\n"
-        "   FRAMEWISE_DATABASE_URL at a *_test DB or sqlite to choose your own.)\n"
-        + "=" * 78 + "\n"
-    )
+        with control_engine.begin() as connection:
+            connection.execute(text(f'DROP SCHEMA IF EXISTS "{schema_name}" CASCADE'))
+    finally:
+        control_engine.dispose()
 
 
 @pytest.fixture()
-def tmp_db_url(tmp_path):
-    return f"sqlite:///{tmp_path / 'framewise.db'}"
+def tmp_db_url(test_schema_url):
+    return test_schema_url
 
 
 import shutil

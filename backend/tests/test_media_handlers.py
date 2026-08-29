@@ -1,3 +1,4 @@
+import os
 from sqlalchemy import func, select
 from framewise.db.session import make_engine, make_session_factory
 from framewise.db.models import Base, Source, Video, PreviewFrame, DetectionFrame, Job
@@ -16,7 +17,7 @@ def _drain(engine, worker_id="w1", limit=200):
 
 
 def test_full_pipeline_makes_a_video_ready(tmp_path, video_clip, monkeypatch):
-    eng = make_engine(f"sqlite:///{tmp_path/'db.sqlite'}")
+    eng = make_engine(os.environ["FRAMEWISE_DATABASE_URL"])
     Base.metadata.create_all(eng)
     Session = make_session_factory(eng)
 
@@ -53,7 +54,7 @@ def test_full_pipeline_makes_a_video_ready(tmp_path, video_clip, monkeypatch):
 def test_rescan_does_not_reprocess_ready_videos(tmp_path, video_clip, monkeypatch):
     import framewise.media.handlers as H
     monkeypatch.setattr(H, "DATA_DIR", tmp_path / "data")
-    eng = make_engine(f"sqlite:///{tmp_path/'db.sqlite'}")
+    eng = make_engine(os.environ["FRAMEWISE_DATABASE_URL"])
     Base.metadata.create_all(eng)
     Session = make_session_factory(eng)
     srcdir = tmp_path / "media"; srcdir.mkdir()
@@ -81,7 +82,7 @@ def test_handler_failure_marks_video_failed(tmp_path, monkeypatch):
     # in FAILED status with an error recorded — the UI and Plan 2 rely on it.
     import framewise.media.handlers as H
     monkeypatch.setattr(H, "DATA_DIR", tmp_path / "data")
-    eng = make_engine(f"sqlite:///{tmp_path/'db.sqlite'}")
+    eng = make_engine(os.environ["FRAMEWISE_DATABASE_URL"])
     Base.metadata.create_all(eng)
     Session = make_session_factory(eng)
     with Session() as s:

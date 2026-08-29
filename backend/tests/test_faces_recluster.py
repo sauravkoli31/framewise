@@ -1,3 +1,4 @@
+import os
 import numpy as np
 from sqlalchemy import select, func
 from framewise.db.session import make_engine, make_session_factory
@@ -29,7 +30,7 @@ def _seed_groups(s):
 
 
 def test_recluster_forms_two_persons_and_leaves_noise(tmp_path):
-    eng = make_engine(f"sqlite:///{tmp_path/'db.sqlite'}"); Base.metadata.create_all(eng)
+    eng = make_engine(os.environ["FRAMEWISE_DATABASE_URL"]); Base.metadata.create_all(eng)
     Session = make_session_factory(eng)
     with Session() as s:
         _seed_groups(s); s.commit()
@@ -87,7 +88,7 @@ def test_two_stage_recluster_consolidates_multilook_identity(tmp_path):
     # The whole point of two-stage: one person whose appearance varies within a
     # video must end up as ONE person, not one-per-look. Single-stage fragments
     # this fixture; two-stage must consolidate it.
-    eng = make_engine(f"sqlite:///{tmp_path/'db.sqlite'}"); Base.metadata.create_all(eng)
+    eng = make_engine(os.environ["FRAMEWISE_DATABASE_URL"]); Base.metadata.create_all(eng)
     Session = make_session_factory(eng)
     with Session() as s:
         total = _seed_multilook_identity(s); s.commit()
@@ -106,7 +107,7 @@ def test_two_stage_recluster_consolidates_multilook_identity(tmp_path):
 def test_recluster_is_idempotent_and_churn_free(tmp_path):
     # re-running recluster must not create new people or move any already-assigned
     # face (person_id is authoritative; recluster only touches unassigned faces).
-    eng = make_engine(f"sqlite:///{tmp_path/'db.sqlite'}"); Base.metadata.create_all(eng)
+    eng = make_engine(os.environ["FRAMEWISE_DATABASE_URL"]); Base.metadata.create_all(eng)
     Session = make_session_factory(eng)
     with Session() as s:
         _seed_groups(s); s.commit()

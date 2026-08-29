@@ -1,3 +1,4 @@
+import os
 # backend/tests/test_faces_automerge.py
 import json
 import numpy as np
@@ -44,7 +45,7 @@ def _person(s, v, fr, axis, n, status="unreviewed", base_det=0, jitter=0.0):
 
 
 def _new(tmp_path):
-    eng = make_engine(f"sqlite:///{tmp_path/'db.sqlite'}"); Base.metadata.create_all(eng)
+    eng = make_engine(os.environ["FRAMEWISE_DATABASE_URL"]); Base.metadata.create_all(eng)
     return make_session_factory(eng)
 
 

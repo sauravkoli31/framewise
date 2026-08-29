@@ -1,3 +1,4 @@
+import os
 """DELETE /sources/{id} lease renewal (mid-purge reclaim regression).
 
 BUG: the route claimed DELETING under a fixed 600s lease and ran the whole purge
@@ -22,7 +23,7 @@ from framewise.sources import source_ops
 
 
 def _client(monkeypatch, tmp_path):
-    monkeypatch.setenv("FRAMEWISE_DATABASE_URL", f"sqlite:///{tmp_path}/t.db")
+    monkeypatch.setenv("FRAMEWISE_DATABASE_URL", os.environ["FRAMEWISE_DATABASE_URL"])
     monkeypatch.setenv("FRAMEWISE_DATA_DIR", str(tmp_path / "data"))
     monkeypatch.setenv("FRAMEWISE_SOURCE_ROOTS", str(tmp_path / "m")); (tmp_path / "m").mkdir()
     monkeypatch.setenv("FRAMEWISE_ALLOWED_ORIGINS", "http://localhost")

@@ -1,14 +1,8 @@
-import os
-import pytest
 from sqlalchemy import text
 from framewise.db.session import make_engine
 from framewise.faces.handlers import RECLUSTER_LOCK_KEY
 
-PG = os.environ.get("FRAMEWISE_TEST_DATABASE_URL")
-pytestmark = pytest.mark.skipif(not PG, reason="no FRAMEWISE_TEST_DATABASE_URL (Postgres)")
-
-
-def test_recluster_advisory_lock_is_mutually_exclusive():
+def test_recluster_advisory_lock_is_mutually_exclusive(test_schema_url):
     """While one connection holds the recluster advisory lock, a second connection
     cannot also acquire it (pg_try_advisory_lock -> False). This is what serializes
     concurrent recluster_job runs on Postgres.
@@ -20,7 +14,7 @@ def test_recluster_advisory_lock_is_mutually_exclusive():
     session-scoped lock is held by the CONNECTION until it is explicitly unlocked
     (or the connection closes) — it does NOT release on commit/rollback — so this
     test releases it explicitly, exactly as the handler's ``finally`` does."""
-    eng = make_engine(PG)
+    eng = make_engine(test_schema_url)
     c1 = eng.connect(); c2 = eng.connect()
     try:
         got1 = c1.execute(text("SELECT pg_try_advisory_lock(:k)"),

@@ -7,6 +7,7 @@ persistence reopens a new Session before asserting.
 from __future__ import annotations
 
 import json
+import os
 
 import numpy as np
 import pytest
@@ -31,7 +32,7 @@ def _rng_vec(seed: int) -> np.ndarray:
 
 def _setup(tmp_path):
     """Create a fresh SQLite DB and return (engine, SessionFactory)."""
-    eng = make_engine(f"sqlite:///{tmp_path / 'db.sqlite'}")
+    eng = make_engine(os.environ["FRAMEWISE_DATABASE_URL"])
     Base.metadata.create_all(eng)
     return eng, make_session_factory(eng)
 

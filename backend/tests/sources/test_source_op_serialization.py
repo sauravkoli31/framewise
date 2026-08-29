@@ -1,3 +1,4 @@
+import os
 """Serialization of scan / delete / auto-scan through the source_ops engine
 (§P1.10, Task 10).
 
@@ -36,7 +37,7 @@ from framewise.sources import source_ops
 # --- API client pinned to a fresh per-test sqlite (mirror test_api_clusters) --
 
 def _client(monkeypatch, tmp_path):
-    monkeypatch.setenv("FRAMEWISE_DATABASE_URL", f"sqlite:///{tmp_path}/t.db")
+    monkeypatch.setenv("FRAMEWISE_DATABASE_URL", os.environ["FRAMEWISE_DATABASE_URL"])
     monkeypatch.setenv("FRAMEWISE_DATA_DIR", str(tmp_path / "data"))
     monkeypatch.setenv("FRAMEWISE_SOURCE_ROOTS", str(tmp_path / "media"))
     (tmp_path / "media").mkdir(parents=True, exist_ok=True)
@@ -133,7 +134,7 @@ def _make_idle_source(eng, root_dir):
 # --- (b) scan while rebuilding no-ops (doesn't double-process) ---------------
 
 def test_scan_source_noops_while_rebuilding(tmp_path):
-    eng = make_engine(f"sqlite:///{tmp_path}/s.db")
+    eng = make_engine(os.environ["FRAMEWISE_DATABASE_URL"])
     Base.metadata.create_all(eng)
     root = tmp_path / "lib"
     root.mkdir()
@@ -159,7 +160,7 @@ def test_scan_source_noops_while_rebuilding(tmp_path):
 # --- (d) scan from IDLE claims SCANNING, scans, releases to IDLE ------------
 
 def test_scan_source_from_idle_claims_and_releases(tmp_path):
-    eng = make_engine(f"sqlite:///{tmp_path}/s.db")
+    eng = make_engine(os.environ["FRAMEWISE_DATABASE_URL"])
     Base.metadata.create_all(eng)
     root = tmp_path / "lib"
     root.mkdir()  # empty dir -> discovers 0 videos, but the scan body still runs
@@ -178,7 +179,7 @@ def test_scan_source_from_idle_claims_and_releases(tmp_path):
 # --- (e) scan during rebuild_rescanning runs the rebuild's rescan ----------
 
 def test_scan_source_runs_during_rebuild_rescanning(tmp_path):
-    eng = make_engine(f"sqlite:///{tmp_path}/s.db")
+    eng = make_engine(os.environ["FRAMEWISE_DATABASE_URL"])
     Base.metadata.create_all(eng)
     root = tmp_path / "lib"
     root.mkdir()
@@ -235,7 +236,7 @@ def test_scan_failure_releases_idle_and_rolls_back_partial_write(monkeypatch, tm
     and assert the dirty value did not survive while the op was released."""
     import framewise.media.handlers as h
 
-    eng = make_engine(f"sqlite:///{tmp_path}/s.db")
+    eng = make_engine(os.environ["FRAMEWISE_DATABASE_URL"])
     Base.metadata.create_all(eng)
     root = tmp_path / "lib"
     root.mkdir()
@@ -274,7 +275,7 @@ def test_scan_source_requires_worker_id(tmp_path):
     """With worker_id=None the claim writes op_worker_id=NULL and release_to_idle's
     `WHERE op_worker_id=:wid` guard silently matches nothing -> the source would
     wedge in SCANNING. The handler must refuse a None worker_id up front."""
-    eng = make_engine(f"sqlite:///{tmp_path}/s.db")
+    eng = make_engine(os.environ["FRAMEWISE_DATABASE_URL"])
     Base.metadata.create_all(eng)
     root = tmp_path / "lib"
     root.mkdir()

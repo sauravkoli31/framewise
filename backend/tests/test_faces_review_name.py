@@ -1,3 +1,4 @@
+import os
 import numpy as np
 from sqlalchemy import select
 from framewise.db.session import make_engine, make_session_factory
@@ -21,7 +22,7 @@ def _cluster_of(s, n=3):
 
 
 def test_name_new_person_locks_faces_and_logs(tmp_path):
-    eng = make_engine(f"sqlite:///{tmp_path/'db.sqlite'}"); Base.metadata.create_all(eng)
+    eng = make_engine(os.environ["FRAMEWISE_DATABASE_URL"]); Base.metadata.create_all(eng)
     Session = make_session_factory(eng)
     with Session() as s:
         c, _prov = _cluster_of(s, 3); s.commit()
@@ -37,7 +38,7 @@ def test_name_new_person_locks_faces_and_logs(tmp_path):
 
 
 def test_name_stale_version_conflicts(tmp_path):
-    eng = make_engine(f"sqlite:///{tmp_path/'db.sqlite'}"); Base.metadata.create_all(eng)
+    eng = make_engine(os.environ["FRAMEWISE_DATABASE_URL"]); Base.metadata.create_all(eng)
     Session = make_session_factory(eng)
     with Session() as s:
         c, _ = _cluster_of(s, 3); s.commit()

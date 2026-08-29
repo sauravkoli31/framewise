@@ -1,3 +1,4 @@
+import os
 import numpy as np
 from sqlalchemy import select
 from framewise.db.session import make_engine, make_session_factory
@@ -13,7 +14,7 @@ def _face(s, v, fr, idx, emb, person_id=None, flags=0):
 
 
 def test_person_medoid_is_unit_and_near_its_members(tmp_path):
-    eng = make_engine(f"sqlite:///{tmp_path/'db.sqlite'}"); Base.metadata.create_all(eng)
+    eng = make_engine(os.environ["FRAMEWISE_DATABASE_URL"]); Base.metadata.create_all(eng)
     Session = make_session_factory(eng)
     with Session() as s:
         src = Source(label="s", root_path="/x"); s.add(src); s.flush()
@@ -33,7 +34,7 @@ def test_person_medoid_is_unit_and_near_its_members(tmp_path):
 
 
 def test_person_representatives_can_restrict_to_person_ids(tmp_path):
-    eng = make_engine(f"sqlite:///{tmp_path/'db.sqlite'}"); Base.metadata.create_all(eng)
+    eng = make_engine(os.environ["FRAMEWISE_DATABASE_URL"]); Base.metadata.create_all(eng)
     Session = make_session_factory(eng)
     with Session() as s:
         src = Source(label="s", root_path="/x"); s.add(src); s.flush()

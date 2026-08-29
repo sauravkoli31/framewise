@@ -1,3 +1,4 @@
+import os
 """Resume-by-state tests for the async rebuild orchestrator (§P1.2, Task 9).
 
 The handler is lease-fenced and crash-resumable: it dispatches purely on the
@@ -31,7 +32,7 @@ from framewise.sources.rebuild_handler import REBUILD_TICK_PRIORITY, rebuild_sou
 
 
 def _session(tmp_path):
-    eng = make_engine(f"sqlite:///{tmp_path/'db.sqlite'}")
+    eng = make_engine(os.environ["FRAMEWISE_DATABASE_URL"])
     Base.metadata.create_all(eng)
     return eng, make_session_factory(eng)
 

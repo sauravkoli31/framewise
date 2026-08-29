@@ -13,6 +13,7 @@ called) and pass after.
 from __future__ import annotations
 
 import json
+import os
 
 import numpy as np
 from sqlalchemy import select
@@ -75,7 +76,7 @@ def test_recluster_job_renews_lease(tmp_path, monkeypatch):
     monkeypatch.setattr(q, "renew_lease",
                         lambda conn, job_id, *a, **k: calls.append(job_id))
 
-    eng = make_engine(f"sqlite:///{tmp_path / 'db.sqlite'}")
+    eng = make_engine(os.environ["FRAMEWISE_DATABASE_URL"])
     Base.metadata.create_all(eng)
     Session = make_session_factory(eng)
 
@@ -128,7 +129,7 @@ def test_recluster_job_noop_heartbeat_without_job_id(tmp_path, monkeypatch):
     monkeypatch.setattr(FH, "DATA_DIR", data)
     monkeypatch.setattr(FH, "_LEASE_HEARTBEAT_SECS", -1.0, raising=False)
 
-    eng = make_engine("sqlite:///:memory:")
+    eng = make_engine(os.environ["FRAMEWISE_DATABASE_URL"])
     Base.metadata.create_all(eng)
     with eng.connect() as conn:
         # ctx has no "job_id": must complete without error.
@@ -153,7 +154,7 @@ def test_match_reference_renews_lease(tmp_path, monkeypatch):
     monkeypatch.setattr(q, "renew_lease",
                         lambda conn, job_id, *a, **k: calls.append(job_id))
 
-    eng = make_engine(f"sqlite:///{tmp_path / 'db.sqlite'}")
+    eng = make_engine(os.environ["FRAMEWISE_DATABASE_URL"])
     Base.metadata.create_all(eng)
     Session = make_session_factory(eng)
 

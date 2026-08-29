@@ -1,3 +1,4 @@
+import os
 from datetime import datetime, timezone, timedelta
 from framewise.db.session import make_engine, make_session_factory
 from framewise.db.models import Base, Source, Video, DetectionFrame, Job
@@ -9,7 +10,7 @@ T0 = datetime(2026, 6, 12, 12, 0, 0, tzinfo=timezone.utc)
 
 
 def _sf(tmp_path):
-    eng = make_engine(f"sqlite:///{tmp_path/'db.sqlite'}"); Base.metadata.create_all(eng)
+    eng = make_engine(os.environ["FRAMEWISE_DATABASE_URL"]); Base.metadata.create_all(eng)
     return make_session_factory(eng)
 
 

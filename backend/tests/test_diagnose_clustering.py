@@ -1,3 +1,4 @@
+import os
 # backend/tests/test_diagnose_clustering.py
 import numpy as np
 from framewise.db.session import make_engine, make_session_factory
@@ -18,7 +19,7 @@ def _face(s, v, fr, idx, vec, pid):
 
 
 def test_analyze_reports_operating_points(tmp_path):
-    eng = make_engine(f"sqlite:///{tmp_path/'db.sqlite'}"); Base.metadata.create_all(eng)
+    eng = make_engine(os.environ["FRAMEWISE_DATABASE_URL"]); Base.metadata.create_all(eng)
     Session = make_session_factory(eng)
     with Session() as s:
         src = Source(label="s", root_path="/x"); s.add(src); s.flush()

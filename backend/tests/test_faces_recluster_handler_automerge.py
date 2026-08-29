@@ -1,3 +1,4 @@
+import os
 # backend/tests/test_faces_recluster_handler_automerge.py
 from unittest.mock import patch
 from framewise.db.session import make_engine, make_session_factory
@@ -6,7 +7,7 @@ from framewise.contracts.enums import VideoStatus
 
 
 def test_recluster_job_runs_auto_merge_before_ready():
-    eng = make_engine("sqlite:///:memory:"); Base.metadata.create_all(eng)
+    eng = make_engine(os.environ["FRAMEWISE_DATABASE_URL"]); Base.metadata.create_all(eng)
     Session = make_session_factory(eng)
     with Session() as s:
         src = Source(label="s", root_path="/x"); s.add(src); s.flush()

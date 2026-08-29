@@ -1,3 +1,4 @@
+import os
 import numpy as np
 from sqlalchemy import select
 from framewise.db.session import make_engine, make_session_factory
@@ -21,7 +22,7 @@ def _seed(session, n, dim=512):
 
 
 def test_load_face_matrix_returns_ids_and_unit_rows(tmp_path):
-    eng = make_engine(f"sqlite:///{tmp_path/'db.sqlite'}"); Base.metadata.create_all(eng)
+    eng = make_engine(os.environ["FRAMEWISE_DATABASE_URL"]); Base.metadata.create_all(eng)
     Session = make_session_factory(eng)
     with Session() as s:
         _seed(s, 5); s.commit()
@@ -32,7 +33,7 @@ def test_load_face_matrix_returns_ids_and_unit_rows(tmp_path):
 
 
 def test_load_face_matrix_empty(tmp_path):
-    eng = make_engine(f"sqlite:///{tmp_path/'db.sqlite'}"); Base.metadata.create_all(eng)
+    eng = make_engine(os.environ["FRAMEWISE_DATABASE_URL"]); Base.metadata.create_all(eng)
     Session = make_session_factory(eng)
     with Session() as s:
         ids, mat = load_face_matrix(s, Face.person_id.is_(None))

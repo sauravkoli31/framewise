@@ -1,3 +1,4 @@
+import os
 from sqlalchemy import select, func
 from framewise.db.session import make_engine, make_session_factory
 from framewise.db.models import Base, Source, Video, JobLog
@@ -10,7 +11,7 @@ import framewise.faces.handlers  # noqa: F401
 
 def test_pipeline_writes_lifecycle_logs(tmp_path, video_clip, monkeypatch):
     data = tmp_path / "data"; monkeypatch.setattr(H, "DATA_DIR", data)
-    eng = make_engine(f"sqlite:///{tmp_path/'db.sqlite'}"); Base.metadata.create_all(eng)
+    eng = make_engine(os.environ["FRAMEWISE_DATABASE_URL"]); Base.metadata.create_all(eng)
     Session = make_session_factory(eng)
     srcdir = tmp_path / "lib"; srcdir.mkdir()
     (video_clip("one.mp4", seconds=1)).rename(srcdir / "one.mp4")

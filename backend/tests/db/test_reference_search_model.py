@@ -1,3 +1,4 @@
+import os
 import json
 from sqlalchemy import create_engine, inspect
 from sqlalchemy.orm import Session
@@ -7,7 +8,7 @@ from framewise.contracts.payloads import PAYLOAD_MODELS
 from framewise.config import Settings
 
 def _session():
-    eng = create_engine("sqlite://"); Base.metadata.create_all(eng); return Session(eng), eng
+    eng = create_engine(os.environ["FRAMEWISE_DATABASE_URL"]); Base.metadata.create_all(eng); return Session(eng), eng
 
 def test_reference_has_bbox_and_dims():
     s, _ = _session()

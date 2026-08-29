@@ -1,3 +1,4 @@
+import os
 """Golden path: a folder of face videos indexes, clusters into people, and a
 named person filters the library — the whole product in one test.
 
@@ -39,7 +40,7 @@ def test_golden_path_scan_cluster_name_filter(tmp_path, face_clip, monkeypatch):
     monkeypatch.setenv("FRAMEWISE_SOURCE_ROOTS", str(srcdir))
     monkeypatch.setenv("FRAMEWISE_ALLOWED_ORIGINS", "http://localhost")
 
-    db_url = f"sqlite:///{data}/framewise.db"
+    db_url = os.environ["FRAMEWISE_DATABASE_URL"]
     eng = make_engine(db_url)
     Base.metadata.create_all(eng)
     Session = make_session_factory(eng)

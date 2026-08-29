@@ -1,3 +1,4 @@
+import os
 import numpy as np
 import pytest
 from sqlalchemy import select, func
@@ -39,7 +40,7 @@ def _mk_reference(s, status="ready", crop_sha="ref" + "0" * 61):
 
 
 def _engine(tmp_path):
-    eng = make_engine(f"sqlite:///{tmp_path / 'db.sqlite'}")
+    eng = make_engine(os.environ["FRAMEWISE_DATABASE_URL"])
     Base.metadata.create_all(eng)
     return make_session_factory(eng)
 

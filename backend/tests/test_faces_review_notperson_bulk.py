@@ -1,3 +1,4 @@
+import os
 import json
 import numpy as np
 from sqlalchemy import select, func
@@ -19,7 +20,7 @@ def _cluster(s, v, fr, axis, n=3):
 
 
 def _ctx(tmp_path):
-    eng = make_engine(f"sqlite:///{tmp_path/'db.sqlite'}"); Base.metadata.create_all(eng)
+    eng = make_engine(os.environ["FRAMEWISE_DATABASE_URL"]); Base.metadata.create_all(eng)
     Session = make_session_factory(eng)
     with Session() as s:
         src = Source(label="s", root_path="/x"); s.add(src); s.flush()

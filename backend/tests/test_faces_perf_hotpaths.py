@@ -1,3 +1,4 @@
+import os
 """Characterization + equivalence guards for the three face-clustering hot-path
 perf refactors (GitHub #5 greedy_threshold_labels, #10 recluster assembly loop,
 #27 assign_online per-person max).
@@ -143,7 +144,7 @@ def test_recluster_grouping_single_pass_matches_double_comprehension():
 
 
 def _recluster_fixture(tmp_path):
-    eng = make_engine(f"sqlite:///{tmp_path/'r.sqlite'}"); Base.metadata.create_all(eng)
+    eng = make_engine(os.environ["FRAMEWISE_DATABASE_URL"]); Base.metadata.create_all(eng)
     Session = make_session_factory(eng)
     with Session() as s:
         src = Source(label="s", root_path="/x"); s.add(src); s.flush()
@@ -229,7 +230,7 @@ def test_assign_per_person_max_reduceat_matches_masked_loop():
 
 
 def _assign_fixture(tmp_path):
-    eng = make_engine(f"sqlite:///{tmp_path/'a.sqlite'}"); Base.metadata.create_all(eng)
+    eng = make_engine(os.environ["FRAMEWISE_DATABASE_URL"]); Base.metadata.create_all(eng)
     Session = make_session_factory(eng)
     with Session() as s:
         src = Source(label="s", root_path="/x"); s.add(src); s.flush()

@@ -1,3 +1,4 @@
+import os
 import json
 import pytest
 from pathlib import Path
@@ -10,7 +11,7 @@ from framewise.sources.service import purge_source, SourceError
 
 
 def _session(tmp_path):
-    eng = make_engine(f"sqlite:///{tmp_path/'db.sqlite'}"); Base.metadata.create_all(eng)
+    eng = make_engine(os.environ["FRAMEWISE_DATABASE_URL"]); Base.metadata.create_all(eng)
     return make_session_factory(eng)
 
 

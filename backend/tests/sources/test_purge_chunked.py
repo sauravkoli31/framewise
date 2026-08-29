@@ -1,3 +1,4 @@
+import os
 """Chunked, FK-ordered, set-based derived-data purge (§P1.4, Task 7).
 
 `purge_source_derived(session, source_id, *, chunk_size, on_progress)` deletes a
@@ -28,7 +29,7 @@ from framewise.sources.purge import PurgeResult, purge_source_derived
 
 
 def _session(tmp_path):
-    eng = make_engine(f"sqlite:///{tmp_path/'db.sqlite'}")
+    eng = make_engine(os.environ["FRAMEWISE_DATABASE_URL"])
     Base.metadata.create_all(eng)
     return make_session_factory(eng)
 

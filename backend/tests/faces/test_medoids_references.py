@@ -1,3 +1,4 @@
+import os
 """Tests for the include_references parameter on person_representatives.
 
 Task 14 of the people-reference-image plan (Stage 5):
@@ -16,7 +17,7 @@ from framewise.faces.medoids import person_representatives
 
 
 def _make_session(tmp_path):
-    eng = make_engine(f"sqlite:///{tmp_path / 'db.sqlite'}")
+    eng = make_engine(os.environ["FRAMEWISE_DATABASE_URL"])
     Base.metadata.create_all(eng)
     return make_session_factory(eng)
 

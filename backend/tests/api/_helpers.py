@@ -8,6 +8,8 @@ must run AFTER setenv so the new URL is picked up.
 """
 from __future__ import annotations
 
+import os
+
 from fastapi.testclient import TestClient
 
 from framewise.api.app import create_app
@@ -16,7 +18,7 @@ from framewise.api.deps import get_engine
 
 def make_client(monkeypatch, tmp_path):
     """Build a TestClient against a fresh per-test SQLite DB. Returns (client, eng)."""
-    monkeypatch.setenv("FRAMEWISE_DATABASE_URL", f"sqlite:///{tmp_path / 'test.db'}")
+    monkeypatch.setenv("FRAMEWISE_DATABASE_URL", os.environ["FRAMEWISE_DATABASE_URL"])
     monkeypatch.setenv("FRAMEWISE_DATA_DIR", str(tmp_path / "data"))
     monkeypatch.setenv("FRAMEWISE_ALLOWED_ORIGINS", "http://localhost")
     get_engine.cache_clear()

@@ -1,20 +1,17 @@
-import pytest
 from sqlalchemy import text
-from sqlalchemy.exc import OperationalError
-from framewise.db.session import make_engine
+
+from framewise.db.session import make_engine, make_session_factory
 
 
-def test_pragmas_applied(tmp_db_url):
-    eng = make_engine(tmp_db_url)
-    with eng.connect() as c:
-        assert c.execute(text("PRAGMA journal_mode")).scalar().lower() == "wal"
-        assert c.execute(text("PRAGMA foreign_keys")).scalar() == 1
-        assert c.execute(text("PRAGMA busy_timeout")).scalar() >= 5000
+def test_session_commit_is_visible_to_another_connection(test_schema_url):
+    engine = make_engine(test_schema_url)
+    with engine.begin() as connection:
+        connection.execute(text("CREATE TABLE session_probe (value integer NOT NULL)"))
 
+    Session = make_session_factory(engine)
+    with Session() as session:
+        session.execute(text("INSERT INTO session_probe (value) VALUES (17)"))
+        session.commit()
 
-def test_read_only_engine_blocks_writes(tmp_db_url):
-    make_engine(tmp_db_url)  # create file in wal
-    ro = make_engine(tmp_db_url, read_only=True)
-    with ro.connect() as c:
-        with pytest.raises(OperationalError):
-            c.execute(text("CREATE TABLE x(id int)"))
+    with engine.connect() as connection:
+        assert connection.execute(text("SELECT value FROM session_probe")).scalar_one() == 17

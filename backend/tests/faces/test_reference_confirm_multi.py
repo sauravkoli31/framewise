@@ -1,3 +1,4 @@
+import os
 """BE-6: multi-reference confirm — array attach + array-aware undo.
 
 Contract:
@@ -37,7 +38,7 @@ def _vec(axis: int) -> np.ndarray:
 
 
 def _make_session(tmp_path):
-    eng = make_engine(f"sqlite:///{tmp_path / 'db.sqlite'}")
+    eng = make_engine(os.environ["FRAMEWISE_DATABASE_URL"])
 
     # Enable FK enforcement so undo detach-before-delete is verified
     @event.listens_for(eng, "connect")

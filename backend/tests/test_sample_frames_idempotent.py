@@ -1,3 +1,4 @@
+import os
 """SAMPLE_FRAMES must be idempotent: a re-run for the same video (mtime rescan
 resets it to PENDING; a crash between the handler commit and q.complete replays
 the job on reclaim) must not accumulate duplicate PreviewFrame/DetectionFrame
@@ -15,7 +16,7 @@ import framewise.media.handlers as H
 
 
 def _setup(tmp_path):
-    eng = make_engine(f"sqlite:///{tmp_path / 'test.db'}")
+    eng = make_engine(os.environ["FRAMEWISE_DATABASE_URL"])
     Base.metadata.create_all(eng)
     return eng, make_session_factory(eng)
 

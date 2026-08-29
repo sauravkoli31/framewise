@@ -1,3 +1,4 @@
+import os
 """GET /sources/{id}/rebuild — rebuild progress contract (§P1.7, Task 12).
 
 Reports the source's rebuild phase + a status breakdown of its videos so the UI
@@ -16,7 +17,7 @@ from framewise.db.session import make_session_factory
 
 
 def _client(monkeypatch, tmp_path):
-    monkeypatch.setenv("FRAMEWISE_DATABASE_URL", f"sqlite:///{tmp_path}/t.db")
+    monkeypatch.setenv("FRAMEWISE_DATABASE_URL", os.environ["FRAMEWISE_DATABASE_URL"])
     monkeypatch.setenv("FRAMEWISE_DATA_DIR", str(tmp_path / "data"))
     monkeypatch.setenv("FRAMEWISE_ALLOWED_ORIGINS", "http://localhost")
     get_engine.cache_clear()

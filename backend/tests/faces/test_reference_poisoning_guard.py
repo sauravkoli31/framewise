@@ -1,3 +1,4 @@
+import os
 """Task 15: Poisoning-guard tests.
 
 Invariant: references feed ONLY the suggestion path (include_references=True).
@@ -34,7 +35,7 @@ from framewise.faces.suggest import cluster_suggestions
 
 
 def _make_session(tmp_path):
-    eng = make_engine(f"sqlite:///{tmp_path / 'db.sqlite'}")
+    eng = make_engine(os.environ["FRAMEWISE_DATABASE_URL"])
     Base.metadata.create_all(eng)
     return make_session_factory(eng)
 

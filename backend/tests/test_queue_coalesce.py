@@ -1,12 +1,16 @@
+import os
+import json
+
+from sqlalchemy import select
 from sqlalchemy import text
 from framewise.db.session import make_engine, make_session_factory
-from framewise.db.models import Base
+from framewise.db.models import Base, Job
 from framewise.jobs import queue as q
 from framewise.contracts.enums import JobType
 
 
 def _session(tmp_path):
-    eng = make_engine(f"sqlite:///{tmp_path}/db.sqlite"); Base.metadata.create_all(eng)
+    eng = make_engine(os.environ["FRAMEWISE_DATABASE_URL"]); Base.metadata.create_all(eng)
     return make_session_factory(eng)
 
 
@@ -33,9 +37,13 @@ def test_enqueue_coalesced_enqueues_again_once_not_queued(tmp_path):
 
 
 def _queued_scans_for(s, source_id: int) -> int:
-    return s.execute(text(
-        "SELECT count(*) FROM jobs WHERE type='scan_source' AND status='queued' "
-        "AND json_extract(payload, '$.source_id') = :sid"), {"sid": source_id}).scalar()
+    payloads = s.execute(
+        select(Job.payload).where(
+            Job.type == JobType.SCAN_SOURCE.value,
+            Job.status == "queued",
+        )
+    ).scalars()
+    return sum(json.loads(payload)["source_id"] == source_id for payload in payloads)
 
 
 def test_source_scoped_coalesce_keeps_distinct_sources(tmp_path):

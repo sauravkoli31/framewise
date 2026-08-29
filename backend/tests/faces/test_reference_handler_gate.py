@@ -11,6 +11,7 @@ cv2 is used only to encode the synthetic fixture image (same as test_embed_refer
 from __future__ import annotations
 
 import json
+import os
 
 import numpy as np
 
@@ -59,7 +60,7 @@ def _unit_emb(seed: int = 0) -> np.ndarray:
 def _setup(tmp_path):
     data = tmp_path / "data"
     (data / "pending_refs").mkdir(parents=True)
-    eng = make_engine(f"sqlite:///{tmp_path / 'db.sqlite'}")
+    eng = make_engine(os.environ["FRAMEWISE_DATABASE_URL"])
     Base.metadata.create_all(eng)
     Session = make_session_factory(eng)
     return data, eng, Session

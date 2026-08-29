@@ -1,3 +1,4 @@
+import os
 import numpy as np
 from sqlalchemy import select
 from framewise.db.session import make_engine, make_session_factory
@@ -7,7 +8,7 @@ from framewise.faces.review import name_cluster, eject_faces, undo, ReviewError
 
 
 def _setup(tmp_path, n_faces=2):
-    eng = make_engine(f"sqlite:///{tmp_path/'db.sqlite'}"); Base.metadata.create_all(eng)
+    eng = make_engine(os.environ["FRAMEWISE_DATABASE_URL"]); Base.metadata.create_all(eng)
     Session = make_session_factory(eng)
     with Session() as s:
         src = Source(label="s", root_path="/x"); s.add(src); s.flush()
@@ -59,7 +60,7 @@ def test_undo_restores_cluster_version_and_status(tmp_path):
 
 
 def test_undo_unknown_token_errors(tmp_path):
-    eng = make_engine(f"sqlite:///{tmp_path/'db.sqlite'}"); Base.metadata.create_all(eng)
+    eng = make_engine(os.environ["FRAMEWISE_DATABASE_URL"]); Base.metadata.create_all(eng)
     Session = make_session_factory(eng)
     with Session() as s:
         import pytest
@@ -132,7 +133,7 @@ def test_undo_bulk_assign_restores(tmp_path):
 
 def test_undo_merge_restores_both_clusters_and_deletes_created(tmp_path):
     from framewise.faces.review import merge_clusters
-    eng = make_engine(f"sqlite:///{tmp_path/'db.sqlite'}"); Base.metadata.create_all(eng)
+    eng = make_engine(os.environ["FRAMEWISE_DATABASE_URL"]); Base.metadata.create_all(eng)
     Session = make_session_factory(eng)
     with Session() as s:
         src = Source(label="s", root_path="/x"); s.add(src); s.flush()

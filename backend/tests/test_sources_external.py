@@ -1,3 +1,4 @@
+import os
 """Tests for the "external library" model: accept any accessible absolute path
 as a source, and confine serving to registered sources.
 
@@ -125,7 +126,7 @@ def test_resolve_video_path_inside_registered_source(tmp_path):
     video_file = src_dir / "clip.mp4"
     video_file.write_bytes(b"fake")
 
-    Session = _setup_db(f"sqlite:///{tmp_path / 'db.sqlite'}")
+    Session = _setup_db(os.environ["FRAMEWISE_DATABASE_URL"])
     with Session() as s:
         src = Source(label="ext", root_path=str(src_dir.resolve()))
         s.add(src)
@@ -148,7 +149,7 @@ def test_resolve_video_path_outside_registered_sources_raises(tmp_path):
     outside = tmp_path / "secret.mp4"
     outside.write_bytes(b"secret")
 
-    Session = _setup_db(f"sqlite:///{tmp_path / 'db2.sqlite'}")
+    Session = _setup_db(os.environ["FRAMEWISE_DATABASE_URL"])
     with Session() as s:
         src = Source(label="s", root_path=str(src_dir.resolve()))
         s.add(src)

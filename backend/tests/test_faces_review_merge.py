@@ -1,3 +1,4 @@
+import os
 import numpy as np
 from sqlalchemy import select, func
 from framewise.db.session import make_engine, make_session_factory
@@ -18,7 +19,7 @@ def _mk_cluster(s, v, fr, name, n, base_axis):
 
 
 def test_merge_unions_faces_into_one_person(tmp_path):
-    eng = make_engine(f"sqlite:///{tmp_path/'db.sqlite'}"); Base.metadata.create_all(eng)
+    eng = make_engine(os.environ["FRAMEWISE_DATABASE_URL"]); Base.metadata.create_all(eng)
     Session = make_session_factory(eng)
     with Session() as s:
         src = Source(label="s", root_path="/x"); s.add(src); s.flush()
@@ -39,7 +40,7 @@ def test_merge_stale_version_conflicts(tmp_path):
     import pytest
     from framewise.faces.review import ReviewError
     from framewise.db.models import ActionLog
-    eng = make_engine(f"sqlite:///{tmp_path/'db.sqlite'}"); Base.metadata.create_all(eng)
+    eng = make_engine(os.environ["FRAMEWISE_DATABASE_URL"]); Base.metadata.create_all(eng)
     Session = make_session_factory(eng)
     with Session() as s:
         src = Source(label="s", root_path="/x"); s.add(src); s.flush()
@@ -56,7 +57,7 @@ def test_merge_stale_version_conflicts(tmp_path):
 
 def test_merge_logs_action_bumps_versions_and_status(tmp_path):
     from framewise.db.models import ActionLog, FaceCluster
-    eng = make_engine(f"sqlite:///{tmp_path/'db.sqlite'}"); Base.metadata.create_all(eng)
+    eng = make_engine(os.environ["FRAMEWISE_DATABASE_URL"]); Base.metadata.create_all(eng)
     Session = make_session_factory(eng)
     with Session() as s:
         src = Source(label="s", root_path="/x"); s.add(src); s.flush()

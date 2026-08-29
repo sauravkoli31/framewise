@@ -1,3 +1,4 @@
+import os
 # backend/tests/test_faces_representatives.py
 import numpy as np
 from framewise.db.session import make_engine, make_session_factory
@@ -21,7 +22,7 @@ def _seed(s, v, fr, axes):
 
 
 def _env(tmp_path):
-    eng = make_engine(f"sqlite:///{tmp_path/'db.sqlite'}"); Base.metadata.create_all(eng)
+    eng = make_engine(os.environ["FRAMEWISE_DATABASE_URL"]); Base.metadata.create_all(eng)
     Session = make_session_factory(eng)
     s = Session().__enter__()
     src = Source(label="s", root_path="/x"); s.add(src); s.flush()

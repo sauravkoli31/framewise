@@ -1,3 +1,4 @@
+import os
 """confirmed_person_ids_subq widening for reference-only persons.
 
 FIX 3b: a person created from a reference photo with NO selected clusters has
@@ -17,7 +18,7 @@ from framewise.faces.identity import confirmed_person_ids_subq
 
 
 def _engine(tmp_path):
-    eng = make_engine(f"sqlite:///{tmp_path / 'db.sqlite'}")
+    eng = make_engine(os.environ["FRAMEWISE_DATABASE_URL"])
     Base.metadata.create_all(eng)
     return make_session_factory(eng)
 

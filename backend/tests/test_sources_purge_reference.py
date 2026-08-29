@@ -1,3 +1,4 @@
+import os
 """Purge wiring for REFERENCE artifacts and PersonReference crop_sha.
 
 Tests that purge_source:
@@ -22,7 +23,7 @@ from framewise.sources.service import purge_source
 
 
 def _session(tmp_path):
-    eng = make_engine(f"sqlite:///{tmp_path / 'db.sqlite'}")
+    eng = make_engine(os.environ["FRAMEWISE_DATABASE_URL"])
     Base.metadata.create_all(eng)
     return make_session_factory(eng)
 

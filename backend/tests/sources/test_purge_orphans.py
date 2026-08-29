@@ -1,3 +1,4 @@
+import os
 """Library-wide, set-based orphan-sha computation (§P1.3, Task 6).
 
 `orphan_shas(session, kind, candidate_shas)` returns the subset of candidates
@@ -31,7 +32,7 @@ from framewise.sources.purge import HOLDERS, orphan_shas, purge_source_derived
 
 
 def _session(tmp_path):
-    eng = make_engine(f"sqlite:///{tmp_path/'db.sqlite'}")
+    eng = make_engine(os.environ["FRAMEWISE_DATABASE_URL"])
     Base.metadata.create_all(eng)
     return make_session_factory(eng)
 

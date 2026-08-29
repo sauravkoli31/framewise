@@ -1,3 +1,4 @@
+import os
 import shutil
 import subprocess
 from pathlib import Path
@@ -42,7 +43,7 @@ def test_detect_faces_stores_faces_with_embeddings(tmp_path, monkeypatch):
     data = tmp_path / "data"
     monkeypatch.setattr("framewise.media.handlers.DATA_DIR", data)
     monkeypatch.setattr(FH, "DATA_DIR", data)
-    eng = make_engine(f"sqlite:///{tmp_path / 'db.sqlite'}")
+    eng = make_engine(os.environ["FRAMEWISE_DATABASE_URL"])
     Base.metadata.create_all(eng)
     Session = make_session_factory(eng)
     srcdir = tmp_path / "media"
@@ -91,7 +92,7 @@ def test_detect_faces_deduplicates_crops_within_video(tmp_path, monkeypatch):
     data = tmp_path / "data"
     monkeypatch.setattr("framewise.media.handlers.DATA_DIR", data)
     monkeypatch.setattr(FH, "DATA_DIR", data)
-    eng = make_engine(f"sqlite:///{tmp_path / 'db.sqlite'}")
+    eng = make_engine(os.environ["FRAMEWISE_DATABASE_URL"])
     Base.metadata.create_all(eng)
     Session = make_session_factory(eng)
     srcdir = tmp_path / "media"
@@ -122,7 +123,7 @@ def test_detect_faces_idempotent_on_rerun(tmp_path, monkeypatch):
     data = tmp_path / "data"
     monkeypatch.setattr("framewise.media.handlers.DATA_DIR", data)
     monkeypatch.setattr(FH, "DATA_DIR", data)
-    eng = make_engine(f"sqlite:///{tmp_path / 'db.sqlite'}")
+    eng = make_engine(os.environ["FRAMEWISE_DATABASE_URL"])
     Base.metadata.create_all(eng)
     Session = make_session_factory(eng)
     srcdir = tmp_path / "media"; srcdir.mkdir()
