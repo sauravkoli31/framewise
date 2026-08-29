@@ -2,19 +2,20 @@
 GPU box can serve inference for a low-spec orchestrator. No DB, no media, no
 DATA_DIR — only model weights. Bearer-guarded /v1/*; open /healthz."""
 import hmac
-import os
 
 import cv2
 import numpy as np
 from fastapi import Depends, FastAPI, File, Header, HTTPException, UploadFile
 
+import framewise.faces.pipeline as pipeline
 from framewise.contracts.mlwire import frame_to_wire_dict
+from framewise.mlservice.config import load_ml_service_settings
 
 _MODEL_READY = False
 
 
 def require_token(authorization: str = Header(default="")) -> None:
-    token = os.getenv("FRAMEWISE_ML_REMOTE_TOKEN", "")
+    token = load_ml_service_settings().token
     if not token or not hmac.compare_digest(authorization, f"Bearer {token}"):
         raise HTTPException(status_code=401, detail="missing or invalid token")
 
@@ -41,7 +42,6 @@ def create_app() -> FastAPI:
     @app.post("/v1/process-frames", dependencies=[Depends(require_token)])
     async def process_frames_ep(frames: list[UploadFile] = File(...)) -> list:
         global _MODEL_READY
-        from framewise.faces.pipeline import process_frames
         # Decompression-bomb guard (defense in depth): cap each frame's raw byte
         # length BEFORE decode, then its DECODED dimensions, before it ever reaches
         # the model. Shares the caps with the upload API (faces.reference) so the
@@ -75,7 +75,9 @@ def create_app() -> FastAPI:
                     raise HTTPException(status_code=413,
                                         detail="frame exceeds dimension limits")
             images.append(img)
-        results = process_frames(images)
+        settings = load_ml_service_settings()
+        model = pipeline.get_model(settings.model_root)
+        results = pipeline.process_frames(images, model=model)
         _MODEL_READY = True
         # Encode the response through the shared wire contract so the client
         # (RemoteBackend) and server can never drift. JPEG-encoding stays here

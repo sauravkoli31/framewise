@@ -1,5 +1,6 @@
 import base64
 
+import cv2
 import numpy as np
 import pytest
 from fastapi import HTTPException
@@ -67,12 +68,51 @@ def test_require_token_does_not_require_database_settings(monkeypatch):
     assert require_token(f"Bearer {TOKEN}") is None
 
 
+def test_process_frames_uses_service_model_root_without_database(
+    monkeypatch, tmp_path,
+):
+    monkeypatch.setenv("FRAMEWISE_ML_REMOTE_TOKEN", TOKEN)
+    monkeypatch.setenv("FRAMEWISE_MODEL_ROOT", str(tmp_path))
+    monkeypatch.delenv("FRAMEWISE_DATABASE_URL", raising=False)
+    captured = {}
+
+    class FakeModel:
+        def detect(self, image):
+            return []
+
+        def embed_batch(self, crops):
+            return np.zeros((0, 512), dtype=np.float32)
+
+    def fake_get_model(model_root=None):
+        captured["model_root"] = model_root
+        if model_root is None:
+            raise AssertionError("ML service must supply its model root")
+        return FakeModel()
+
+    monkeypatch.setattr(P, "get_model", fake_get_model)
+    ok, encoded = cv2.imencode(
+        ".jpg", np.zeros((16, 16, 3), dtype=np.uint8)
+    )
+    assert ok
+
+    client = TestClient(create_app(), raise_server_exceptions=False)
+    response = client.post(
+        "/v1/process-frames",
+        files=[("frames", ("frame.jpg", encoded.tobytes(), "image/jpeg"))],
+        headers={"Authorization": f"Bearer {TOKEN}"},
+    )
+
+    assert response.status_code == 200
+    assert response.json() == [{"frame_index": 0, "faces": []}]
+    assert captured["model_root"] == tmp_path
+
+
 def test_process_frames_shape_and_auth(monkeypatch):
     # Monkeypatch the pipeline so no model loads; verify request handling + JSON shape.
     from framewise.contracts.enums import QualityFlag
     from framewise.faces.pipeline import FaceResult
 
-    def fake_process_frames(images):
+    def fake_process_frames(images, model=None):
         out = []
         for i, _ in enumerate(images):
             out.append([FaceResult(
@@ -85,6 +125,7 @@ def test_process_frames_shape_and_auth(monkeypatch):
             )] if i == 0 else [])  # face only in the first frame
         return out
 
+    monkeypatch.setattr(P, "get_model", lambda model_root: object())
     monkeypatch.setattr(P, "process_frames", fake_process_frames)
     c = _client(monkeypatch)
     files = [("frames", (f"{i}.jpg", b"\xff\xd8fakejpeg", "image/jpeg")) for i in range(2)]

@@ -166,6 +166,6 @@ class FaceModel:
         return self.embed_batch([aligned_bgr_112])[0]
 
 
-@lru_cache(maxsize=1)
-def get_model() -> FaceModel:
-    return FaceModel()
+@lru_cache(maxsize=2)
+def get_model(model_root=None) -> FaceModel:
+    return FaceModel(model_root=model_root)

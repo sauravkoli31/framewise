@@ -27,9 +27,9 @@ class FaceResult:
     flags: QualityFlag
 
 
-def detect_and_align(img_bgr: np.ndarray) -> list[DetectedFace]:
+def detect_and_align(img_bgr: np.ndarray, model=None) -> list[DetectedFace]:
     """Detect -> align -> quality-gate every face in a frame (no embedding)."""
-    model = get_model()
+    model = model or get_model()
     out: list[DetectedFace] = []
     for d in model.detect(img_bgr):
         aligned = align_face(img_bgr, d.landmarks)
@@ -39,12 +39,12 @@ def detect_and_align(img_bgr: np.ndarray) -> list[DetectedFace]:
     return out
 
 
-def process_frames(images: list[np.ndarray]) -> list[list[FaceResult]]:
+def process_frames(images: list[np.ndarray], model=None) -> list[list[FaceResult]]:
     """Detect+align every image, embed ALL aligned crops across the batch in one
     tensor-batched call, then regroup into one list[FaceResult] per input image
     (preserving per-frame order)."""
-    model = get_model()
-    per_image = [detect_and_align(img) for img in images]
+    model = model or get_model()
+    per_image = [detect_and_align(img, model=model) for img in images]
     crops = [df.aligned for faces in per_image for df in faces]
     embs = model.embed_batch(crops)              # (total, 512); [] -> (0, 512)
     out: list[list[FaceResult]] = []

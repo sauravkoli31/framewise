@@ -142,7 +142,9 @@ def test_within_byte_cap_frame_still_processed(monkeypatch):
     """A small raw part under the byte cap is decoded + embedded as before."""
     fake_img = np.zeros((8, 8, 3), np.uint8)
     monkeypatch.setattr(mlapp.cv2, "imdecode", lambda *a, **k: fake_img)
-    monkeypatch.setattr(P, "process_frames", lambda images: [[_ok_face()]])
+    monkeypatch.setattr(P, "get_model", lambda model_root: object())
+    monkeypatch.setattr(P, "process_frames",
+                        lambda images, model=None: [[_ok_face()]])
 
     c = _client(monkeypatch)
     files = [("frames", ("ok.jpg", b"\xff\xd8fake", "image/jpeg"))]
@@ -156,7 +158,9 @@ def test_within_bounds_frame_still_processed(monkeypatch):
     """A small in-bounds frame is decoded + embedded as before (cap doesn't fire)."""
     fake_img = np.zeros((8, 8, 3), np.uint8)
     monkeypatch.setattr(mlapp.cv2, "imdecode", lambda *a, **k: fake_img)
-    monkeypatch.setattr(P, "process_frames", lambda images: [[_ok_face()]])
+    monkeypatch.setattr(P, "get_model", lambda model_root: object())
+    monkeypatch.setattr(P, "process_frames",
+                        lambda images, model=None: [[_ok_face()]])
 
     c = _client(monkeypatch)
     files = [("frames", ("ok.jpg", b"\xff\xd8fake", "image/jpeg"))]
