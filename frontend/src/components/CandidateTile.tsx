@@ -99,7 +99,8 @@ export function CandidateTile({
       {/* Count badge */}
       <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent p-2 pt-6">
         <Badge variant="secondary" className="text-[13px]">
-          {count} {countNoun}{count === 1 ? "" : "s"}
+          {count} {countNoun}
+          {count === 1 ? "" : "s"}
         </Badge>
       </div>
     </button>

@@ -34,8 +34,10 @@ def create_app(serve_spa: bool = True) -> FastAPI:
     app.include_router(faces_router.router, prefix="/api")
 
     from framewise.api.routers import people as people_router
+    from framewise.api.routers import identity as identity_router
     from framewise.api.routers import videos as videos_router
     app.include_router(people_router.router, prefix="/api")
+    app.include_router(identity_router.router, prefix="/api")
     app.include_router(videos_router.router, prefix="/api")
 
     from framewise.api.routers import stream as stream_router

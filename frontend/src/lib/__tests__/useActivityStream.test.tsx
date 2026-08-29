@@ -125,7 +125,9 @@ test("idle: a rejecting one-shot fetch does not throw and leaves connected false
   window.addEventListener("unhandledrejection", onUnhandledRejection);
 
   server.use(
-    http.get("/api/activity", () => HttpResponse.json({ ok: false }, { status: 500 })),
+    http.get("/api/activity", () =>
+      HttpResponse.json({ ok: false }, { status: 500 }),
+    ),
   );
 
   const { result } = renderHook(() => useActivityStream(), { wrapper });

@@ -176,6 +176,36 @@ export const handlers = [
     }),
   ),
 
+  http.get("/api/identity/attention", () =>
+    HttpResponse.json({
+      ok: true,
+      data: {
+        summary: {
+          review_total: 2,
+          confident_total: 1,
+          people_missing_references: 1,
+        },
+        likely_people: [
+          {
+            person_id: 1,
+            name: "Mom",
+            cover_crop_sha: "aa",
+            group_count: 1,
+            top_confidence: "strong",
+          },
+        ],
+        missing_references: [
+          {
+            person_id: 2,
+            name: "Dad",
+            cover_crop_sha: null,
+            video_count: 3,
+          },
+        ],
+      },
+    }),
+  ),
+
   http.get("/api/clusters/review", () =>
     HttpResponse.json({
       ok: true,
@@ -185,6 +215,7 @@ export const handlers = [
             cluster_id: 1,
             version: 1,
             size: 5,
+            faces: 5,
             status: "unreviewed",
             sample_crops: ["aa", "bb"],
             hero_sha:
@@ -195,6 +226,7 @@ export const handlers = [
             cluster_id: 2,
             version: 1,
             size: 2,
+            faces: 2,
             status: "unreviewed",
             sample_crops: ["cc"],
             hero_sha: null,

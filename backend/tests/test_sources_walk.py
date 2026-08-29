@@ -1,5 +1,8 @@
 import os
-from framewise.sources.walk import discover_videos, VIDEO_EXTENSIONS
+import threading
+
+import framewise.sources.walk as walk
+from framewise.sources.walk import VIDEO_EXTENSIONS, discover_videos
 
 
 def test_discovers_only_video_files_recursively(tmp_path):
@@ -59,3 +62,59 @@ def test_unreadable_subdir_does_not_abort(tmp_path):
             )
     finally:
         os.chmod(bad, 0o755)  # restore so tmp_path cleanup works
+
+
+def test_metadata_discovery_returns_cached_stat(tmp_path):
+    video = tmp_path / "movie.mp4"
+    video.write_bytes(b"metadata-once")
+
+    records = list(walk.discover_video_entries(tmp_path, workers=2))
+
+    assert len(records) == 1
+    assert records[0].path == video
+    assert records[0].stat.st_size == 13
+
+
+def test_directory_workers_enumerate_sibling_directories_concurrently(monkeypatch):
+    barrier = threading.Barrier(2, timeout=1)
+
+    class FakeEntry:
+        def __init__(self, name, path, is_dir):
+            self.name = name
+            self.path = path
+            self._is_dir = is_dir
+
+        def is_dir(self, follow_symlinks=False):
+            return self._is_dir
+
+        def is_file(self, follow_symlinks=False):
+            return False
+
+    class FakeScandir:
+        def __init__(self, path):
+            self.path = str(path)
+
+        def __enter__(self):
+            if self.path != "/root":
+                barrier.wait()
+            if self.path == "/root":
+                return iter([FakeEntry("a", "/root/a", True),
+                             FakeEntry("b", "/root/b", True)])
+            return iter([])
+
+        def __exit__(self, *_args):
+            return False
+
+    monkeypatch.setattr(os, "scandir", FakeScandir)
+
+    assert list(walk.discover_video_entries("/root", workers=2)) == []
+
+
+def test_walk_errors_are_bounded_but_count_every_failure():
+    errors = walk.WalkErrors(max_items=2)
+    for index in range(5):
+        errors.record(f"failure-{index}")
+
+    assert list(errors) == ["failure-0", "failure-1"]
+    assert errors.total == 5
+    assert errors.dropped == 3

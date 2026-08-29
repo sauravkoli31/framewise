@@ -147,6 +147,11 @@ class FaceCluster(Base):
     superseded_by: Mapped[int | None] = mapped_column(default=None)
     hero_face_id: Mapped[int | None] = mapped_column(default=None)
     hero_sha: Mapped[str | None] = mapped_column(String, default=None, index=True)
+    # Sticky failure marker (issue #23): set when hero selection found NO usable
+    # candidate frame (all purged/unreadable). compute_cluster_heroes then skips
+    # this cluster on future passes instead of re-decoding the whole candidate set
+    # forever. A superseded/rebuilt cluster is a new row, so it starts False again.
+    hero_failed: Mapped[bool] = mapped_column(Boolean, default=False)
 
     __table_args__ = (
         # status is the primary filter for the whole review-queue feature (listing +

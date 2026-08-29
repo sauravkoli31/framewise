@@ -14,7 +14,7 @@ from framewise.db.session import make_engine, make_session_factory
 from framewise.db.models import Base, JobLog, Source, Video
 from framewise.contracts.enums import JobType
 from framewise.jobs import queue as q
-from framewise.sources.walk import discover_videos
+from framewise.sources.walk import DiscoveredVideo, discover_videos
 from framewise.worker.loop import run_once
 
 import framewise.media.handlers as H
@@ -81,13 +81,13 @@ def test_partial_walk_skips_tombstone(tmp_path, monkeypatch):
     eng, Session = _setup(tmp_path)
     src_id, hidden_id, good = _seed(tmp_path, Session)
 
-    def fake_discover(root, errors=None):
+    def fake_discover(root, errors=None, *, workers):
         # One subtree failed to enumerate; the rest of the walk succeeded.
         if errors is not None:
-            errors.append(f"{root}/flaky_subdir: [Errno 5] Input/output error")
-        yield good
+            errors.record(f"{root}/flaky_subdir: [Errno 5] Input/output error")
+        yield DiscoveredVideo(good, good.stat())
 
-    monkeypatch.setattr(H, "discover_videos", fake_discover)
+    monkeypatch.setattr(H, "discover_video_entries", fake_discover)
     with eng.connect() as conn:
         run_once(conn, "w-test")
 
@@ -112,10 +112,10 @@ def test_clean_walk_still_tombstones_missing(tmp_path, monkeypatch):
     eng, Session = _setup(tmp_path)
     src_id, hidden_id, good = _seed(tmp_path, Session)
 
-    def fake_discover(root, errors=None):
-        yield good
+    def fake_discover(root, errors=None, *, workers):
+        yield DiscoveredVideo(good, good.stat())
 
-    monkeypatch.setattr(H, "discover_videos", fake_discover)
+    monkeypatch.setattr(H, "discover_video_entries", fake_discover)
     with eng.connect() as conn:
         run_once(conn, "w-test")
 

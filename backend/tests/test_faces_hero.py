@@ -624,3 +624,128 @@ def test_recluster_job_populates_heroes(tmp_path, monkeypatch):
             art = artifact_path(data, ArtifactKind.HERO, c.hero_sha)
             assert art.exists(), (
                 f"Hero artifact {art} missing for cluster {c.id} after recluster_job")
+
+
+# ---------------------------------------------------------------------------
+# Test 11 (issue #23): a cluster with all-unreadable candidate frames is marked
+# hero_failed after one pass and SKIPPED (not re-attempted) on the next pass.
+# ---------------------------------------------------------------------------
+
+def test_hero_failed_marks_and_skips_on_next_pass(tmp_path, monkeypatch):
+    monkeypatch.setattr(hero, "DATA_DIR", tmp_path)
+    eng, Session = _make_db(tmp_path)
+
+    with Session() as s:
+        _, vid = _add_source_video(s)
+        cid = _add_cluster(s, status="unreviewed")
+        # Detection frame whose artifact was never written -> cv2.imread returns None
+        frid = _add_detection_frame(s, vid, "0" * 64)
+        _add_face(s, vid, frid, cid, det_score=0.9)
+        s.commit()
+
+    # First pass: pick_hero returns None (unreadable) -> cluster is marked hero_failed
+    with Session() as s:
+        done = hero.compute_cluster_heroes(s)
+        assert done == 0, "no hero can be computed from an unreadable frame"
+        c = s.get(FaceCluster, cid)
+        assert c.hero_failed is True, "unreadable-candidate cluster must be marked hero_failed"
+        assert c.hero_sha is None
+        s.commit()
+
+    # Second pass: the failed cluster must be SKIPPED — no imread attempt at all.
+    calls = {"imread": 0}
+    real_imread = cv2.imread
+
+    def _spy(path, *a, **k):
+        calls["imread"] += 1
+        return real_imread(path, *a, **k)
+
+    monkeypatch.setattr(hero.cv2, "imread", _spy)
+    with Session() as s:
+        done2 = hero.compute_cluster_heroes(s)
+        assert done2 == 0
+        assert calls["imread"] == 0, "hero_failed cluster must not be re-attempted (no imread)"
+        s.commit()
+
+
+# ---------------------------------------------------------------------------
+# Test 12 (issue #23): a detection frame shared across clusters in one pass is
+# decoded only once (per-pass image cache).
+# ---------------------------------------------------------------------------
+
+def test_pass_decodes_shared_frame_once(tmp_path, monkeypatch):
+    monkeypatch.setattr(hero, "DATA_DIR", tmp_path)
+    eng, Session = _make_db(tmp_path)
+
+    img = _sharp_img(400, 400)
+    sha = _save_frame(tmp_path, img)  # one shared detection frame for two clusters
+
+    with Session() as s:
+        _, vid = _add_source_video(s)
+        c1 = _add_cluster(s, status="unreviewed")
+        c2 = _add_cluster(s, status="unreviewed")
+        frid = _add_detection_frame(s, vid, sha)
+        _add_face(s, vid, frid, c1, det_score=0.9)
+        _add_face(s, vid, frid, c2, det_score=0.9)
+        s.commit()
+
+    calls = {"imread": 0}
+    real_imread = cv2.imread
+
+    def _spy(path, *a, **k):
+        calls["imread"] += 1
+        return real_imread(path, *a, **k)
+
+    monkeypatch.setattr(hero.cv2, "imread", _spy)
+    with Session() as s:
+        done = hero.compute_cluster_heroes(s)
+        assert done == 2, "both clusters should get a hero"
+        s.commit()
+    assert calls["imread"] == 1, "the shared detection frame must be decoded only once per pass"
+
+
+# ---------------------------------------------------------------------------
+# Test 13 (issue #23): batching/caching does not change WHICH hero is picked.
+# The sharpness fallback (blurry top candidate -> sharp runner-up) must select
+# the exact same face and produce the exact same hero_sha through the batched
+# compute_cluster_heroes pass as a direct pick_hero call.
+# ---------------------------------------------------------------------------
+
+def test_batched_selection_unchanged(tmp_path, monkeypatch):
+    monkeypatch.setattr(hero, "DATA_DIR", tmp_path)
+    eng, Session = _make_db(tmp_path)
+
+    blurry_raw = _blurry_img(600, 600)
+    sharp_raw = _sharp_img(600, 600)
+    sha_blurry = _save_frame(tmp_path, blurry_raw)
+    sha_sharp = _save_frame(tmp_path, sharp_raw)
+
+    with Session() as s:
+        _, vid = _add_source_video(s)
+        cid = _add_cluster(s, status="unreviewed")
+        fr_blurry = _add_detection_frame(s, vid, sha_blurry)
+        fr_sharp = _add_detection_frame(s, vid, sha_sharp)
+        # Blurry face ranks first by score×area; sharp face is the runner-up.
+        _add_face(s, vid, fr_blurry, cid, det_score=0.99, bbox=[50.0, 50.0, 250.0, 250.0])
+        fid_sharp = _add_face(s, vid, fr_sharp, cid, det_score=0.80, bbox=[10.0, 10.0, 110.0, 110.0])
+        s.commit()
+
+    # Baseline: a direct pick_hero call. It does not persist hero_sha, so the
+    # cluster stays eligible for the compute pass below.
+    with Session() as s:
+        clust = s.get(FaceCluster, cid)
+        baseline = hero.pick_hero(s, clust)
+        assert baseline is not None
+        base_face, base_sha = baseline
+        assert base_face == fid_sharp, "baseline should pick the sharp runner-up"
+        s.rollback()
+
+    # Same cluster selected through the batched compute pass: identical result.
+    with Session() as s:
+        done = hero.compute_cluster_heroes(s)
+        assert done == 1
+        c = s.get(FaceCluster, cid)
+        assert c.hero_face_id == base_face, "batched pass must pick the same (sharp) face"
+        assert c.hero_sha == base_sha, "batched pass must produce the identical hero_sha"
+        assert c.hero_failed is False
+        s.commit()

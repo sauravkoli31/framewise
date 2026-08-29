@@ -4,13 +4,13 @@ import { Button } from "@/components/ui/button";
 import { EmptyState } from "../components/EmptyState";
 import { FaceGrid } from "../components/FaceGrid";
 import { ImageSizeSlider } from "../components/ImageSizeSlider";
-import { MostLikelySimilar } from "../components/MostLikelySimilar";
 import type { NameComboboxHandle, NamePick } from "../components/NameCombobox";
 import { NameCombobox } from "../components/NameCombobox";
 import { Pagination } from "../components/Pagination";
 import { ReviewGroupGrid } from "../components/ReviewGroupGrid";
 import { ReviewNav, type SkippedItem } from "../components/ReviewNav";
 import { ReviewToolbar } from "../components/ReviewToolbar";
+import { FastMatchLane } from "../components/review/FastMatchLane";
 import { Toast } from "../components/Toast";
 import { VideoCard } from "../components/VideoCard";
 import { usePeople } from "../hooks/queries/people";
@@ -24,14 +24,16 @@ import {
   useReviewQueue,
   useUndoAction,
 } from "../hooks/queries/review";
+import { useIdentityMutation } from "../hooks/useIdentityMutation";
 import { useTileSize } from "../hooks/useTileSize";
-import { ApiError } from "../lib/api/client";
+import { ApiError, bulkAssignClusters } from "../lib/api/client";
 import { pageCount, pageSlice } from "../lib/pagination";
 import {
   mostLikelySimilar,
   type ReviewSort,
   sortReviewItems,
 } from "../lib/reviewSort";
+import { useRecentActions } from "../state/RecentActionsContext";
 
 type ToastState = { message: string; token?: string };
 type LastNamed = { id: number; name: string };
@@ -42,6 +44,7 @@ const FACES_PER_PAGE = 48;
 const VIDEOS_PER_PAGE = 12;
 
 export function Review() {
+  const { addAction } = useRecentActions();
   const [toast, setToast] = useState<ToastState | null>(null);
   const [selected, setSelected] = useState<Set<number>>(new Set());
   /** Grid (landing) ⇄ expanded toggle for the current group. */
@@ -62,8 +65,6 @@ export function Review() {
   const [selectedGroups, setSelectedGroups] = useState<Set<number>>(new Set());
   /** Landing sort (general review only): biggest groups vs. closest person match. */
   const [reviewSort, setReviewSort] = useState<ReviewSort>("largest");
-  /** Experimental "Most likely similar" top band (general review only). */
-  const [showSimilar, setShowSimilar] = useState(false);
 
   const [searchParams] = useSearchParams();
   const personParam = searchParams.get("person");
@@ -88,10 +89,9 @@ export function Review() {
 
   // "Most likely similar" band (general review only): the high-confidence
   // groups are lifted into the band, leaving the rest in the grid below.
-  const bandEnabled = personId == null && showSimilar;
   const similarItems = useMemo(
-    () => (bandEnabled ? mostLikelySimilar(items) : []),
-    [bandEnabled, items],
+    () => (personId == null ? mostLikelySimilar(items) : []),
+    [personId, items],
   );
   const gridItems = useMemo(() => {
     if (similarItems.length === 0) return items;
@@ -208,7 +208,7 @@ export function Review() {
   }
 
   const nameMut = useNameCluster(cid, {
-    onSuccess: (r, { pick }) => {
+    onSuccess: (r, { pick, face_ids }) => {
       selKeyRef.current = "";
       setExpanded(false); // return to the grid; the named group is gone from items
       setToast({ message: "Named.", token: r.undo_token });
@@ -219,6 +219,18 @@ export function Review() {
       } else if ("name" in pick) {
         setLastNamed({ id: r.person_id, name: pick.name });
       }
+      const actionName =
+        "name" in pick
+          ? pick.name
+          : (people?.items.find((person) => person.id === pick.person_id)
+              ?.name ?? "Person");
+      const faceCount =
+        face_ids?.length ?? current?.faces ?? current?.size ?? 0;
+      addAction({
+        message: `${actionName} confirmed`,
+        detail: `${faceCount} face${faceCount === 1 ? "" : "s"}`,
+        undoToken: r.undo_token,
+      });
     },
     onError: onActionError,
   });
@@ -228,6 +240,11 @@ export function Review() {
       selKeyRef.current = "";
       setExpanded(false); // return to the grid; the marked group is gone from items
       setToast({ message: "Marked not a person.", token: r.undo_token });
+      addAction({
+        message: "Marked not a person",
+        detail: `${current?.faces ?? current?.size ?? 0} faces reviewed`,
+        undoToken: r.undo_token,
+      });
     },
     onError: onActionError,
   });
@@ -264,8 +281,38 @@ export function Review() {
         message: `Named ${n} group${n === 1 ? "" : "s"}.`,
         token: r.undo_token,
       });
+      addAction({
+        message: `${personName ?? "Person"} confirmed`,
+        detail: `${n} group${n === 1 ? "" : "s"}`,
+        undoToken: r.undo_token,
+      });
       if (personId != null && personName)
         setLastNamed({ id: personId, name: personName });
+    },
+    onError: onActionError,
+  });
+
+  const fastMut = useIdentityMutation({
+    mutationFn: (item: (typeof items)[number]) => {
+      const suggestion = item.suggestions?.[0];
+      if (!suggestion)
+        return Promise.reject(new Error("Suggestion unavailable."));
+      return bulkAssignClusters(
+        [item.cluster_id],
+        [item.version],
+        suggestion.person_id,
+      );
+    },
+    describe: (_result, item) => ({
+      message: `${item.suggestions?.[0]?.name ?? "Person"} confirmed`,
+      detail: `${item.faces} face${item.faces === 1 ? "" : "s"} in ${item.videos} video${item.videos === 1 ? "" : "s"}`,
+    }),
+    affectedPersonId: (_result, item) => item.suggestions?.[0]?.person_id,
+    onSuccess: (result, item) => {
+      const suggestion = item.suggestions?.[0];
+      setToast({ message: "Confirmed.", token: result.undo_token });
+      if (suggestion)
+        setLastNamed({ id: suggestion.person_id, name: suggestion.name });
     },
     onError: onActionError,
   });
@@ -292,21 +339,6 @@ export function Review() {
     });
   }, [personId, selectedGroupItems, bulkMut]);
 
-  // "Most likely similar" one-click confirm: assign the group to its top
-  // suggested person (same fast path as the bulk-name flow).
-  const confirmSimilar = useCallback(
-    (it: (typeof items)[number]) => {
-      const sg = it.suggestions?.[0];
-      if (!sg) return;
-      bulkMut.mutate({
-        clusterIds: [it.cluster_id],
-        versions: [it.version],
-        personId: sg.person_id,
-      });
-    },
-    [bulkMut],
-  );
-
   // Pass face_ids only when faces are actually loaded (expanded); the backend
   // treats a missing face_ids as "the whole cluster".
   const namePick = useCallback(
@@ -325,7 +357,8 @@ export function Review() {
     nameMut.isPending ||
     napMut.isPending ||
     undoMut.isPending ||
-    bulkMut.isPending;
+    bulkMut.isPending ||
+    fastMut.isPending;
 
   // --- Navigation (client-side) ---------------------------------------------
   // prev/next are intentional moves inside the expanded view, so they advance
@@ -545,40 +578,30 @@ export function Review() {
           <div className="flex flex-wrap items-baseline justify-between gap-3">
             <div className="flex items-baseline gap-3">
               <h1 className="font-display text-xl font-bold tracking-tight">
-                Who is this?
+                Review identities
               </h1>
               {personChip}
             </div>
             <div className="flex flex-wrap items-center gap-3">
               {personId == null && items.length > 0 && (
-                <>
+                <div className="flex items-center gap-1">
                   <Button
-                    variant={showSimilar ? "secondary" : "outline"}
+                    variant={reviewSort === "largest" ? "secondary" : "ghost"}
                     size="sm"
-                    aria-pressed={showSimilar}
-                    onClick={() => setShowSimilar((v) => !v)}
+                    aria-pressed={reviewSort === "largest"}
+                    onClick={() => setReviewSort("largest")}
                   >
-                    Most likely similar
+                    Largest
                   </Button>
-                  <div className="flex items-center gap-1">
-                    <Button
-                      variant={reviewSort === "largest" ? "secondary" : "ghost"}
-                      size="sm"
-                      aria-pressed={reviewSort === "largest"}
-                      onClick={() => setReviewSort("largest")}
-                    >
-                      Largest
-                    </Button>
-                    <Button
-                      variant={reviewSort === "match" ? "secondary" : "ghost"}
-                      size="sm"
-                      aria-pressed={reviewSort === "match"}
-                      onClick={() => setReviewSort("match")}
-                    >
-                      Best match
-                    </Button>
-                  </div>
-                </>
+                  <Button
+                    variant={reviewSort === "match" ? "secondary" : "ghost"}
+                    size="sm"
+                    aria-pressed={reviewSort === "match"}
+                    onClick={() => setReviewSort("match")}
+                  >
+                    Best match
+                  </Button>
+                </div>
               )}
               <span className="text-meta">
                 {total} group{total === 1 ? "" : "s"} to review
@@ -586,12 +609,11 @@ export function Review() {
             </div>
           </div>
 
-          {bandEnabled && (
-            <MostLikelySimilar
+          {personId == null && (
+            <FastMatchLane
               items={similarItems}
-              onConfirm={confirmSimilar}
+              onConfirm={(item) => fastMut.mutateAsync(item)}
               onOpen={openGroup}
-              disabled={busy}
             />
           )}
 
