@@ -30,6 +30,13 @@ HEADROOM = 0.12     # shift the crop up by this fraction of its height
 SHARP_MIN = 60.0    # Laplacian variance floor (same scale as quality.BLUR_MIN)
 MAX_DIM = 768       # cap the longest crop side
 FACE_SHARP_DIM = 112  # fixed size for face sub-region sharpness measurement (matches quality.py)
+# Cap on distinct decoded detection frames held in a pass's image cache (issue #23).
+# Full-res frames are large (~1280px), so an unbounded per-pass cache would grow to
+# gigabytes on a big library. A single cluster touches at most TOP_K distinct frames,
+# so this bound (>> TOP_K) still guarantees intra-cluster + local cross-cluster dedup;
+# only frames that fall out of the recent window are re-decoded, never re-selected.
+FRAME_CACHE_MAX = 256
+_MISS = object()   # sentinel so a cached None (unreadable frame) is distinct from "absent"
 
 
 def _bbox_area(face: Face) -> float:
@@ -106,14 +113,66 @@ def _encode_crop(img: np.ndarray, bbox: list[float]) -> tuple[float, bytes] | No
     return sharp, buf.tobytes()
 
 
-def pick_hero(s: Session, cluster: FaceCluster) -> tuple[int, str] | None:
-    """Best (face_id, hero_sha) for the cluster, or None if nothing usable."""
+def _batch_load_frames(s: Session, frame_ids: list[int],
+                       cache: dict[int, DetectionFrame | None]) -> None:
+    """Populate ``cache`` (frame_id -> DetectionFrame|None) for ids not yet present.
+
+    One ``id IN (...)`` query for the whole candidate set instead of one ``s.get``
+    per candidate (issue #23). Ids with no row map to None (same as ``s.get``
+    returning None). The cache persists across a compute_cluster_heroes pass, so a
+    frame_id seen by an earlier cluster is not re-queried."""
+    missing = {fid for fid in frame_ids if fid not in cache}
+    if not missing:
+        return
+    found = {fr.id: fr for fr in
+             s.scalars(select(DetectionFrame).where(DetectionFrame.id.in_(missing)))}
+    for fid in missing:
+        cache[fid] = found.get(fid)
+
+
+def _decode_detection(image_sha: str,
+                      cache: dict[str, "np.ndarray | None"]) -> "np.ndarray | None":
+    """Decode a DETECTION frame by sha at most once per cache (issue #23).
+
+    Caches the result — including None for a purged/unreadable frame — so a frame
+    shared by candidates in the same or different clusters decodes once per pass.
+    FIFO-bounded (FRAME_CACHE_MAX) to keep a big-library pass from holding every
+    decoded full-res frame in memory."""
+    hit = cache.get(image_sha, _MISS)
+    if hit is not _MISS:
+        return hit
+    img = cv2.imread(str(artifact_path(DATA_DIR, ArtifactKind.DETECTION, image_sha)))
+    if len(cache) >= FRAME_CACHE_MAX:
+        cache.pop(next(iter(cache)))   # evict oldest (dict preserves insertion order)
+    cache[image_sha] = img
+    return img
+
+
+def pick_hero(s: Session, cluster: FaceCluster, *,
+              frame_cache: dict[int, DetectionFrame | None] | None = None,
+              image_cache: "dict[str, np.ndarray | None] | None" = None
+              ) -> tuple[int, str] | None:
+    """Best (face_id, hero_sha) for the cluster, or None if nothing usable.
+
+    ``frame_cache``/``image_cache`` let a whole compute_cluster_heroes pass share
+    one batched DetectionFrame lookup and one decode per detection frame across
+    clusters (issue #23). Omitted -> fresh per-call caches, so a standalone call
+    (the lazy /hero API fallback) still batch-loads its frames and dedupes decodes
+    among its own candidates. Caching is transparent: the same candidates are
+    ranked in the same order against the same decoded pixels, so the hero picked is
+    identical to the pre-batching implementation."""
+    if frame_cache is None:
+        frame_cache = {}
+    if image_cache is None:
+        image_cache = {}
+    candidates = _candidates(s, cluster.id)
+    _batch_load_frames(s, [f.frame_id for f in candidates], frame_cache)
     best: tuple[float, int, bytes] | None = None
-    for f in _candidates(s, cluster.id):
-        fr = s.get(DetectionFrame, f.frame_id)
+    for f in candidates:
+        fr = frame_cache.get(f.frame_id)
         if fr is None:
             continue
-        img = cv2.imread(str(artifact_path(DATA_DIR, ArtifactKind.DETECTION, fr.image_sha)))
+        img = _decode_detection(fr.image_sha, image_cache)
         if img is None:
             continue   # purged/unreadable frame -> next candidate (spec failure chain)
         enc = _encode_crop(img, json.loads(f.bbox))
@@ -143,16 +202,29 @@ def compute_cluster_heroes(s: Session,
     (issue #7: on SQLite the reserved write lock would otherwise starve other
     jobs). Off by default (None) so existing callers are unchanged; the caller
     owns the final commit for any tail heroes after the last N boundary. Clusters
-    are materialized up front so committing mid-pass can't invalidate the cursor."""
+    are materialized up front so committing mid-pass can't invalidate the cursor.
+
+    Clusters with ``hero_failed`` already set are excluded (issue #23): a cluster
+    whose candidate frames are all purged/unreadable yields None from pick_hero, so
+    we mark it and skip it on every future pass instead of re-decoding its whole
+    candidate set forever. Within a pass, DetectionFrame rows are batch-loaded and
+    each detection frame is decoded at most once (shared frame_cache/image_cache);
+    this only removes redundant I/O — the hero picked for each cluster is
+    unchanged."""
     done = 0
     clusters = list(s.scalars(
         select(FaceCluster).where(FaceCluster.status == ClusterStatus.UNREVIEWED.value,
-                                  FaceCluster.hero_sha.is_(None))))
+                                  FaceCluster.hero_sha.is_(None),
+                                  FaceCluster.hero_failed.is_(False))))
+    frame_cache: dict[int, DetectionFrame | None] = {}
+    image_cache: dict[str, np.ndarray | None] = {}
     for i, c in enumerate(clusters, start=1):
-        res = pick_hero(s, c)
+        res = pick_hero(s, c, frame_cache=frame_cache, image_cache=image_cache)
         if res is not None:
             c.hero_face_id, c.hero_sha = res
             done += 1
+        else:
+            c.hero_failed = True   # no usable candidate frame -> don't retry next pass
         if commit_every is not None and i % commit_every == 0:
             s.commit()
         if heartbeat is not None:
