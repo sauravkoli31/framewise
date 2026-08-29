@@ -68,6 +68,9 @@ export interface Suggestion {
   name: string;
   score: number;
   confidence: "strong" | "likely" | "possible";
+  /** Independent evidence displayed to the user. Older servers may omit it;
+   * every suggestion is still face-derived. */
+  match_reasons?: Array<"face" | "path_name">;
 }
 
 export interface ClusterReviewItem {

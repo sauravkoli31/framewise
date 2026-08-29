@@ -1551,6 +1551,7 @@ test("accepting a suggestion names the cluster with that person_id", async () =>
                   name: "Mom",
                   score: 0.41,
                   confidence: "likely",
+                  match_reasons: ["face", "path_name"],
                 },
               ],
             },
@@ -1584,6 +1585,8 @@ test("accepting a suggestion names the cluster with that person_id", async () =>
   await screen.findByTestId("face-grid");
   const chip = await screen.findByTestId("suggestion-chip");
   expect(chip).toHaveTextContent("Mom");
+  expect(within(chip).getByText("Face match · Likely")).toBeInTheDocument();
+  expect(within(chip).getByText("Path name match")).toBeInTheDocument();
   fireEvent.click(chip);
   await waitFor(() => expect(body).toMatchObject({ person_id: 9, version: 4 }));
 });

@@ -21,6 +21,7 @@ MERGE_COS = 0.50            # clique auto-merge: EVERY person-pair in a group mu
 SUGGEST_COS = 0.32          # floor: surface a confirmed-person match >= this
 SUGGEST_LIKELY_COS = 0.38   # score >= this -> "likely", else "possible"
 SUGGEST_TOP_K = 3           # max ranked suggestions per cluster
+SUGGEST_PATH_BOOST = 0.03   # corroboration boost within the same face-confidence band
 REP_K = 3                   # KMeans modes (representatives) kept per person
 REP_MIN_SUPPORT = 2         # drop a representative mode with fewer than this many faces (noise)
 MERGE_WARN_P = 5000         # warn-log before the O(P^2) merge scan above this many persons
