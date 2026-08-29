@@ -98,6 +98,32 @@ export function Review() {
         ? matchQueue
         : largestQueue;
   const { items, total, isLoading: queueLoading } = activeQueue;
+  const pageFetchRef = useRef<{
+    identity: string;
+    promise: Promise<(typeof items)[number][]>;
+  } | null>(null);
+
+  // All one-page consumers share the same in-flight promise for an ordered
+  // queue. A tile can open while the landing grid is fetching; Next/Skip must
+  // await that request instead of treating `isFetchingNextPage` as a dead end.
+  const fetchOnePage = useCallback(() => {
+    const pending = pageFetchRef.current;
+    if (pending?.identity === queueIdentity) return pending.promise;
+
+    const promise = activeQueue.fetchNextPage();
+    pageFetchRef.current = { identity: queueIdentity, promise };
+    void promise.then(
+      () => {
+        if (pageFetchRef.current?.promise === promise)
+          pageFetchRef.current = null;
+      },
+      () => {
+        if (pageFetchRef.current?.promise === promise)
+          pageFetchRef.current = null;
+      },
+    );
+    return promise;
+  }, [activeQueue.fetchNextPage, queueIdentity]);
 
   // Pointer state belongs to one ordered queue. Ordinary sort/person changes
   // reset it; Fast Confirm updates this ref before switching queues so its
@@ -414,14 +440,20 @@ export function Review() {
     const nextIndex = safePointer + 1;
     let successor = items[nextIndex];
     if (!successor) {
-      if (!activeQueue.hasNextPage || activeQueue.isFetchingNextPage) return;
-      const loadedItems = await activeQueue.fetchNextPage();
+      if (!activeQueue.hasNextPage && !activeQueue.isFetchingNextPage) return;
+      const loadedItems = await fetchOnePage();
       successor = loadedItems[nextIndex];
     }
     if (!successor) return;
     cidRef.current = successor.cluster_id;
     setPointer(nextIndex);
-  }, [activeQueue, items, safePointer]);
+  }, [
+    activeQueue.hasNextPage,
+    activeQueue.isFetchingNextPage,
+    fetchOnePage,
+    items,
+    safePointer,
+  ]);
   const goNext = useCallback(() => void advance(), [advance]);
   const skip = useCallback(() => {
     if (!current) return;
@@ -470,9 +502,9 @@ export function Review() {
   );
 
   const loadMore = useCallback(() => {
-    if (!activeQueue.hasNextPage || activeQueue.isFetchingNextPage) return;
-    void activeQueue.fetchNextPage();
-  }, [activeQueue]);
+    if (!activeQueue.hasNextPage) return;
+    void fetchOnePage();
+  }, [activeQueue.hasNextPage, fetchOnePage]);
 
   const sameAsLast = useCallback(() => {
     if (!current || !lastNamed) return;
@@ -685,6 +717,7 @@ export function Review() {
           )}
 
           <ReviewGroupGrid
+            key={queueIdentity}
             items={gridItems}
             onOpen={openGroup}
             disabled={busy}
@@ -696,6 +729,19 @@ export function Review() {
             loadError={activeQueue.isFetchNextPageError}
             onLoadMore={loadMore}
           />
+
+          {gridItems.length === 0 && activeQueue.hasNextPage && (
+            <Button
+              type="button"
+              variant="outline"
+              onClick={loadMore}
+              disabled={activeQueue.isFetchingNextPage}
+            >
+              {activeQueue.isFetchingNextPage
+                ? "Loading more groups…"
+                : "Load more groups"}
+            </Button>
+          )}
 
           {/* Person-filter bulk-name bar: pick the groups that really are this
               person and confirm them all at once. */}

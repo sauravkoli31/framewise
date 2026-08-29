@@ -84,6 +84,7 @@ function renderReview(initial = "/") {
   const result = render(view());
   return {
     ...result,
+    client,
     rerenderReview: () => result.rerender(view()),
   };
 }
@@ -176,6 +177,134 @@ test("landing loads one largest page until the grid reaches its loaded end", asy
   virtualizerState.exposeLastRow = true;
   view.rerenderReview();
   await waitFor(() => expect(largestCursors).toEqual([null, "p2"]));
+});
+
+test("switching equal-sized queues lets the new grid request its next page", async () => {
+  virtualizerState.exposeLastRow = true;
+  let releaseLargest: (() => void) | undefined;
+  const requests: string[] = [];
+  server.use(
+    http.get("/api/clusters/review", async ({ request }) => {
+      const url = new URL(request.url);
+      const sort = url.searchParams.get("sort") ?? "largest";
+      const cursor = url.searchParams.get("cursor");
+      requests.push(`${sort}:${cursor ?? "first"}`);
+      if (sort === "largest" && cursor === "largest-p2") {
+        await new Promise<void>((resolve) => (releaseLargest = resolve));
+      }
+      return HttpResponse.json({
+        ok: true,
+        data: {
+          items: [
+            reviewItem(
+              sort === "match" ? (cursor === "match-p2" ? 12 : 11) : 1,
+            ),
+          ],
+          next_cursor:
+            cursor != null
+              ? null
+              : sort === "match"
+                ? "match-p2"
+                : "largest-p2",
+          total: 2,
+        },
+      });
+    }),
+  );
+
+  renderReview();
+  await waitFor(() => expect(requests).toContain("largest:largest-p2"));
+  fireEvent.click(screen.getByRole("button", { name: /best match/i }));
+
+  try {
+    await waitFor(() => expect(requests).toContain("match:match-p2"));
+  } finally {
+    releaseLargest?.();
+  }
+});
+
+test("an all-Fast-Confirm first page offers a way to load later groups", async () => {
+  virtualizerState.blockEndRange = true;
+  const largestCursors: Array<string | null> = [];
+  const strong = {
+    person_id: 1,
+    name: "Mom",
+    score: 0.99,
+    confidence: "strong",
+  };
+  server.use(
+    http.get("/api/clusters/review", ({ request }) => {
+      const url = new URL(request.url);
+      const sort = url.searchParams.get("sort");
+      const cursor = url.searchParams.get("cursor");
+      if (sort === "largest") largestCursors.push(cursor);
+      if (cursor === "p2") {
+        return HttpResponse.json({
+          ok: true,
+          data: { items: [reviewItem(2)], next_cursor: null, total: 2 },
+        });
+      }
+      return HttpResponse.json({
+        ok: true,
+        data: {
+          items: [reviewItem(1, [strong])],
+          next_cursor: sort === "largest" ? "p2" : null,
+          total: 2,
+        },
+      });
+    }),
+  );
+
+  renderReview();
+  const grid = await screen.findByTestId("review-grid");
+  expect(within(grid).queryByTestId("review-tile")).toBeNull();
+  fireEvent.click(
+    await screen.findByRole("button", { name: /load more groups/i }),
+  );
+
+  await waitFor(() => expect(largestCursors).toEqual([null, "p2"]));
+  expect(await within(grid).findByTestId("review-tile")).toBeInTheDocument();
+});
+
+test("Skip reuses an in-flight grid fetch and advances when it resolves", async () => {
+  virtualizerState.exposeLastRow = true;
+  let releasePageTwo: (() => void) | undefined;
+  let pageTwoRequests = 0;
+  server.use(
+    http.get("/api/clusters/review", async ({ request }) => {
+      const url = new URL(request.url);
+      if (url.searchParams.get("sort") === "match") {
+        return HttpResponse.json({
+          ok: true,
+          data: { items: [], next_cursor: null, total: 2 },
+        });
+      }
+      if (url.searchParams.get("cursor") === "p2") {
+        pageTwoRequests += 1;
+        await new Promise<void>((resolve) => (releasePageTwo = resolve));
+        return HttpResponse.json({
+          ok: true,
+          data: { items: [reviewItem(2)], next_cursor: null, total: 2 },
+        });
+      }
+      return HttpResponse.json({
+        ok: true,
+        data: { items: [reviewItem(1)], next_cursor: "p2", total: 2 },
+      });
+    }),
+  );
+
+  const view = renderReview();
+  await waitFor(() => expect(releasePageTwo).toBeTypeOf("function"));
+  await expandReview();
+  fireEvent.click(screen.getByRole("button", { name: /^skip/i }));
+  expect(await screen.findByTestId("review-grid")).toBeInTheDocument();
+
+  releasePageTwo?.();
+  await waitFor(() =>
+    expect(view.client.getQueryState(["clusters", 2, "faces"])).toBeDefined(),
+  );
+  expect(pageTwoRequests).toBe(1);
 });
 
 test("general sorts and person filters use isolated server queues", async () => {
