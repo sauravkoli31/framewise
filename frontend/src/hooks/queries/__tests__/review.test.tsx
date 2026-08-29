@@ -38,6 +38,38 @@ test("useReviewQueue passes suggested_person to the API and returns its total", 
   expect(seenUrl).toContain("sort=match");
 });
 
+test("useReviewQueue exposes a stable helper that retries an initial failure", async () => {
+  let attempts = 0;
+  server.use(
+    http.get("*/api/clusters/review", () => {
+      attempts += 1;
+      if (attempts === 1) {
+        return HttpResponse.json(
+          { ok: false, error: { code: "load_failed", message: "failed" } },
+          { status: 500 },
+        );
+      }
+      return HttpResponse.json({
+        ok: true,
+        data: { items: [], next_cursor: null, total: 0 },
+      });
+    }),
+  );
+
+  const { result, rerender } = renderHook(() => useReviewQueue({}), {
+    wrapper,
+  });
+  await waitFor(() => expect(result.current.isError).toBe(true));
+  const refetch = result.current.refetch;
+  rerender();
+  expect(result.current.refetch).toBe(refetch);
+
+  await refetch();
+
+  await waitFor(() => expect(result.current.isError).toBe(false));
+  expect(attempts).toBe(2);
+});
+
 test("useReviewQueue fetches another page only when explicitly requested", async () => {
   const requests: Array<string | null> = [];
   server.use(

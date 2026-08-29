@@ -102,6 +102,8 @@ export function Review() {
     identity: string;
     promise: Promise<(typeof items)[number][]>;
   } | null>(null);
+  const navigationOperationRef = useRef(0);
+  const boundaryTransitionRef = useRef<number | null>(null);
 
   // All one-page consumers share the same in-flight promise for an ordered
   // queue. A tile can open while the landing grid is fetching; Next/Skip must
@@ -130,6 +132,8 @@ export function Review() {
   // already-loaded match row can open without being reset.
   const queueIdentityRef = useRef(queueIdentity);
   if (queueIdentityRef.current !== queueIdentity) {
+    navigationOperationRef.current += 1;
+    boundaryTransitionRef.current = null;
     queueIdentityRef.current = queueIdentity;
     if (pointer !== 0) setPointer(0);
     if (expanded) setExpanded(false);
@@ -427,22 +431,40 @@ export function Review() {
     selectingAll;
 
   // --- Navigation over incrementally loaded server pages --------------------
-  const goPrev = useCallback(
-    () =>
-      setPointer((p) => {
-        const next = Math.max(0, p - 1);
-        cidRef.current = items[next]?.cluster_id ?? cidRef.current;
-        return next;
-      }),
-    [items],
-  );
+  const goPrev = useCallback(() => {
+    navigationOperationRef.current += 1;
+    setPointer((p) => {
+      const next = Math.max(0, p - 1);
+      cidRef.current = items[next]?.cluster_id ?? cidRef.current;
+      return next;
+    });
+  }, [items]);
   const advance = useCallback(async () => {
     const nextIndex = safePointer + 1;
     let successor = items[nextIndex];
     if (!successor) {
       if (!activeQueue.hasNextPage && !activeQueue.isFetchingNextPage) return;
-      const loadedItems = await fetchOnePage();
-      successor = loadedItems[nextIndex];
+      if (boundaryTransitionRef.current != null) return;
+
+      const operation = ++navigationOperationRef.current;
+      const identity = queueIdentity;
+      const clusterId = current?.cluster_id ?? null;
+      boundaryTransitionRef.current = operation;
+      try {
+        const loadedItems = await fetchOnePage();
+        successor = loadedItems[nextIndex];
+      } finally {
+        if (boundaryTransitionRef.current === operation) {
+          boundaryTransitionRef.current = null;
+        }
+      }
+      if (
+        navigationOperationRef.current !== operation ||
+        queueIdentityRef.current !== identity ||
+        cidRef.current !== clusterId
+      ) {
+        return;
+      }
     }
     if (!successor) return;
     cidRef.current = successor.cluster_id;
@@ -450,8 +472,10 @@ export function Review() {
   }, [
     activeQueue.hasNextPage,
     activeQueue.isFetchingNextPage,
+    current,
     fetchOnePage,
     items,
+    queueIdentity,
     safePointer,
   ]);
   const goNext = useCallback(() => void advance(), [advance]);
@@ -474,6 +498,7 @@ export function Review() {
         n.delete(clusterId);
         return n;
       });
+      navigationOperationRef.current += 1;
       cidRef.current = clusterId;
       setPointer(idx);
       setExpanded(true);
@@ -492,6 +517,7 @@ export function Review() {
         next.delete(clusterId);
         return next;
       });
+      navigationOperationRef.current += 1;
       queueIdentityRef.current = "match";
       cidRef.current = clusterId;
       setReviewSort("match");
@@ -511,7 +537,10 @@ export function Review() {
     namePick({ person_id: lastNamed.id });
   }, [current, lastNamed, namePick]);
 
-  const collapse = useCallback(() => setExpanded(false), []);
+  const collapse = useCallback(() => {
+    navigationOperationRef.current += 1;
+    setExpanded(false);
+  }, []);
 
   const personChip =
     personId != null ? (
@@ -571,6 +600,7 @@ export function Review() {
       }
       if (e.key === "ArrowRight") {
         e.preventDefault();
+        if (boundaryTransitionRef.current != null) return;
         goNext();
         return;
       }
@@ -611,6 +641,30 @@ export function Review() {
 
   // --- Render ---------------------------------------------------------------
   if (queueLoading) return <div className="opacity-60">Loading…</div>;
+
+  if (activeQueue.isError) {
+    return (
+      <div className="space-y-3">
+        {personChip && (
+          <div className="flex items-baseline gap-3">{personChip}</div>
+        )}
+        <div
+          role="alert"
+          className="flex flex-wrap items-center gap-3 rounded-lg border border-destructive/40 bg-card p-4"
+        >
+          <span>Couldn’t load review groups.</span>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => void activeQueue.refetch()}
+          >
+            Retry
+          </Button>
+        </div>
+      </div>
+    );
+  }
 
   if (items.length === 0) {
     return (
@@ -708,13 +762,29 @@ export function Review() {
             </div>
           </div>
 
-          {personId == null && (
-            <FastMatchLane
-              items={similarItems}
-              onConfirm={(item) => fastMut.mutateAsync(item)}
-              onOpen={openFastGroup}
-            />
-          )}
+          {personId == null &&
+            (reviewSort === "largest" && matchQueue.isError ? (
+              <div
+                role="alert"
+                className="flex flex-wrap items-center gap-3 rounded-lg border border-destructive/40 bg-card p-3 text-sm"
+              >
+                <span>Fast Confirm is temporarily unavailable.</span>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => void matchQueue.refetch()}
+                >
+                  Retry
+                </Button>
+              </div>
+            ) : (
+              <FastMatchLane
+                items={similarItems}
+                onConfirm={(item) => fastMut.mutateAsync(item)}
+                onOpen={openFastGroup}
+              />
+            ))}
 
           <ReviewGroupGrid
             key={queueIdentity}

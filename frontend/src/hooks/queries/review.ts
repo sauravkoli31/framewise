@@ -60,9 +60,11 @@ export function useReviewQueue({
   firstPageItems: ClusterReviewItem[];
   total: number;
   isLoading: boolean;
+  isError: boolean;
   hasNextPage: boolean;
   isFetchingNextPage: boolean;
   isFetchNextPageError: boolean;
+  refetch: () => Promise<void>;
   fetchNextPage: () => Promise<ClusterReviewItem[]>;
   loadAll: () => Promise<ClusterReviewItem[]>;
 } {
@@ -77,6 +79,9 @@ export function useReviewQueue({
   const items = useMemo(() => flatten(queueQ.data), [queueQ.data]);
   const firstPageItems = queueQ.data?.pages[0]?.items ?? [];
   const total = queueQ.data?.pages[0]?.total ?? items.length;
+  const refetch = useCallback(async () => {
+    await queueQ.refetch();
+  }, [queueQ.refetch]);
   const fetchNextPage = useCallback(async () => {
     const result = await queueQ.fetchNextPage();
     return flatten(result.data);
@@ -95,9 +100,11 @@ export function useReviewQueue({
     firstPageItems,
     total,
     isLoading: queueQ.isLoading,
+    isError: queueQ.isError && queueQ.data == null,
     hasNextPage: queueQ.hasNextPage,
     isFetchingNextPage: queueQ.isFetchingNextPage,
     isFetchNextPageError: queueQ.isFetchNextPageError,
+    refetch,
     fetchNextPage,
     loadAll,
   };

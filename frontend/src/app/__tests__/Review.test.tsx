@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -463,6 +464,216 @@ test("a failed boundary load leaves the current group and position unchanged", a
   expect(pageTwoRequests).toBe(1);
   expect(screen.getByTestId("review-nav")).toHaveTextContent("Group 1 of 2");
   expect(screen.getByTestId("face-grid")).toBeInTheDocument();
+});
+
+test("ArrowLeft during a delayed boundary load prevents stale advancement", async () => {
+  virtualizerState.blockEndRange = true;
+  let releasePageTwo: (() => void) | undefined;
+  server.use(
+    http.get("/api/clusters/review", async ({ request }) => {
+      const url = new URL(request.url);
+      if (url.searchParams.get("sort") === "match") {
+        return HttpResponse.json({
+          ok: true,
+          data: { items: [], next_cursor: null, total: 3 },
+        });
+      }
+      if (url.searchParams.get("cursor") === "p2") {
+        await new Promise<void>((resolve) => (releasePageTwo = resolve));
+        return HttpResponse.json({
+          ok: true,
+          data: { items: [reviewItem(3)], next_cursor: null, total: 3 },
+        });
+      }
+      return HttpResponse.json({
+        ok: true,
+        data: {
+          items: [reviewItem(1), reviewItem(2)],
+          next_cursor: "p2",
+          total: 3,
+        },
+      });
+    }),
+  );
+
+  const view = renderReview();
+  const grid = await screen.findByTestId("review-grid");
+  fireEvent.click(within(grid).getAllByTestId("review-tile")[1]);
+  const nav = await screen.findByTestId("review-nav");
+  fireEvent.click(within(nav).getByRole("button", { name: /next group/i }));
+  await waitFor(() => expect(releasePageTwo).toBeTypeOf("function"));
+
+  fireEvent.keyDown(window, { key: "ArrowLeft" });
+  expect(nav).toHaveTextContent("Group 1 of 3");
+  releasePageTwo?.();
+  await waitFor(() =>
+    expect(
+      view.client.getQueryState([
+        "clusters",
+        "review",
+        { person: undefined, sort: "largest" },
+      ])?.fetchStatus,
+    ).toBe("idle"),
+  );
+  await act(async () => Promise.resolve());
+
+  expect(nav).toHaveTextContent("Group 1 of 3");
+});
+
+test("a sort change during a delayed boundary load prevents stale advancement", async () => {
+  virtualizerState.blockEndRange = true;
+  let releasePageTwo: (() => void) | undefined;
+  server.use(
+    http.get("/api/clusters/review", async ({ request }) => {
+      const url = new URL(request.url);
+      if (url.searchParams.get("sort") === "match") {
+        return HttpResponse.json({
+          ok: true,
+          data: {
+            items: [reviewItem(10), reviewItem(11)],
+            next_cursor: null,
+            total: 2,
+          },
+        });
+      }
+      if (url.searchParams.get("cursor") === "p2") {
+        await new Promise<void>((resolve) => (releasePageTwo = resolve));
+        return HttpResponse.json({
+          ok: true,
+          data: { items: [reviewItem(3)], next_cursor: null, total: 3 },
+        });
+      }
+      return HttpResponse.json({
+        ok: true,
+        data: {
+          items: [reviewItem(1), reviewItem(2)],
+          next_cursor: "p2",
+          total: 3,
+        },
+      });
+    }),
+  );
+
+  const view = renderReview();
+  const largestGrid = await screen.findByTestId("review-grid");
+  fireEvent.click(within(largestGrid).getAllByTestId("review-tile")[1]);
+  fireEvent.click(screen.getByRole("button", { name: /next group/i }));
+  await waitFor(() => expect(releasePageTwo).toBeTypeOf("function"));
+  fireEvent.click(screen.getByRole("button", { name: /back/i }));
+  fireEvent.click(screen.getByRole("button", { name: /best match/i }));
+
+  const matchGrid = await screen.findByTestId("review-grid");
+  fireEvent.click(within(matchGrid).getAllByTestId("review-tile")[0]);
+  await screen.findByTestId("review-nav");
+  expect(screen.getByTestId("review-nav")).toHaveTextContent("Group 1 of 2");
+  releasePageTwo?.();
+  await waitFor(() =>
+    expect(
+      view.client.getQueryState([
+        "clusters",
+        "review",
+        { person: undefined, sort: "largest" },
+      ])?.fetchStatus,
+    ).toBe("idle"),
+  );
+  await act(async () => Promise.resolve());
+
+  expect(screen.getByTestId("review-nav")).toHaveTextContent("Group 1 of 2");
+});
+
+test.each([
+  { label: "largest", initial: "/", person: null },
+  { label: "person", initial: "/review?person=7", person: "7" },
+])("$label active queue shows an initial failure and retries it", async ({
+  initial,
+  person,
+}) => {
+  let attempts = 0;
+  server.use(
+    http.get("/api/clusters/review", ({ request }) => {
+      const url = new URL(request.url);
+      const isActive =
+        person == null
+          ? url.searchParams.get("sort") === "largest"
+          : url.searchParams.get("suggested_person") === person;
+      if (!isActive) {
+        return HttpResponse.json({
+          ok: true,
+          data: { items: [], next_cursor: null, total: 0 },
+        });
+      }
+      attempts += 1;
+      if (attempts === 1) {
+        return HttpResponse.json(
+          { ok: false, error: { code: "load_failed", message: "failed" } },
+          { status: 500 },
+        );
+      }
+      return HttpResponse.json({
+        ok: true,
+        data: { items: [reviewItem(1)], next_cursor: null, total: 1 },
+      });
+    }),
+  );
+
+  renderReview(initial);
+
+  const alert = await screen.findByRole("alert");
+  expect(alert).toHaveTextContent(/couldn.t load review groups/i);
+  expect(screen.queryByTestId("empty-state")).toBeNull();
+  fireEvent.click(within(alert).getByRole("button", { name: /retry/i }));
+
+  expect(await screen.findByTestId("review-grid")).toBeInTheDocument();
+  expect(attempts).toBe(2);
+});
+
+test("a match-only initial failure offers Fast Confirm retry without blocking largest", async () => {
+  let matchAttempts = 0;
+  const strong = {
+    person_id: 7,
+    name: "Mom",
+    score: 0.99,
+    confidence: "strong",
+  };
+  server.use(
+    http.get("/api/clusters/review", ({ request }) => {
+      const sort = new URL(request.url).searchParams.get("sort");
+      if (sort === "match") {
+        matchAttempts += 1;
+        if (matchAttempts === 1) {
+          return HttpResponse.json(
+            { ok: false, error: { code: "load_failed", message: "failed" } },
+            { status: 500 },
+          );
+        }
+        return HttpResponse.json({
+          ok: true,
+          data: {
+            items: [reviewItem(2, [strong])],
+            next_cursor: null,
+            total: 1,
+          },
+        });
+      }
+      return HttpResponse.json({
+        ok: true,
+        data: { items: [reviewItem(1)], next_cursor: null, total: 1 },
+      });
+    }),
+  );
+
+  renderReview();
+
+  const grid = await screen.findByTestId("review-grid");
+  expect(within(grid).getByTestId("review-tile")).toBeInTheDocument();
+  const alert = await screen.findByRole("alert");
+  expect(alert).toHaveTextContent(/fast confirm.*unavailable/i);
+  fireEvent.click(within(alert).getByRole("button", { name: /retry/i }));
+
+  expect(
+    await screen.findByRole("region", { name: /likely matches/i }),
+  ).toBeInTheDocument();
+  expect(matchAttempts).toBe(2);
 });
 
 test("person Select all waits for every page and disables partial bulk naming", async () => {
@@ -1447,7 +1658,7 @@ function renderReviewWithRouter(initial: string) {
   const r = createMemoryRouter([{ path: "/review", element: <Review /> }], {
     initialEntries: [initial],
   });
-  return render(
+  const result = render(
     <ThemeProvider>
       <QueryClientProvider client={qc}>
         <RecentActionsProvider>
@@ -1457,7 +1668,74 @@ function renderReviewWithRouter(initial: string) {
       </QueryClientProvider>
     </ThemeProvider>,
   );
+  return { ...result, client: qc, router: r };
 }
+
+test("a person-queue change during a delayed boundary load prevents stale advancement", async () => {
+  virtualizerState.blockEndRange = true;
+  let releasePageTwo: (() => void) | undefined;
+  server.use(
+    http.get("/api/clusters/review", async ({ request }) => {
+      const url = new URL(request.url);
+      if (url.searchParams.get("suggested_person") === "7") {
+        return HttpResponse.json({
+          ok: true,
+          data: {
+            items: [reviewItem(70), reviewItem(71)],
+            next_cursor: null,
+            total: 2,
+          },
+        });
+      }
+      if (url.searchParams.get("sort") === "match") {
+        return HttpResponse.json({
+          ok: true,
+          data: { items: [], next_cursor: null, total: 3 },
+        });
+      }
+      if (url.searchParams.get("cursor") === "p2") {
+        await new Promise<void>((resolve) => (releasePageTwo = resolve));
+        return HttpResponse.json({
+          ok: true,
+          data: { items: [reviewItem(3)], next_cursor: null, total: 3 },
+        });
+      }
+      return HttpResponse.json({
+        ok: true,
+        data: {
+          items: [reviewItem(1), reviewItem(2)],
+          next_cursor: "p2",
+          total: 3,
+        },
+      });
+    }),
+  );
+
+  const view = renderReviewWithRouter("/review");
+  const largestGrid = await screen.findByTestId("review-grid");
+  fireEvent.click(within(largestGrid).getAllByTestId("review-tile")[1]);
+  fireEvent.click(screen.getByRole("button", { name: /next group/i }));
+  await waitFor(() => expect(releasePageTwo).toBeTypeOf("function"));
+
+  await act(async () => view.router.navigate("/review?person=7"));
+  const personGrid = await screen.findByTestId("review-grid");
+  fireEvent.click(within(personGrid).getAllByTestId("review-tile")[0]);
+  const personNav = await screen.findByTestId("review-nav");
+  expect(personNav).toHaveTextContent("Group 1 of 2");
+  releasePageTwo?.();
+  await waitFor(() =>
+    expect(
+      view.client.getQueryState([
+        "clusters",
+        "review",
+        { person: undefined, sort: "largest" },
+      ])?.fetchStatus,
+    ).toBe("idle"),
+  );
+  await act(async () => Promise.resolve());
+
+  expect(screen.getByTestId("review-nav")).toHaveTextContent("Group 1 of 2");
+});
 
 test("review page with ?person filters the queue and shows a clearable chip", async () => {
   let seenUrl = "";
