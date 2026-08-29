@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 
 from sqlalchemy import (
     BigInteger, Boolean, CheckConstraint, Float, ForeignKey, Index, Integer, REAL,
-    String, Text, UniqueConstraint,
+    String, Text, UniqueConstraint, func, text,
 )
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, validates
@@ -76,6 +76,12 @@ class Video(Base):
         Index("ix_videos_deleted_added", "deleted", "added_at"),
         # size_min/size_max range filter and the "largest" sort on the Library grid.
         Index("ix_videos_size", "size"),
+        Index(
+            "ix_videos_filename_trgm",
+            func.lower(filename).label("filename_lower"),
+            postgresql_using="gin",
+            postgresql_ops={"filename_lower": "gin_trgm_ops"},
+        ),
     )
 
 
@@ -102,6 +108,15 @@ class Person(Base):
     cover_face_id: Mapped[int | None] = mapped_column(default=None)
     cover_crop_sha: Mapped[str | None] = mapped_column(String, default=None)
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+    __table_args__ = (
+        Index(
+            "ix_people_name_trgm",
+            func.lower(name).label("name_lower"),
+            postgresql_using="gin",
+            postgresql_ops={"name_lower": "gin_trgm_ops"},
+        ),
+    )
 
 
 class PersonReference(Base):
@@ -218,6 +233,15 @@ class Face(Base):
         # confirmed_person_ids_subq (locked=True AND person_id NOT NULL) is re-run on
         # nearly every people/video list + detail endpoint; locked was unindexed.
         Index("ix_faces_locked_person", "locked", "person_id"),
+        Index(
+            "ix_faces_embedding_hnsw",
+            "embedding",
+            postgresql_using="hnsw",
+            postgresql_ops={"embedding": "vector_cosine_ops"},
+            postgresql_where=text(
+                "embedding IS NOT NULL AND quality_flags = 0 AND ignored = false"
+            ),
+        ),
         CheckConstraint(
             "cardinality(bbox) = 4 "
             "AND bbox[1] > '-Infinity'::real AND bbox[1] < 'Infinity'::real "
