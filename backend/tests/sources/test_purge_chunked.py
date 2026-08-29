@@ -69,11 +69,11 @@ def _seed_source_with_derived(s, *, label, root, shared_crop=None):
     s.add(cl); s.flush()
     crop1 = shared_crop or _usha(label, "crop1")
     crop2 = _usha(label, "crop2")
-    f1 = Face(video_id=v1.id, frame_id=fr1.id, det_index=0, bbox="[]", det_score=0.9,
+    f1 = Face(video_id=v1.id, frame_id=fr1.id, det_index=0, bbox=[0.0, 0.0, 1.0, 1.0], det_score=0.9,
               crop_sha=crop1, quality_flags=0, aligned=True, cluster_id=cl.id)
-    f2 = Face(video_id=v1.id, frame_id=fr1.id, det_index=1, bbox="[]", det_score=0.9,
+    f2 = Face(video_id=v1.id, frame_id=fr1.id, det_index=1, bbox=[0.0, 0.0, 1.0, 1.0], det_score=0.9,
               crop_sha=crop2, quality_flags=0, aligned=True, cluster_id=cl.id)
-    f3 = Face(video_id=v2.id, frame_id=fr2.id, det_index=0, bbox="[]", det_score=0.9,
+    f3 = Face(video_id=v2.id, frame_id=fr2.id, det_index=0, bbox=[0.0, 0.0, 1.0, 1.0], det_score=0.9,
               crop_sha=_usha(label, "crop3"), quality_flags=0, aligned=True, cluster_id=cl.id)
     s.add_all([f1, f2, f3]); s.flush()
     s.add(FaceConstraint(face_a=f1.id, face_b=f2.id, type="CANNOT"))
@@ -201,7 +201,7 @@ def test_large_source_purges_without_variable_limit_overflow(tmp_path):
             fr = DetectionFrame(video_id=v.id, ts_seconds=1,
                                 image_sha=_usha("big", f"frame{i}"))
             s.add(fr); s.flush()
-            s.add(Face(video_id=v.id, frame_id=fr.id, det_index=0, bbox="[]",
+            s.add(Face(video_id=v.id, frame_id=fr.id, det_index=0, bbox=[0.0, 0.0, 1.0, 1.0],
                        det_score=0.9, crop_sha=_usha("big", f"crop{i}"),
                        quality_flags=0, aligned=True))
             s.add(PreviewFrame(video_id=v.id, ts_seconds=2,
@@ -310,7 +310,7 @@ def test_on_chunk_abort_stops_within_one_chunk(tmp_path):
         fr = DetectionFrame(video_id=v.id, ts_seconds=1, image_sha=_usha("A", "fr"))
         s.add(fr); s.flush()
         for i in range(6):
-            s.add(Face(video_id=v.id, frame_id=fr.id, det_index=i, bbox="[]",
+            s.add(Face(video_id=v.id, frame_id=fr.id, det_index=i, bbox=[0.0, 0.0, 1.0, 1.0],
                        det_score=0.9, crop_sha=_usha("A", f"crop{i}"),
                        quality_flags=0, aligned=True))
         s.commit()

@@ -13,7 +13,7 @@ from collections import defaultdict
 import numpy as np
 from sqlalchemy import select
 
-from framewise.contracts.embeddings import l2_normalize, pack_embedding
+from framewise.contracts.embeddings import l2_normalize, embedding_vector
 from framewise.db.models import (Base, DetectionFrame, Face, FaceCluster, Person,
                                  Source, Video)
 from framewise.db.session import make_engine, make_session_factory
@@ -159,9 +159,9 @@ def _recluster_fixture(tmp_path):
                 base = np.zeros(512, dtype=np.float32); base[ident] = 1.0
                 for _ in range(5):
                     e = l2_normalize((base + 0.02 * rng.randn(512)).astype(np.float32))
-                    s.add(Face(video_id=v.id, frame_id=fr.id, det_index=idx, bbox="[]",
+                    s.add(Face(video_id=v.id, frame_id=fr.id, det_index=idx, bbox=[0.0, 0.0, 1.0, 1.0],
                                det_score=0.9, crop_sha=f"{idx:064d}",
-                               embedding=pack_embedding(e), quality_flags=0, aligned=True))
+                               embedding=embedding_vector(e), quality_flags=0, aligned=True))
                     idx += 1
         s.commit()
     return Session
@@ -241,20 +241,20 @@ def _assign_fixture(tmp_path):
             p = Person(name=f"P{axis}"); s.add(p); s.flush()
             base = np.zeros(512, dtype=np.float32); base[axis] = 1.0
             c = FaceCluster(person_id=p.id, size=3, status="unreviewed",
-                            centroid=pack_embedding(l2_normalize(base)), version=1)
+                            centroid=embedding_vector(l2_normalize(base)), version=1)
             s.add(c); s.flush()
             for i in range(3):
                 e = l2_normalize((base + 0.03 * rng.randn(512)).astype(np.float32))
-                s.add(Face(video_id=v.id, frame_id=fr.id, det_index=axis * 10 + i, bbox="[]",
-                           det_score=0.9, crop_sha=f"e{axis}{i:062d}", embedding=pack_embedding(e),
+                s.add(Face(video_id=v.id, frame_id=fr.id, det_index=axis * 10 + i, bbox=[0.0, 0.0, 1.0, 1.0],
+                           det_score=0.9, crop_sha=f"e{axis}{i:062d}", embedding=embedding_vector(e),
                            quality_flags=0, aligned=True, person_id=p.id, cluster_id=c.id))
         s.flush()
         newfaces = []
         for j, (axis, jit) in enumerate([(0, 0.05), (1, 0.05), (2, 0.05), (7, 0.0)]):
             base = np.zeros(512, dtype=np.float32); base[axis] = 1.0
             e = l2_normalize((base + jit * rng.randn(512)).astype(np.float32))
-            f = Face(video_id=v.id, frame_id=fr.id, det_index=500 + j, bbox="[]", det_score=0.9,
-                     crop_sha=f"n{j:063d}", embedding=pack_embedding(e), quality_flags=0, aligned=True)
+            f = Face(video_id=v.id, frame_id=fr.id, det_index=500 + j, bbox=[0.0, 0.0, 1.0, 1.0], det_score=0.9,
+                     crop_sha=f"n{j:063d}", embedding=embedding_vector(e), quality_flags=0, aligned=True)
             s.add(f); s.flush(); newfaces.append(f.id)
         s.commit()
         return Session, v.id, newfaces

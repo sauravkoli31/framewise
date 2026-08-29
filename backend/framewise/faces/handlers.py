@@ -17,7 +17,7 @@ from pathlib import Path
 import cv2
 
 from framewise.config import get_settings
-from framewise.contracts.embeddings import pack_embedding
+from framewise.contracts.embeddings import embedding_vector
 from framewise.contracts.enums import JobType, VideoStatus
 from framewise.contracts.paths import ArtifactKind, artifact_path
 from framewise.db.models import DetectionFrame, Face
@@ -107,9 +107,9 @@ def detect_faces(payload: dict, ctx: dict) -> None:
                     continue
                 s.add(Face(
                     video_id=v.id, frame_id=d["frame_id"], det_index=d["det_index"],
-                    bbox=json.dumps([float(x) for x in d["bbox"]]),
+                    bbox=[float(x) for x in d["bbox"]],
                     det_score=d["det_score"], crop_sha=sha,
-                    embedding=pack_embedding(d["embedding"]),
+                    embedding=embedding_vector(d["embedding"]),
                     quality_flags=d["flags"], aligned=True))
                 face_count += 1
 

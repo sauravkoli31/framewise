@@ -9,15 +9,24 @@ def l2_normalize(vec: np.ndarray) -> np.ndarray:
     return v if norm == 0 else (v / norm).astype(np.float32)
 
 
-def pack_embedding(vec: np.ndarray) -> bytes:
-    v = np.asarray(vec, dtype=np.float32)
-    if v.shape != (DIM,):
-        raise ValueError(f"expected ({DIM},), got {v.shape}")
-    return v.tobytes()
+def _validated_array(value) -> np.ndarray:
+    array = np.asarray(value, dtype=np.float32)
+    if array.shape != (DIM,):
+        raise ValueError(f"expected ({DIM},), got {array.shape}")
+    if not np.isfinite(array).all():
+        raise ValueError("embedding values must be finite")
+    return array
 
 
-def unpack_embedding(blob: bytes) -> np.ndarray:
-    out = np.frombuffer(blob, dtype=np.float32)
-    if out.shape != (DIM,):
-        raise ValueError(f"bad blob length {out.shape}")
-    return out.copy()
+def embedding_vector(value) -> list[float]:
+    """Validate and normalize an embedding for native pgvector storage."""
+    array = _validated_array(value)
+    norm = float(np.linalg.norm(array))
+    if not np.isfinite(norm) or norm <= 0:
+        raise ValueError("embedding must have a finite non-zero norm")
+    return (array / norm).astype(np.float32).tolist()
+
+
+def embedding_array(value) -> np.ndarray:
+    """Return an owned float32 array for existing NumPy similarity code."""
+    return _validated_array(value).copy()

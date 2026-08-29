@@ -3,7 +3,7 @@ import numpy as np
 from sqlalchemy import select
 from framewise.db.session import make_engine, make_session_factory
 from framewise.db.models import Base, Video, Source, DetectionFrame, Face
-from framewise.contracts.embeddings import pack_embedding, l2_normalize
+from framewise.contracts.embeddings import embedding_vector, l2_normalize
 from framewise.faces.similarity import load_face_matrix
 
 
@@ -14,8 +14,8 @@ def _seed(session, n, dim=512):
     rng = np.random.RandomState(0)
     for i in range(n):
         emb = l2_normalize(rng.randn(dim).astype(np.float32))
-        session.add(Face(video_id=v.id, frame_id=fr.id, det_index=i, bbox="[]",
-                         det_score=0.9, crop_sha=f"{i:064d}", embedding=pack_embedding(emb),
+        session.add(Face(video_id=v.id, frame_id=fr.id, det_index=i, bbox=[0.0, 0.0, 1.0, 1.0],
+                         det_score=0.9, crop_sha=f"{i:064d}", embedding=embedding_vector(emb),
                          quality_flags=0, aligned=True))
     session.flush()
     return v.id

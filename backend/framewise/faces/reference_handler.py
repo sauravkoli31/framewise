@@ -29,7 +29,7 @@ import numpy as np
 from sqlalchemy.orm import Session
 
 from framewise.config import get_settings
-from framewise.contracts.embeddings import l2_normalize, pack_embedding
+from framewise.contracts.embeddings import l2_normalize, embedding_vector
 from framewise.contracts.enums import JobType
 from framewise.contracts.paths import ArtifactKind
 from framewise.db.models import PersonReference
@@ -181,12 +181,12 @@ def embed_reference(payload: dict, ctx: dict) -> None:
 
         ref.image_sha = image_sha
         ref.crop_sha = crop_sha
-        ref.bbox = json.dumps([float(x) for x in best.bbox.tolist()])
+        ref.bbox = [float(x) for x in best.bbox.tolist()]
         ref.image_w = int(w)
         ref.image_h = int(h)
         ref.det_score = float(best.det_score)
         ref.quality_flags = int(best.flags)
-        ref.embedding = pack_embedding(l2_normalize(best.embedding))
+        ref.embedding = embedding_vector(l2_normalize(best.embedding))
         ref.status = "ready"
         ref.failure_reason = None
         s.commit()

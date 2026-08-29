@@ -3,7 +3,7 @@ import numpy as np
 from sqlalchemy import select, func
 from framewise.db.session import make_engine, make_session_factory
 from framewise.db.models import Base, Source, Video, DetectionFrame, Face, Person, FaceCluster
-from framewise.contracts.embeddings import pack_embedding, l2_normalize
+from framewise.contracts.embeddings import embedding_vector, l2_normalize
 from framewise.faces.cluster import recluster
 from framewise.faces.cluster_config import CLUSTER_COS
 from framewise.faces.core import greedy_threshold_labels
@@ -19,13 +19,13 @@ def _seed_groups(s):
     for c in centers:
         for k in range(4):                       # 4 faces per group
             jit = c + 0.02*np.random.RandomState(idx).randn(512)
-            s.add(Face(video_id=v.id, frame_id=fr.id, det_index=idx, bbox="[]", det_score=0.9,
-                       crop_sha=f"{idx:064d}", embedding=pack_embedding(l2_normalize(jit.astype(np.float32))),
+            s.add(Face(video_id=v.id, frame_id=fr.id, det_index=idx, bbox=[0.0, 0.0, 1.0, 1.0], det_score=0.9,
+                       crop_sha=f"{idx:064d}", embedding=embedding_vector(l2_normalize(jit.astype(np.float32))),
                        quality_flags=0, aligned=True)); idx += 1
     # one far outlier -> HDBSCAN noise
     out = l2_normalize(np.array([0.0,0.0,1.0]+[0.0]*509, dtype=np.float32))
-    s.add(Face(video_id=v.id, frame_id=fr.id, det_index=idx, bbox="[]", det_score=0.9,
-               crop_sha=f"{idx:064d}", embedding=pack_embedding(out), quality_flags=0, aligned=True))
+    s.add(Face(video_id=v.id, frame_id=fr.id, det_index=idx, bbox=[0.0, 0.0, 1.0, 1.0], det_score=0.9,
+               crop_sha=f"{idx:064d}", embedding=embedding_vector(out), quality_flags=0, aligned=True))
     s.flush()
 
 
@@ -76,9 +76,9 @@ def _seed_multilook_identity(s, n_videos=2, n_looks=3, per_look=4):
         for L in looks:
             for _ in range(per_look):           # tight faces around each look
                 emb = l2_normalize((L + 0.01 * rng.randn(512)).astype(np.float32))
-                s.add(Face(video_id=v.id, frame_id=fr.id, det_index=idx, bbox="[]",
+                s.add(Face(video_id=v.id, frame_id=fr.id, det_index=idx, bbox=[0.0, 0.0, 1.0, 1.0],
                            det_score=0.9, crop_sha=f"{idx:064d}",
-                           embedding=pack_embedding(emb), quality_flags=0, aligned=True))
+                           embedding=embedding_vector(emb), quality_flags=0, aligned=True))
                 idx += 1
     s.flush()
     return idx

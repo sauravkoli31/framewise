@@ -10,7 +10,7 @@ import numpy as np
 import pytest
 
 import framewise.faces.reference_handler as RH
-from framewise.contracts.embeddings import l2_normalize, unpack_embedding
+from framewise.contracts.embeddings import l2_normalize, embedding_array
 from framewise.contracts.enums import JobType, QualityFlag
 from framewise.contracts.paths import ArtifactKind, artifact_path
 from framewise.db.models import Base, PersonReference
@@ -100,7 +100,7 @@ def test_embed_reference_ready_path(tmp_path, monkeypatch):
         assert ref.det_score == pytest.approx(0.97)
         assert ref.quality_flags == 0
         # embedding round-trips, unit-norm, and matches the injected vector
-        got = unpack_embedding(ref.embedding)
+        got = embedding_array(ref.embedding)
         assert np.linalg.norm(got) == pytest.approx(1.0, abs=1e-5)
         assert np.allclose(got, emb, atol=1e-6)
         # both artifacts written, content-addressed

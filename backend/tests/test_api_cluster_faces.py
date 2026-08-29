@@ -23,9 +23,9 @@ def test_cluster_faces_returns_crops_best_first(monkeypatch, tmp_path):
             v = Video(source_id=src.id, abs_path="/a", content_hash="h", filename="a"); s.add(v); s.flush()
             fr = DetectionFrame(video_id=v.id, ts_seconds=1, image_sha="z"*64); s.add(fr); s.flush()
             c = FaceCluster(size=2, status="unreviewed", version=1); s.add(c); s.flush()
-            s.add(Face(video_id=v.id, frame_id=fr.id, det_index=0, bbox="[]", det_score=0.7,
+            s.add(Face(video_id=v.id, frame_id=fr.id, det_index=0, bbox=[0.0, 0.0, 1.0, 1.0], det_score=0.7,
                        crop_sha="a"*64, quality_flags=0, aligned=True, cluster_id=c.id))
-            s.add(Face(video_id=v.id, frame_id=fr.id, det_index=1, bbox="[]", det_score=0.95,
+            s.add(Face(video_id=v.id, frame_id=fr.id, det_index=1, bbox=[0.0, 0.0, 1.0, 1.0], det_score=0.95,
                        crop_sha="b"*64, quality_flags=0, aligned=True, cluster_id=c.id))
             s.commit(); cid = c.id
         data = client.get(f"/api/clusters/{cid}/faces").json()["data"]

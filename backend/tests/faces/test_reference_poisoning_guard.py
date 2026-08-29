@@ -24,7 +24,7 @@ from unittest.mock import MagicMock, patch
 import numpy as np
 import pytest
 
-from framewise.contracts.embeddings import l2_normalize, pack_embedding
+from framewise.contracts.embeddings import l2_normalize, embedding_vector
 from framewise.db.models import (
     Base, DetectionFrame, Face, FaceCluster, Person, PersonReference, Source, Video,
 )
@@ -59,9 +59,9 @@ def _scaffold(s):
 def _face(s, v_id, fr_id, idx, emb, person_id=None, flags=0, locked=False, cluster_id=None):
     f = Face(
         video_id=v_id, frame_id=fr_id, det_index=idx,
-        bbox="[]", det_score=0.9,
+        bbox=[0.0, 0.0, 1.0, 1.0], det_score=0.9,
         crop_sha=f"{idx:064d}",
-        embedding=pack_embedding(emb),
+        embedding=embedding_vector(emb),
         quality_flags=flags,
         aligned=True,
         person_id=person_id,
@@ -90,13 +90,13 @@ def test_suggestion_ranking_uses_reference(tmp_path):
 
         # P's reference points toward axis-7
         ref_vec = _axis(7)
-        ref = PersonReference(person_id=p.id, status="ready", embedding=pack_embedding(ref_vec))
+        ref = PersonReference(person_id=p.id, status="ready", embedding=embedding_vector(ref_vec))
         s.add(ref); s.flush()
 
         # Unreviewed cluster whose centroid is near axis-7 (matches reference, not faces)
         cluster_centroid = _axis(7)
         c = FaceCluster(size=2, status="unreviewed", version=1,
-                        centroid=pack_embedding(cluster_centroid))
+                        centroid=embedding_vector(cluster_centroid))
         s.add(c); s.flush()
         s.commit()
 
@@ -123,7 +123,7 @@ def test_suggestion_does_not_surface_person_without_reference(tmp_path):
         # NO reference for P
         cluster_centroid = _axis(7)
         c = FaceCluster(size=2, status="unreviewed", version=1,
-                        centroid=pack_embedding(cluster_centroid))
+                        centroid=embedding_vector(cluster_centroid))
         s.add(c); s.flush()
         s.commit()
 
@@ -154,7 +154,7 @@ def test_assign_online_ignores_references(tmp_path):
 
         # P's reference near axis-8
         ref_vec = _axis(8)
-        ref = PersonReference(person_id=p.id, status="ready", embedding=pack_embedding(ref_vec))
+        ref = PersonReference(person_id=p.id, status="ready", embedding=embedding_vector(ref_vec))
         s.add(ref); s.flush()
 
         # New unassigned face near axis-8 (matches reference, not P's faces)
@@ -193,7 +193,7 @@ def test_auto_merge_ignores_references(tmp_path):
             _face(s, v.id, fr.id, i, _axis(9), person_id=pb.id)
 
         # A has a reference near axis-9 (same direction as B)
-        ref = PersonReference(person_id=pa.id, status="ready", embedding=pack_embedding(_axis(9)))
+        ref = PersonReference(person_id=pa.id, status="ready", embedding=embedding_vector(_axis(9)))
         s.add(ref); s.flush()
         s.commit()
 
@@ -284,7 +284,7 @@ def test_suggest_passes_include_references_true(tmp_path):
         p = Person(name="P"); s.add(p); s.flush()
         _face(s, v.id, fr.id, 0, _axis(0), person_id=p.id, locked=True)
         c = FaceCluster(size=1, status="unreviewed", version=1,
-                        centroid=pack_embedding(_axis(0)))
+                        centroid=embedding_vector(_axis(0)))
         s.add(c); s.flush()
         s.commit()
 

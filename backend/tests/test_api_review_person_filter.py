@@ -5,7 +5,7 @@ from framewise.api.deps import get_engine
 from framewise.db.models import (Base, Source, Video, DetectionFrame, Face,
                                  FaceCluster, Person)
 from framewise.db.session import make_session_factory
-from framewise.contracts.embeddings import pack_embedding, l2_normalize
+from framewise.contracts.embeddings import embedding_vector, l2_normalize
 
 
 def _client(monkeypatch, tmp_path):
@@ -38,15 +38,15 @@ def _seed(eng):
         mom = Person(name="Mom"); s.add(mom); s.flush()
         # Confirmed: locked faces assigned to Mom.
         for i in range(3):
-            s.add(Face(video_id=v.id, frame_id=fr.id, det_index=i, bbox="[]", det_score=0.9,
-                       crop_sha=f"{i:064d}", embedding=pack_embedding(mom_v), quality_flags=0,
+            s.add(Face(video_id=v.id, frame_id=fr.id, det_index=i, bbox=[0.0, 0.0, 1.0, 1.0], det_score=0.9,
+                       crop_sha=f"{i:064d}", embedding=embedding_vector(mom_v), quality_flags=0,
                        aligned=True, person_id=mom.id, locked=True))
         s.flush()
         def add_cluster(centroid, det_start):
             c = FaceCluster(size=1, status="unreviewed", version=1,
-                            centroid=pack_embedding(centroid)); s.add(c); s.flush()
-            s.add(Face(video_id=v.id, frame_id=fr.id, det_index=det_start, bbox="[]", det_score=0.9,
-                       crop_sha=f"{det_start:064d}", embedding=pack_embedding(centroid),
+                            centroid=embedding_vector(centroid)); s.add(c); s.flush()
+            s.add(Face(video_id=v.id, frame_id=fr.id, det_index=det_start, bbox=[0.0, 0.0, 1.0, 1.0], det_score=0.9,
+                       crop_sha=f"{det_start:064d}", embedding=embedding_vector(centroid),
                        quality_flags=0, aligned=True, cluster_id=c.id)); s.flush()
             return c.id
         strong_cid   = add_cluster(_unit(x0=1.0),  10)   # cosine 1.0   -> strong
@@ -97,7 +97,7 @@ def test_filter_orders_candidates_by_score_desc(monkeypatch, tmp_path):
     from framewise.db.models import (Base, Source, Video, DetectionFrame, Face,
                                      FaceCluster, Person)
     from framewise.db.session import make_session_factory
-    from framewise.contracts.embeddings import pack_embedding
+    from framewise.contracts.embeddings import embedding_vector
     client, eng = _client(monkeypatch, tmp_path)
     try:
         mom_v = _unit(x0=1.0)
@@ -107,17 +107,17 @@ def test_filter_orders_candidates_by_score_desc(monkeypatch, tmp_path):
             fr = DetectionFrame(video_id=v.id, ts_seconds=1, image_sha="z"*64); s.add(fr); s.flush()
             mom = Person(name="Mom"); s.add(mom); s.flush()
             for i in range(3):
-                s.add(Face(video_id=v.id, frame_id=fr.id, det_index=i, bbox="[]", det_score=0.9,
-                           crop_sha=f"{i:064d}", embedding=pack_embedding(mom_v), quality_flags=0,
+                s.add(Face(video_id=v.id, frame_id=fr.id, det_index=i, bbox=[0.0, 0.0, 1.0, 1.0], det_score=0.9,
+                           crop_sha=f"{i:064d}", embedding=embedding_vector(mom_v), quality_flags=0,
                            aligned=True, person_id=mom.id, locked=True))
             s.flush()
             # Two likely matches: weaker (cosine 0.40) seeded FIRST, stronger (1.0) second.
             ids = []
             for cos, det in ((0.40, 10), (1.0, 20)):
                 c = FaceCluster(size=1, status="unreviewed", version=1,
-                                centroid=pack_embedding(_unit(x0=cos))); s.add(c); s.flush()
-                s.add(Face(video_id=v.id, frame_id=fr.id, det_index=det, bbox="[]", det_score=0.9,
-                           crop_sha=f"{det:064d}", embedding=pack_embedding(_unit(x0=cos)),
+                                centroid=embedding_vector(_unit(x0=cos))); s.add(c); s.flush()
+                s.add(Face(video_id=v.id, frame_id=fr.id, det_index=det, bbox=[0.0, 0.0, 1.0, 1.0], det_score=0.9,
+                           crop_sha=f"{det:064d}", embedding=embedding_vector(_unit(x0=cos)),
                            quality_flags=0, aligned=True, cluster_id=c.id)); s.flush()
                 ids.append(c.id)
             s.commit()

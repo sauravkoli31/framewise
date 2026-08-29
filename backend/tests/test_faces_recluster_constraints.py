@@ -3,7 +3,7 @@ import numpy as np
 from sqlalchemy import select, func
 from framewise.db.session import make_engine, make_session_factory
 from framewise.db.models import Base, Source, Video, DetectionFrame, Face, FaceConstraint
-from framewise.contracts.embeddings import pack_embedding, l2_normalize
+from framewise.contracts.embeddings import embedding_vector, l2_normalize
 from framewise.faces.cluster import recluster
 
 
@@ -16,8 +16,8 @@ def _seed_close_pair(s):
     base = l2_normalize(np.array([1.0]+[0.0]*511, dtype=np.float32))
     ids = []
     for i in range(6):
-        f = Face(video_id=v.id, frame_id=fr.id, det_index=i, bbox="[]", det_score=0.9,
-                 crop_sha=f"{i:064d}", embedding=pack_embedding(base), quality_flags=0, aligned=True)
+        f = Face(video_id=v.id, frame_id=fr.id, det_index=i, bbox=[0.0, 0.0, 1.0, 1.0], det_score=0.9,
+                 crop_sha=f"{i:064d}", embedding=embedding_vector(base), quality_flags=0, aligned=True)
         s.add(f); s.flush(); ids.append(f.id)
     return ids
 

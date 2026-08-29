@@ -22,7 +22,7 @@ def _seed_person(eng):
         v = Video(source_id=src.id, abs_path="/a", content_hash="h", filename="a"); s.add(v); s.flush()
         fr = DetectionFrame(video_id=v.id, ts_seconds=1, image_sha="z"*64); s.add(fr); s.flush()
         p = Person(name="Mom"); s.add(p); s.flush()
-        f = Face(video_id=v.id, frame_id=fr.id, det_index=0, bbox="[]", det_score=0.9,
+        f = Face(video_id=v.id, frame_id=fr.id, det_index=0, bbox=[0.0, 0.0, 1.0, 1.0], det_score=0.9,
                  crop_sha="c"*64, quality_flags=0, aligned=True, person_id=p.id,
                  locked=True); s.add(f); s.flush()   # locked => user-confirmed person
         p.cover_face_id = f.id

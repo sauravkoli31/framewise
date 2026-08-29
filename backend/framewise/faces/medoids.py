@@ -2,7 +2,7 @@ import numpy as np
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from framewise.contracts.embeddings import l2_normalize, unpack_embedding
+from framewise.contracts.embeddings import l2_normalize, embedding_array
 from framewise.db.models import Face, PersonReference
 from framewise.faces import cluster_config as cfg
 from framewise.faces.core import representatives
@@ -19,7 +19,7 @@ def person_medoids(session: Session) -> dict[int, np.ndarray]:
     ).all()
     acc: dict[int, list[np.ndarray]] = {}
     for pid, blob in rows:
-        acc.setdefault(pid, []).append(unpack_embedding(blob))
+        acc.setdefault(pid, []).append(embedding_array(blob))
     return {pid: l2_normalize(np.mean(np.stack(vs), axis=0)) for pid, vs in acc.items()}
 
 
@@ -47,7 +47,7 @@ def person_representatives(session: Session, k: int = cfg.REP_K,
     rows = session.execute(q.order_by(Face.id)).all()
     acc: dict[int, list[np.ndarray]] = {}
     for pid, blob in rows:
-        acc.setdefault(pid, []).append(unpack_embedding(blob))
+        acc.setdefault(pid, []).append(embedding_array(blob))
     result = {pid: representatives(np.stack(vs).astype(np.float32), k, min_support)
               for pid, vs in acc.items()}
 
@@ -59,7 +59,7 @@ def person_representatives(session: Session, k: int = cfg.REP_K,
         if person_ids is not None:
             ref_q = ref_q.where(PersonReference.person_id.in_(person_ids))
         for ref_pid, ref_blob in session.execute(ref_q).all():
-            ref_vec = unpack_embedding(ref_blob).reshape(1, -1).astype(np.float32)
+            ref_vec = embedding_array(ref_blob).reshape(1, -1).astype(np.float32)
             if ref_pid in result:
                 result[ref_pid] = np.concatenate([result[ref_pid], ref_vec], axis=0)
             else:

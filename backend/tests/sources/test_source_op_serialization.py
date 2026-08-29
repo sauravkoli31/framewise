@@ -61,7 +61,7 @@ def _seed_source_with_video(eng, *, status="idle", root="/a"):
         fr = DetectionFrame(video_id=v.id, ts_seconds=1, image_sha="a" * 64)
         s.add(fr)
         s.flush()
-        s.add(Face(video_id=v.id, frame_id=fr.id, det_index=0, bbox="[]",
+        s.add(Face(video_id=v.id, frame_id=fr.id, det_index=0, bbox=[0.0, 0.0, 1.0, 1.0],
                    det_score=0.9, crop_sha="c" * 64, quality_flags=0, aligned=True))
         s.commit()
         return src.id

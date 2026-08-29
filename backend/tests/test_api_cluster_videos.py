@@ -16,7 +16,7 @@ def _client(monkeypatch, tmp_path):
 
 
 def _face(s, v, fr, c, idx, score):
-    s.add(Face(video_id=v.id, frame_id=fr.id, det_index=idx, bbox="[]", det_score=score,
+    s.add(Face(video_id=v.id, frame_id=fr.id, det_index=idx, bbox=[0.0, 0.0, 1.0, 1.0], det_score=score,
                crop_sha=f"{idx}".rjust(64, "a"), quality_flags=0, aligned=True, cluster_id=c.id))
 
 

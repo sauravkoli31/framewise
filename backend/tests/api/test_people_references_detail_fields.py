@@ -30,7 +30,7 @@ def test_reference_detail_bbox_dims_image_sha(monkeypatch, tmp_path):
             eng,
             status="ready",
             image_sha="deadbeef" * 8,
-            bbox=json.dumps(bbox_val),
+            bbox=bbox_val,
             image_w=640,
             image_h=480,
             crop_sha="ab" * 32,

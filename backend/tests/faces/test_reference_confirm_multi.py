@@ -21,9 +21,9 @@ Legacy back-compat: callers that still pass reference_id (singular) must still w
 DB is pinned to per-test SQLite with foreign_keys=ON.
 """
 import pytest
-from sqlalchemy import event, text
+from sqlalchemy import text
 
-from framewise.contracts.embeddings import l2_normalize, pack_embedding
+from framewise.contracts.embeddings import l2_normalize, embedding_vector
 from framewise.db.models import Base, Person, PersonReference, Source, Video, DetectionFrame
 from framewise.db.session import make_engine, make_session_factory
 from framewise.faces import review as rv
@@ -39,12 +39,6 @@ def _vec(axis: int) -> np.ndarray:
 
 def _make_session(tmp_path):
     eng = make_engine(os.environ["FRAMEWISE_DATABASE_URL"])
-
-    # Enable FK enforcement so undo detach-before-delete is verified
-    @event.listens_for(eng, "connect")
-    def set_fk(conn, rec):
-        conn.execute("PRAGMA foreign_keys=ON")
-
     Base.metadata.create_all(eng)
     return eng, make_session_factory(eng)
 
@@ -54,7 +48,7 @@ def _mk_ref(s, crop_sha, axis=0):
         status="ready",
         crop_sha=crop_sha,
         image_sha=crop_sha,
-        embedding=pack_embedding(_vec(axis)),
+        embedding=embedding_vector(_vec(axis)),
     )
     s.add(ref)
     s.flush()

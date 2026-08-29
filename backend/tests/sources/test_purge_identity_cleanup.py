@@ -46,7 +46,7 @@ def _seed_face(s, *, source_id, label, cluster, person=None):
     s.add(v); s.flush()
     fr = DetectionFrame(video_id=v.id, ts_seconds=1, image_sha=_usha(label, "fr"))
     s.add(fr); s.flush()
-    f = Face(video_id=v.id, frame_id=fr.id, det_index=0, bbox="[]", det_score=0.9,
+    f = Face(video_id=v.id, frame_id=fr.id, det_index=0, bbox=[0.0, 0.0, 1.0, 1.0], det_score=0.9,
              crop_sha=_usha(label, "crop"), quality_flags=0, aligned=True,
              cluster_id=cluster.id, person_id=person.id if person else None)
     s.add(f); s.flush()

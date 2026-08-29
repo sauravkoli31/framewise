@@ -12,7 +12,7 @@ from sqlalchemy import select
 
 import framewise.faces.hero as hero
 import framewise.faces.handlers as FH  # noqa: F401 — registers RECLUSTER handler
-from framewise.contracts.embeddings import l2_normalize, pack_embedding, DIM
+from framewise.contracts.embeddings import l2_normalize, embedding_vector, DIM
 from framewise.contracts.paths import ArtifactKind, artifact_path
 from framewise.db.models import Base, DetectionFrame, Face, FaceCluster, Source, Video
 from framewise.db.session import make_engine, make_session_factory
@@ -96,7 +96,7 @@ def _add_face(s, video_id: int, frame_id: int, cluster_id: int, *,
         video_id=video_id,
         frame_id=frame_id,
         det_index=idx,
-        bbox=json.dumps(bbox),
+        bbox=bbox,
         det_score=det_score,
         crop_sha="b" * 64,
         quality_flags=quality_flags,
@@ -599,13 +599,13 @@ def test_recluster_job_populates_heroes(tmp_path, monkeypatch):
         s.add_all([fr_a, fr_b]); s.flush()
         # Faces with embeddings, quality_flags=0, person_id=None (so recluster picks them up)
         fa = Face(video_id=vid.id, frame_id=fr_a.id, det_index=0,
-                  bbox=json.dumps([10.0, 10.0, 110.0, 110.0]),
+                  bbox=[10.0, 10.0, 110.0, 110.0],
                   det_score=0.9, crop_sha="b" * 64, quality_flags=0,
-                  aligned=True, embedding=pack_embedding(emb_a))
+                  aligned=True, embedding=embedding_vector(emb_a))
         fb = Face(video_id=vid.id, frame_id=fr_b.id, det_index=0,
-                  bbox=json.dumps([10.0, 10.0, 110.0, 110.0]),
+                  bbox=[10.0, 10.0, 110.0, 110.0],
                   det_score=0.85, crop_sha="c" * 64, quality_flags=0,
-                  aligned=True, embedding=pack_embedding(emb_b))
+                  aligned=True, embedding=embedding_vector(emb_b))
         s.add_all([fa, fb]); s.commit()
 
     # Run the RECLUSTER handler directly (same pattern as automerge test)

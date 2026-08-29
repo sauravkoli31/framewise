@@ -66,11 +66,11 @@ def _seed_two_sources(s):
     s.add(cl); s.flush()
     s.add(PreviewFrame(video_id=va.id, ts_seconds=2, image_sha=_sha("7")))
     shared, excl = _sha("c"), _sha("f")
-    s.add(Face(video_id=va.id, frame_id=fra.id, det_index=0, bbox="[]", det_score=0.9,
+    s.add(Face(video_id=va.id, frame_id=fra.id, det_index=0, bbox=[0.0, 0.0, 1.0, 1.0], det_score=0.9,
                crop_sha=shared, quality_flags=0, aligned=True, cluster_id=cl.id))
-    s.add(Face(video_id=va.id, frame_id=fra.id, det_index=1, bbox="[]", det_score=0.9,
+    s.add(Face(video_id=va.id, frame_id=fra.id, det_index=1, bbox=[0.0, 0.0, 1.0, 1.0], det_score=0.9,
                crop_sha=excl, quality_flags=0, aligned=True, cluster_id=cl.id))
-    s.add(Face(video_id=vb.id, frame_id=frb.id, det_index=0, bbox="[]", det_score=0.9,
+    s.add(Face(video_id=vb.id, frame_id=frb.id, det_index=0, bbox=[0.0, 0.0, 1.0, 1.0], det_score=0.9,
                crop_sha=shared, quality_flags=0, aligned=True, cluster_id=cl.id))
     s.commit()
     return {"shared": shared, "excl": excl}
@@ -229,10 +229,10 @@ def test_cross_source_person_and_cluster_survive_purging_one_source(tmp_path):
                          version=1, hero_sha=_sha("9"))
         s.add(cl); s.flush()
         shared_crop = _sha("c")
-        s.add(Face(video_id=va.id, frame_id=fra.id, det_index=0, bbox="[]",
+        s.add(Face(video_id=va.id, frame_id=fra.id, det_index=0, bbox=[0.0, 0.0, 1.0, 1.0],
                    det_score=0.9, crop_sha=shared_crop, quality_flags=0,
                    aligned=True, cluster_id=cl.id, person_id=person.id))
-        s.add(Face(video_id=vb.id, frame_id=frb.id, det_index=0, bbox="[]",
+        s.add(Face(video_id=vb.id, frame_id=frb.id, det_index=0, bbox=[0.0, 0.0, 1.0, 1.0],
                    det_score=0.9, crop_sha=shared_crop, quality_flags=0,
                    aligned=True, cluster_id=cl.id, person_id=person.id))
         s.commit()

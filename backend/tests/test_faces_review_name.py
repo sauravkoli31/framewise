@@ -3,7 +3,7 @@ import numpy as np
 from sqlalchemy import select
 from framewise.db.session import make_engine, make_session_factory
 from framewise.db.models import Base, Source, Video, DetectionFrame, Face, Person, FaceCluster, ActionLog
-from framewise.contracts.embeddings import pack_embedding, l2_normalize
+from framewise.contracts.embeddings import embedding_vector, l2_normalize
 from framewise.faces.review import name_cluster, ReviewError
 
 
@@ -15,8 +15,8 @@ def _cluster_of(s, n=3):
     c = FaceCluster(person_id=p.id, size=n, status="unreviewed", version=1); s.add(c); s.flush()
     base = l2_normalize(np.array([1.0]+[0.0]*511, dtype=np.float32))
     for i in range(n):
-        s.add(Face(video_id=v.id, frame_id=fr.id, det_index=i, bbox="[]", det_score=0.9,
-                   crop_sha=f"{i:064d}", embedding=pack_embedding(base), quality_flags=0,
+        s.add(Face(video_id=v.id, frame_id=fr.id, det_index=i, bbox=[0.0, 0.0, 1.0, 1.0], det_score=0.9,
+                   crop_sha=f"{i:064d}", embedding=embedding_vector(base), quality_flags=0,
                    aligned=True, person_id=p.id, cluster_id=c.id))
     s.flush(); return c, p
 

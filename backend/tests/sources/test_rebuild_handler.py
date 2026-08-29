@@ -54,7 +54,7 @@ def _seed_purging(s, *, worker_id, job_id, n_videos=2, frames_per=3):
                                 image_sha=f"{vi}{fi}".ljust(64, "0"))
             s.add(fr)
             s.flush()
-            s.add(Face(video_id=v.id, frame_id=fr.id, det_index=0, bbox="[]",
+            s.add(Face(video_id=v.id, frame_id=fr.id, det_index=0, bbox=[0.0, 0.0, 1.0, 1.0],
                        det_score=0.9, crop_sha=f"c{vi}{fi}".ljust(64, "0"),
                        quality_flags=0, aligned=True))
             s.add(PreviewFrame(video_id=v.id, ts_seconds=fi,

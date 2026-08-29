@@ -3,7 +3,7 @@ import os
 import numpy as np
 from framewise.db.session import make_engine, make_session_factory
 from framewise.db.models import Base, Source, Video, DetectionFrame, Face, Person
-from framewise.contracts.embeddings import pack_embedding, l2_normalize
+from framewise.contracts.embeddings import embedding_vector, l2_normalize
 from framewise.faces.medoids import person_representatives
 
 
@@ -15,8 +15,8 @@ def _axis(i):
 def _seed(s, v, fr, axes):
     p = Person(name="P"); s.add(p); s.flush()
     for k, ax in enumerate(axes):
-        s.add(Face(video_id=v, frame_id=fr, det_index=k, bbox="[]", det_score=0.9,
-                   crop_sha=f"{k:064d}", embedding=pack_embedding(_axis(ax)), quality_flags=0,
+        s.add(Face(video_id=v, frame_id=fr, det_index=k, bbox=[0.0, 0.0, 1.0, 1.0], det_score=0.9,
+                   crop_sha=f"{k:064d}", embedding=embedding_vector(_axis(ax)), quality_flags=0,
                    aligned=True, person_id=p.id))
     s.flush(); return p
 

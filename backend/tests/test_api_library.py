@@ -27,9 +27,9 @@ def _seed_stats(eng):
         s.add_all([ready, pending, deleted]); s.flush()
         fr = DetectionFrame(video_id=ready.id, ts_seconds=1, image_sha="z" * 64); s.add(fr); s.flush()
         # one confirmed (locked, named) face, one ignored face (excluded)
-        s.add(Face(video_id=ready.id, frame_id=fr.id, det_index=1, bbox="[]", det_score=0.9,
+        s.add(Face(video_id=ready.id, frame_id=fr.id, det_index=1, bbox=[0.0, 0.0, 1.0, 1.0], det_score=0.9,
                    crop_sha="1" * 64, quality_flags=0, aligned=True, person_id=ana.id, locked=True))
-        s.add(Face(video_id=ready.id, frame_id=fr.id, det_index=2, bbox="[]", det_score=0.9,
+        s.add(Face(video_id=ready.id, frame_id=fr.id, det_index=2, bbox=[0.0, 0.0, 1.0, 1.0], det_score=0.9,
                    crop_sha="2" * 64, quality_flags=0, aligned=True, ignored=True))
         s.commit()
 

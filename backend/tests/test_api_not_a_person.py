@@ -25,7 +25,7 @@ def _seed_cluster(eng):
         p = Person(name="P"); s.add(p); s.flush()
         c = FaceCluster(person_id=p.id, size=2, status="unreviewed", version=1); s.add(c); s.flush()
         for i in range(2):
-            s.add(Face(video_id=v.id, frame_id=fr.id, det_index=i, bbox="[]", det_score=0.9,
+            s.add(Face(video_id=v.id, frame_id=fr.id, det_index=i, bbox=[0.0, 0.0, 1.0, 1.0], det_score=0.9,
                        crop_sha=f"{i:064d}", quality_flags=0, aligned=True,
                        person_id=p.id, cluster_id=c.id))
         s.commit()

@@ -74,7 +74,7 @@ def _seed_source_with_face(s, crop_sha: str, *, status: str = "idle") -> int:
     s.add(v); s.flush()
     fr = DetectionFrame(video_id=v.id, ts_seconds=1, image_sha="d" * 64)
     s.add(fr); s.flush()
-    s.add(Face(video_id=v.id, frame_id=fr.id, det_index=0, bbox="[]",
+    s.add(Face(video_id=v.id, frame_id=fr.id, det_index=0, bbox=[0.0, 0.0, 1.0, 1.0],
                det_score=0.9, crop_sha=crop_sha, quality_flags=0, aligned=True))
     s.flush()
     return src.id

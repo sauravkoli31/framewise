@@ -10,7 +10,7 @@ import numpy as np
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
-from framewise.contracts.embeddings import unpack_embedding
+from framewise.contracts.embeddings import embedding_array
 from framewise.contracts.enums import JobType
 from framewise.db.models import Face, PersonReference, ReferenceSearch, Video
 from framewise.faces.cluster_config import REF_FLOOR
@@ -79,7 +79,7 @@ def match_reference(payload: dict, ctx: dict) -> None:
                 ).all()
             if not rows:
                 break
-            vecs = np.stack([unpack_embedding(r[2]) for r in rows]).astype(np.float32)
+            vecs = np.stack([embedding_array(r[2]) for r in rows]).astype(np.float32)
             vids = np.array([int(r[1]) for r in rows], dtype=np.int64)
             part = fold_video_scores(vids, best_scores(query_vecs, vecs))
             for vid, (sc, cnt) in part.items():
@@ -123,7 +123,7 @@ def _load_query_vecs(engine, ref_ids: list[int]) -> tuple[np.ndarray, int]:
     with Session(bind=engine) as s:
         for r in s.scalars(select(PersonReference).where(PersonReference.id.in_(ref_ids))):
             if r.status == "ready" and r.embedding is not None:
-                vecs.append(unpack_embedding(r.embedding))
+                vecs.append(embedding_array(r.embedding))
     if not vecs:
         return np.zeros((0, 512), np.float32), 0
     return np.stack(vecs).astype(np.float32), len(vecs)

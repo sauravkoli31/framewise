@@ -17,7 +17,7 @@ import numpy as np
 from sqlalchemy import func, select
 
 from framewise.config import get_settings
-from framewise.contracts.embeddings import unpack_embedding
+from framewise.contracts.embeddings import embedding_array
 from framewise.db.models import Face, FaceCluster
 from framewise.db.session import make_engine, make_session_factory
 from framewise.faces import cluster_config as cfg
@@ -42,7 +42,7 @@ def analyze(session, *, rep_k: int = cfg.REP_K) -> dict:
                Face.quality_flags == 0)).all()
     per_person_vids = defaultdict(lambda: defaultdict(list))
     for pid, vid, blob, _bbox, _qf in rows:
-        per_person_vids[pid][vid].append(unpack_embedding(blob))
+        per_person_vids[pid][vid].append(embedding_array(blob))
 
     # genuine = max-over-reps cosine between a person's PER-VIDEO representative
     # sets (same operator the merge pass uses); faithfully simulates "would these

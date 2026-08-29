@@ -5,7 +5,7 @@ from framewise.api.deps import get_engine
 from framewise.db.models import (Base, Source, Video, DetectionFrame, Face,
                                  FaceCluster, Person)
 from framewise.db.session import make_session_factory
-from framewise.contracts.embeddings import pack_embedding, l2_normalize
+from framewise.contracts.embeddings import embedding_vector, l2_normalize
 
 
 def _client(monkeypatch, tmp_path):
@@ -28,14 +28,14 @@ def test_review_list_includes_suggestions_for_confirmed_person(monkeypatch, tmp_
             momv = l2_normalize(np.array([1.0] + [0.0]*511, dtype=np.float32))
             mom = Person(name="Mom"); s.add(mom); s.flush()
             for i in range(3):
-                s.add(Face(video_id=v.id, frame_id=fr.id, det_index=i, bbox="[]", det_score=0.9,
-                           crop_sha=f"{i:064d}", embedding=pack_embedding(momv), quality_flags=0,
+                s.add(Face(video_id=v.id, frame_id=fr.id, det_index=i, bbox=[0.0, 0.0, 1.0, 1.0], det_score=0.9,
+                           crop_sha=f"{i:064d}", embedding=embedding_vector(momv), quality_flags=0,
                            aligned=True, person_id=mom.id, locked=True)); s.flush()
             c = FaceCluster(size=2, status="unreviewed", version=1,
-                            centroid=pack_embedding(momv)); s.add(c); s.flush()
+                            centroid=embedding_vector(momv)); s.add(c); s.flush()
             for i in range(3, 5):
-                s.add(Face(video_id=v.id, frame_id=fr.id, det_index=i, bbox="[]", det_score=0.9,
-                           crop_sha=f"{i:064d}", embedding=pack_embedding(momv), quality_flags=0,
+                s.add(Face(video_id=v.id, frame_id=fr.id, det_index=i, bbox=[0.0, 0.0, 1.0, 1.0], det_score=0.9,
+                           crop_sha=f"{i:064d}", embedding=embedding_vector(momv), quality_flags=0,
                            aligned=True, cluster_id=c.id)); s.flush()
             s.commit()
         item = client.get("/api/clusters/review").json()["data"]["items"][0]
@@ -56,9 +56,9 @@ def test_review_list_suggestions_empty_when_no_confirmed_people(monkeypatch, tmp
             fr = DetectionFrame(video_id=v.id, ts_seconds=1, image_sha="z"*64); s.add(fr); s.flush()
             momv = l2_normalize(np.array([1.0] + [0.0]*511, dtype=np.float32))
             c = FaceCluster(size=2, status="unreviewed", version=1,
-                            centroid=pack_embedding(momv)); s.add(c); s.flush()
-            s.add(Face(video_id=v.id, frame_id=fr.id, det_index=0, bbox="[]", det_score=0.9,
-                       crop_sha="0"*64, embedding=pack_embedding(momv), quality_flags=0,
+                            centroid=embedding_vector(momv)); s.add(c); s.flush()
+            s.add(Face(video_id=v.id, frame_id=fr.id, det_index=0, bbox=[0.0, 0.0, 1.0, 1.0], det_score=0.9,
+                       crop_sha="0"*64, embedding=embedding_vector(momv), quality_flags=0,
                        aligned=True, cluster_id=c.id)); s.flush()
             s.commit()
         item = client.get("/api/clusters/review").json()["data"]["items"][0]

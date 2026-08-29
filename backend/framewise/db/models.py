@@ -1,11 +1,15 @@
 from datetime import datetime, timezone
 
 from sqlalchemy import (
-    BigInteger, Boolean, Float, ForeignKey, Index, Integer, LargeBinary, String, Text,
-    UniqueConstraint,
+    BigInteger, Boolean, CheckConstraint, Float, ForeignKey, Index, Integer, REAL,
+    String, Text, UniqueConstraint,
 )
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from sqlalchemy.dialects.postgresql import ARRAY
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, validates
+from pgvector.sqlalchemy import Vector
 
+from framewise.contracts.bboxes import bbox_vector
+from framewise.contracts.embeddings import DIM, embedding_vector
 from framewise.contracts.enums import ClusterStatus
 
 
@@ -106,10 +110,10 @@ class PersonReference(Base):
     person_id: Mapped[int | None] = mapped_column(ForeignKey("people.id"), default=None, index=True)
     status: Mapped[str] = mapped_column(String, default="pending")
     failure_reason: Mapped[str | None] = mapped_column(String, default=None)
-    bbox: Mapped[str | None] = mapped_column(Text, nullable=True)
+    bbox: Mapped[list[float] | None] = mapped_column(ARRAY(REAL), nullable=True)
     image_w: Mapped[int | None] = mapped_column(nullable=True)
     image_h: Mapped[int | None] = mapped_column(nullable=True)
-    embedding: Mapped[bytes | None] = mapped_column(LargeBinary, default=None)
+    embedding: Mapped[list[float] | None] = mapped_column(Vector(DIM), default=None)
     crop_sha: Mapped[str | None] = mapped_column(String, default=None, index=True)
     image_sha: Mapped[str | None] = mapped_column(String, default=None, index=True)
     det_score: Mapped[float | None] = mapped_column(Float, default=None)
@@ -119,7 +123,24 @@ class PersonReference(Base):
 
     __table_args__ = (
         Index("ix_person_references_status_created", "status", "created_at"),
+        CheckConstraint(
+            "bbox IS NULL OR (cardinality(bbox) = 4 "
+            "AND bbox[1] > '-Infinity'::real AND bbox[1] < 'Infinity'::real "
+            "AND bbox[2] > '-Infinity'::real AND bbox[2] < 'Infinity'::real "
+            "AND bbox[3] > '-Infinity'::real AND bbox[3] < 'Infinity'::real "
+            "AND bbox[4] > '-Infinity'::real AND bbox[4] < 'Infinity'::real "
+            "AND bbox[3] > bbox[1] AND bbox[4] > bbox[2])",
+            name="ck_person_references_bbox",
+        ),
     )
+
+    @validates("bbox")
+    def _validate_bbox(self, _key, value):
+        return bbox_vector(value, nullable=True)
+
+    @validates("embedding")
+    def _validate_embedding(self, _key, value):
+        return None if value is None else embedding_vector(value)
 
 
 class ReferenceSearch(Base):
@@ -139,7 +160,7 @@ class FaceCluster(Base):
     __tablename__ = "face_clusters"
     id: Mapped[int] = mapped_column(primary_key=True)
     person_id: Mapped[int | None] = mapped_column(ForeignKey("people.id"), default=None)
-    centroid: Mapped[bytes | None] = mapped_column(LargeBinary, default=None)
+    centroid: Mapped[list[float] | None] = mapped_column(Vector(DIM), default=None)
     medoid_face_ids: Mapped[str | None] = mapped_column(Text, default=None)
     size: Mapped[int] = mapped_column(Integer, default=0)
     status: Mapped[str] = mapped_column(String, default=ClusterStatus.UNREVIEWED.value)
@@ -162,6 +183,10 @@ class FaceCluster(Base):
         Index("ix_face_clusters_person_id", "person_id"),
     )
 
+    @validates("centroid")
+    def _validate_centroid(self, _key, value):
+        return None if value is None else embedding_vector(value)
+
 
 class Face(Base):
     __tablename__ = "faces"
@@ -169,10 +194,10 @@ class Face(Base):
     video_id: Mapped[int] = mapped_column(ForeignKey("videos.id"), index=True)
     frame_id: Mapped[int] = mapped_column(ForeignKey("detection_frames.id"))
     det_index: Mapped[int] = mapped_column(Integer, default=0)
-    bbox: Mapped[str] = mapped_column(String)
+    bbox: Mapped[list[float]] = mapped_column(ARRAY(REAL))
     det_score: Mapped[float] = mapped_column(Float)
     crop_sha: Mapped[str] = mapped_column(String, index=True)
-    embedding: Mapped[bytes | None] = mapped_column(LargeBinary, default=None)
+    embedding: Mapped[list[float] | None] = mapped_column(Vector(DIM), default=None)
     quality_flags: Mapped[int] = mapped_column(Integer, default=0)
     aligned: Mapped[bool] = mapped_column(Boolean, default=False)
     cluster_id: Mapped[int | None] = mapped_column(ForeignKey("face_clusters.id"), default=None, index=True)
@@ -193,7 +218,24 @@ class Face(Base):
         # confirmed_person_ids_subq (locked=True AND person_id NOT NULL) is re-run on
         # nearly every people/video list + detail endpoint; locked was unindexed.
         Index("ix_faces_locked_person", "locked", "person_id"),
+        CheckConstraint(
+            "cardinality(bbox) = 4 "
+            "AND bbox[1] > '-Infinity'::real AND bbox[1] < 'Infinity'::real "
+            "AND bbox[2] > '-Infinity'::real AND bbox[2] < 'Infinity'::real "
+            "AND bbox[3] > '-Infinity'::real AND bbox[3] < 'Infinity'::real "
+            "AND bbox[4] > '-Infinity'::real AND bbox[4] < 'Infinity'::real "
+            "AND bbox[3] > bbox[1] AND bbox[4] > bbox[2]",
+            name="ck_faces_bbox",
+        ),
     )
+
+    @validates("bbox")
+    def _validate_bbox(self, _key, value):
+        return bbox_vector(value)
+
+    @validates("embedding")
+    def _validate_embedding(self, _key, value):
+        return None if value is None else embedding_vector(value)
 
 
 class FaceConstraint(Base):

@@ -45,7 +45,7 @@ def test_identity_attention_groups_confident_matches(monkeypatch, tmp_path):
             # Both people are confirmed. Mom has a ready reference; Dad does not.
             s.add(PersonReference(person_id=mom.id, status="ready", crop_sha="cc" * 32))
             s.add(Face(video_id=videos[0].id, frame_id=frames[0].id, det_index=0,
-                       bbox="[]", det_score=.9, crop_sha="dd" * 32,
+                       bbox=[0.0, 0.0, 1.0, 1.0], det_score=.9, crop_sha="dd" * 32,
                        person_id=dad.id, locked=True))
 
             clusters = [FaceCluster(size=1, status="unreviewed") for _ in range(3)]
@@ -53,7 +53,7 @@ def test_identity_attention_groups_confident_matches(monkeypatch, tmp_path):
             s.flush()
             for i, cluster in enumerate(clusters):
                 s.add(Face(video_id=videos[i].id, frame_id=frames[i].id, det_index=i + 1,
-                           bbox="[]", det_score=.9, crop_sha=f"{i + 10:064d}",
+                           bbox=[0.0, 0.0, 1.0, 1.0], det_score=.9, crop_sha=f"{i + 10:064d}",
                            cluster_id=cluster.id))
             s.commit()
             mom_id, dad_id = mom.id, dad.id

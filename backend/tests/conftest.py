@@ -1,5 +1,6 @@
 import os
 import uuid
+import gc
 
 import pytest
 from sqlalchemy import text
@@ -89,6 +90,7 @@ def test_schema_url(monkeypatch):
     parsed = make_url(base_url)
     query = dict(parsed.query)
     query["options"] = f"-csearch_path={schema_name},public"
+    query["application_name"] = schema_name
     schema_url = parsed.set(query=query).render_as_string(hide_password=False)
     monkeypatch.setenv("FRAMEWISE_DATABASE_URL", schema_url)
     get_engine.cache_clear()
@@ -96,10 +98,19 @@ def test_schema_url(monkeypatch):
     yield schema_url
 
     try:
+        gc.collect()
         cached_engine = get_engine()
         cached_engine.dispose()
         get_engine.cache_clear()
         with control_engine.begin() as connection:
+            connection.execute(
+                text(
+                    "SELECT pg_terminate_backend(pid) FROM pg_stat_activity "
+                    "WHERE application_name = :application_name "
+                    "AND pid <> pg_backend_pid()"
+                ),
+                {"application_name": schema_name},
+            )
             connection.execute(text(f'DROP SCHEMA IF EXISTS "{schema_name}" CASCADE'))
     finally:
         control_engine.dispose()

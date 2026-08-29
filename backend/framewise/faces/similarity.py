@@ -2,7 +2,7 @@ import numpy as np
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from framewise.contracts.embeddings import DIM, unpack_embedding
+from framewise.contracts.embeddings import DIM, embedding_array
 from framewise.db.models import Face
 
 
@@ -15,7 +15,7 @@ def load_face_matrix(session: Session, *where) -> tuple[list[int], np.ndarray]:
     if not rows:
         return [], np.zeros((0, DIM), dtype=np.float32)
     ids = [r[0] for r in rows]
-    mat = np.stack([unpack_embedding(r[1]) for r in rows]).astype(np.float32)
+    mat = np.stack([embedding_array(r[1]) for r in rows]).astype(np.float32)
     return ids, mat
 
 
@@ -35,7 +35,7 @@ def load_face_matrix_with_video(
         return [], [], np.zeros((0, DIM), dtype=np.float32)
     ids = [r[0] for r in rows]
     video_ids = [r[1] for r in rows]
-    mat = np.stack([unpack_embedding(r[2]) for r in rows]).astype(np.float32)
+    mat = np.stack([embedding_array(r[2]) for r in rows]).astype(np.float32)
     return ids, video_ids, mat
 
 

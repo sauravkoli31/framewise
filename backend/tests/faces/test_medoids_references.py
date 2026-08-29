@@ -10,7 +10,7 @@ import numpy as np
 import pytest
 from sqlalchemy import select
 
-from framewise.contracts.embeddings import l2_normalize, pack_embedding
+from framewise.contracts.embeddings import l2_normalize, embedding_vector
 from framewise.db.models import Base, DetectionFrame, Face, Person, PersonReference, Source, Video
 from framewise.db.session import make_engine, make_session_factory
 from framewise.faces.medoids import person_representatives
@@ -41,9 +41,9 @@ def _scaffold(s):
 def _face(s, v_id, fr_id, idx, emb, person_id=None, flags=0):
     s.add(Face(
         video_id=v_id, frame_id=fr_id, det_index=idx,
-        bbox="[]", det_score=0.9,
+        bbox=[0.0, 0.0, 1.0, 1.0], det_score=0.9,
         crop_sha=f"{idx:064d}",
-        embedding=pack_embedding(emb),
+        embedding=embedding_vector(emb),
         quality_flags=flags,
         aligned=True,
         person_id=person_id,
@@ -64,7 +64,7 @@ def test_include_references_false_by_default_excludes_references(tmp_path):
 
         ref = PersonReference(
             person_id=p.id, status="ready",
-            embedding=pack_embedding(ref_vec),
+            embedding=embedding_vector(ref_vec),
         )
         s.add(ref); s.flush()
         s.commit()
@@ -92,7 +92,7 @@ def test_include_references_true_appends_ready_reference(tmp_path):
 
         ref = PersonReference(
             person_id=p.id, status="ready",
-            embedding=pack_embedding(ref_vec),
+            embedding=embedding_vector(ref_vec),
         )
         s.add(ref); s.flush()
         s.commit()
@@ -121,7 +121,7 @@ def test_non_ready_reference_never_included(tmp_path):
         for bad_status in ("pending", "failed"):
             ref = PersonReference(
                 person_id=p.id, status=bad_status,
-                embedding=pack_embedding(ref_vec),
+                embedding=embedding_vector(ref_vec),
             )
             s.add(ref)
         s.flush(); s.commit()
@@ -148,7 +148,7 @@ def test_unattached_reference_never_included(tmp_path):
         # Unattached reference (person_id=None)
         ref = PersonReference(
             person_id=None, status="ready",
-            embedding=pack_embedding(ref_vec),
+            embedding=embedding_vector(ref_vec),
         )
         s.add(ref); s.flush(); s.commit()
 
@@ -176,8 +176,8 @@ def test_person_ids_filter_respected_with_include_references(tmp_path):
         _face(s, v.id, fr.id, 2, face_b, person_id=pb.id)
         _face(s, v.id, fr.id, 3, face_b, person_id=pb.id)
 
-        s.add(PersonReference(person_id=pa.id, status="ready", embedding=pack_embedding(ref_a)))
-        s.add(PersonReference(person_id=pb.id, status="ready", embedding=pack_embedding(ref_b)))
+        s.add(PersonReference(person_id=pa.id, status="ready", embedding=embedding_vector(ref_a)))
+        s.add(PersonReference(person_id=pb.id, status="ready", embedding=embedding_vector(ref_b)))
         s.flush(); s.commit()
 
         # Filter to A only
@@ -203,7 +203,7 @@ def test_reference_only_person_gets_rep_seeded(tmp_path):
         # NO faces for this person — reference is the only signal.
         ref = PersonReference(
             person_id=p.id, status="ready",
-            embedding=pack_embedding(ref_vec),
+            embedding=embedding_vector(ref_vec),
         )
         s.add(ref); s.flush(); s.commit()
 
@@ -224,7 +224,7 @@ def test_reference_only_person_absent_without_flag(tmp_path):
         _v, _fr = _scaffold(s)
         p = Person(name="RefOnly"); s.add(p); s.flush()
         s.add(PersonReference(person_id=p.id, status="ready",
-                              embedding=pack_embedding(_axis(8))))
+                              embedding=embedding_vector(_axis(8))))
         s.flush(); s.commit()
 
         reps = person_representatives(s)  # default include_references=False
@@ -246,7 +246,7 @@ def test_reference_bypasses_min_support(tmp_path):
 
         ref = PersonReference(
             person_id=p.id, status="ready",
-            embedding=pack_embedding(ref_vec),
+            embedding=embedding_vector(ref_vec),
         )
         s.add(ref); s.flush(); s.commit()
 

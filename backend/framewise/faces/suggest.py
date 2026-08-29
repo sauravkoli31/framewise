@@ -6,7 +6,7 @@ import numpy as np
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from framewise.contracts.embeddings import l2_normalize, unpack_embedding
+from framewise.contracts.embeddings import l2_normalize, embedding_array
 from framewise.db.models import Face, FaceCluster, Person, Source, Video
 from framewise.faces import cluster_config as cfg
 from framewise.faces.core import rank_person_matches
@@ -30,14 +30,14 @@ def _cluster_centroid(session: Session, c: FaceCluster | None) -> np.ndarray | N
     if c is None:
         return None
     if c.centroid is not None:
-        return unpack_embedding(c.centroid)
+        return embedding_array(c.centroid)
     rows = session.execute(
         select(Face.embedding).where(Face.cluster_id == c.id,
                                      Face.embedding.is_not(None),
                                      Face.quality_flags == 0)).all()
     if not rows:
         return None
-    mat = np.stack([unpack_embedding(b) for (b,) in rows])
+    mat = np.stack([embedding_array(b) for (b,) in rows])
     return l2_normalize(mat.mean(axis=0))
 
 

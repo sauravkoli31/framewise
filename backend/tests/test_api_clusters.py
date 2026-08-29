@@ -3,7 +3,7 @@ from fastapi.testclient import TestClient
 from framewise.api.app import create_app
 from framewise.api.deps import get_engine
 from framewise.db.models import Base, Source, Video, DetectionFrame, Face, Person, FaceCluster
-from framewise.contracts.embeddings import pack_embedding, l2_normalize
+from framewise.contracts.embeddings import embedding_vector, l2_normalize
 
 
 def _client(monkeypatch, tmp_path):
@@ -25,8 +25,8 @@ def _seed_cluster(eng):
         c = FaceCluster(person_id=p.id, size=3, status="unreviewed", version=1); s.add(c); s.flush()
         e = l2_normalize(np.array([1.0]+[0.0]*511, dtype=np.float32))
         for i in range(3):
-            s.add(Face(video_id=v.id, frame_id=fr.id, det_index=i, bbox="[]", det_score=0.9,
-                       crop_sha=f"{i:064d}", embedding=pack_embedding(e), quality_flags=0,
+            s.add(Face(video_id=v.id, frame_id=fr.id, det_index=i, bbox=[0.0, 0.0, 1.0, 1.0], det_score=0.9,
+                       crop_sha=f"{i:064d}", embedding=embedding_vector(e), quality_flags=0,
                        aligned=True, person_id=p.id, cluster_id=c.id))
         s.commit()
         return c.id, c.version
@@ -73,9 +73,9 @@ def test_review_item_reports_distinct_video_count(monkeypatch, tmp_path):
             e = l2_normalize(np.array([1.0] + [0.0] * 511, dtype=np.float32))
             # 2 faces in v1, 1 face in v2 -> 3 faces across 2 distinct videos
             for vid, fr, di in [(v1.id, f1.id, 0), (v1.id, f1.id, 1), (v2.id, f2.id, 0)]:
-                s.add(Face(video_id=vid, frame_id=fr, det_index=di, bbox="[]",
+                s.add(Face(video_id=vid, frame_id=fr, det_index=di, bbox=[0.0, 0.0, 1.0, 1.0],
                            det_score=0.9, crop_sha=f"{(vid * 10 + di):064d}",
-                           embedding=pack_embedding(e), quality_flags=0,
+                           embedding=embedding_vector(e), quality_flags=0,
                            aligned=True, person_id=p.id, cluster_id=c.id))
             s.commit()
             cid = c.id

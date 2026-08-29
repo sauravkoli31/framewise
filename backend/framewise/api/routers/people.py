@@ -168,7 +168,7 @@ def reference_status(reference_id: int):
             "faces_detected": ref.faces_detected,
             "failure_reason": ref.failure_reason,
             "image_sha": ref.image_sha,
-            "bbox": json.loads(ref.bbox) if ref.bbox else None,
+            "bbox": ref.bbox,
             "image_w": ref.image_w,
             "image_h": ref.image_h,
         })
@@ -263,7 +263,7 @@ _MATCHES_TOP_K_CAP = 100
 def reference_matches(reference_id: int, person_id: int | None = None,
                       top_k: int = 50):
     # Reference cores are ML-free; importing them keeps the API boot ml-free.
-    from framewise.contracts.embeddings import unpack_embedding
+    from framewise.contracts.embeddings import embedding_array
     from framewise.faces.reference_candidates import load_candidates
     from framewise.faces.reference_match import rank_clusters_for_reference
 
@@ -286,7 +286,7 @@ def reference_matches(reference_id: int, person_id: int | None = None,
             # A huge person_id that can't map to a row excludes nothing.
             candidates = load_candidates(s, exclude_person_id=None)
 
-        ref_vec = unpack_embedding(ref.embedding)
+        ref_vec = embedding_array(ref.embedding)
         matches = rank_clusters_for_reference(ref_vec, candidates, top_k)
         items = [{
             "cluster_id": m.cluster_id,

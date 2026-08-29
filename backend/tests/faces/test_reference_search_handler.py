@@ -12,7 +12,7 @@ import os
 import numpy as np
 import pytest
 
-from framewise.contracts.embeddings import l2_normalize, pack_embedding
+from framewise.contracts.embeddings import l2_normalize, embedding_vector
 from framewise.db.models import (
     Base, Face, FaceCluster, Person, PersonReference, ReferenceSearch, Source,
     DetectionFrame, Video,
@@ -53,13 +53,13 @@ def _scaffold_source_video(s) -> tuple:
 
 def _add_face(s, video_id, frame_id, det_index, emb=None, cluster_id=None,
               quality_flags=0, ignored=False):
-    blob = pack_embedding(emb) if emb is not None else None
+    blob = embedding_vector(emb) if emb is not None else None
     crop = f"crop_{det_index:060d}"
     f = Face(
         video_id=video_id,
         frame_id=frame_id,
         det_index=det_index,
-        bbox="[]",
+        bbox=[0.0, 0.0, 1.0, 1.0],
         det_score=0.9,
         crop_sha=crop,
         embedding=blob,
@@ -117,7 +117,7 @@ class TestMatchReference:
             ref = PersonReference(
                 person_id=person.id,
                 status="ready",
-                embedding=pack_embedding(query_vec),
+                embedding=embedding_vector(query_vec),
             )
             s.add(ref)
             s.flush()
@@ -225,7 +225,7 @@ class TestMatchReference:
             ref = PersonReference(
                 person_id=person.id,
                 status="ready",
-                embedding=pack_embedding(query_vec),
+                embedding=embedding_vector(query_vec),
             )
             s.add(ref)
             s.flush()
@@ -275,7 +275,7 @@ class TestMatchReference:
             ref = PersonReference(
                 person_id=person.id,
                 status="ready",
-                embedding=pack_embedding(query_vec),
+                embedding=embedding_vector(query_vec),
             )
             s.add(ref)
             s.flush()

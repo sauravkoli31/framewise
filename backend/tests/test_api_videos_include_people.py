@@ -21,7 +21,7 @@ def _seed(eng):
         v = Video(source_id=src.id, abs_path="/v", content_hash="v", filename="v.mp4", status="ready")
         s.add(v); s.flush()
         fr = DetectionFrame(video_id=v.id, ts_seconds=1, image_sha="z" * 64); s.add(fr); s.flush()
-        cover = Face(video_id=v.id, frame_id=fr.id, det_index=1, bbox="[]", det_score=0.9,
+        cover = Face(video_id=v.id, frame_id=fr.id, det_index=1, bbox=[0.0, 0.0, 1.0, 1.0], det_score=0.9,
                      crop_sha="c" * 64, quality_flags=0, aligned=True, person_id=ana.id, locked=True)
         s.add(cover); s.flush()
         ana.cover_face_id = cover.id
@@ -65,7 +65,7 @@ def _seed_cap_tiebreaker(eng):
 
         def _face(person, det_idx, sha_char):
             return Face(video_id=v.id, frame_id=fr.id, det_index=det_idx,
-                        bbox="[]", det_score=0.9,
+                        bbox=[0.0, 0.0, 1.0, 1.0], det_score=0.9,
                         crop_sha=sha_char * 64, quality_flags=0, aligned=True,
                         person_id=person.id, locked=True, ignored=False)
 

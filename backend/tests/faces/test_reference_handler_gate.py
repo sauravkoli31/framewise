@@ -140,6 +140,6 @@ class TestDetectionGate:
             ref = s.get(PersonReference, ref_id)
             assert ref.status == "ready"
             assert ref.failure_reason is None
-            assert json.loads(ref.bbox) == [10.0, 20.0, 110.0, 140.0]
+            assert ref.bbox == [10.0, 20.0, 110.0, 140.0]
             assert ref.image_w == 640
             assert ref.image_h == 480

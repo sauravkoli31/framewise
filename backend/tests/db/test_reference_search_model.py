@@ -1,7 +1,8 @@
 import os
-import json
+import numpy as np
 from sqlalchemy import create_engine, inspect
 from sqlalchemy.orm import Session
+from framewise.contracts.embeddings import embedding_vector
 from framewise.db.models import Base, PersonReference, ReferenceSearch
 from framewise.contracts.enums import JobType
 from framewise.contracts.payloads import PAYLOAD_MODELS
@@ -12,15 +13,23 @@ def _session():
 
 def test_reference_has_bbox_and_dims():
     s, _ = _session()
-    ref = PersonReference(status="ready", bbox=json.dumps([1.0,2.0,3.0,4.0]), image_w=640, image_h=480)
+    ref = PersonReference(
+        status="ready",
+        bbox=[1.0, 2.0, 3.0, 4.0],
+        embedding=embedding_vector(np.arange(1, 513, dtype=np.float32)),
+        image_w=640,
+        image_h=480,
+    )
     s.add(ref); s.commit(); got = s.get(PersonReference, ref.id)
-    assert json.loads(got.bbox) == [1.0,2.0,3.0,4.0] and got.image_w == 640 and got.image_h == 480
+    assert got.bbox == [1.0, 2.0, 3.0, 4.0]
+    assert len(got.embedding) == 512
+    assert got.image_w == 640 and got.image_h == 480
 
 def test_reference_search_roundtrip():
     s, _ = _session()
-    search = ReferenceSearch(reference_ids=json.dumps([1,2]), status="pending", scanned=0, total=0)
+    search = ReferenceSearch(reference_ids="[1, 2]", status="pending", scanned=0, total=0)
     s.add(search); s.commit(); got = s.get(ReferenceSearch, search.id)
-    assert got.status == "pending" and json.loads(got.reference_ids) == [1,2]
+    assert got.status == "pending" and got.reference_ids == "[1, 2]"
     assert got.result is None and got.person_id is None
 
 def test_faces_scan_index_exists():
