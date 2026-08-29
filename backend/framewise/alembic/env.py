@@ -12,6 +12,8 @@ config = context.config
 x = context.get_x_argument(as_dictionary=True)
 if "url" in x:
     database_url = x["url"]
+elif "database_url" in config.attributes:
+    database_url = config.attributes["database_url"]
 else:
     database_url = get_settings().database_url
 config.set_main_option("sqlalchemy.url", database_url.replace("%", "%%"))
@@ -30,6 +32,13 @@ def run_migrations_offline():
 
 
 def run_migrations_online():
+    external_connection = config.attributes.get("connection")
+    if external_connection is not None:
+        context.configure(connection=external_connection, target_metadata=target_metadata)
+        with context.begin_transaction():
+            context.run_migrations()
+        return
+
     connectable = engine_from_config(config.get_section(config.config_ini_section),
                                      prefix="sqlalchemy.", poolclass=pool.NullPool)
     with connectable.connect() as connection:
