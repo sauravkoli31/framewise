@@ -60,6 +60,13 @@ def test_require_token_dependency(monkeypatch):
     assert exc.value.status_code == 401
 
 
+def test_require_token_does_not_require_database_settings(monkeypatch):
+    monkeypatch.setenv("FRAMEWISE_ML_REMOTE_TOKEN", TOKEN)
+    monkeypatch.delenv("FRAMEWISE_DATABASE_URL", raising=False)
+
+    assert require_token(f"Bearer {TOKEN}") is None
+
+
 def test_process_frames_shape_and_auth(monkeypatch):
     # Monkeypatch the pipeline so no model loads; verify request handling + JSON shape.
     from framewise.contracts.enums import QualityFlag

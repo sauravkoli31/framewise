@@ -2,19 +2,19 @@
 GPU box can serve inference for a low-spec orchestrator. No DB, no media, no
 DATA_DIR — only model weights. Bearer-guarded /v1/*; open /healthz."""
 import hmac
+import os
 
 import cv2
 import numpy as np
 from fastapi import Depends, FastAPI, File, Header, HTTPException, UploadFile
 
-from framewise.config import get_settings
 from framewise.contracts.mlwire import frame_to_wire_dict
 
 _MODEL_READY = False
 
 
 def require_token(authorization: str = Header(default="")) -> None:
-    token = get_settings().ml_remote_token
+    token = os.getenv("FRAMEWISE_ML_REMOTE_TOKEN", "")
     if not token or not hmac.compare_digest(authorization, f"Bearer {token}"):
         raise HTTPException(status_code=401, detail="missing or invalid token")
 
