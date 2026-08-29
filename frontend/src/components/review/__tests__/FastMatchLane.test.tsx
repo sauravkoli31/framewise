@@ -50,6 +50,25 @@ test("shows only strong and likely top suggestions", () => {
   expect(screen.queryByText("Sam")).not.toBeInTheDocument();
 });
 
+test("shows face and path-name evidence as separate pills", () => {
+  const suggestion = {
+    person_id: 1,
+    name: "Alice Smith",
+    score: 0.41,
+    confidence: "likely",
+    match_reasons: ["face", "path_name"],
+  } as Suggestion;
+  render(
+    <FastMatchLane
+      items={[item(1, suggestion)]}
+      onConfirm={vi.fn()}
+      onOpen={vi.fn()}
+    />,
+  );
+  expect(screen.getByText("Face match · Likely")).toBeInTheDocument();
+  expect(screen.getByText("Path name match")).toBeInTheDocument();
+});
+
 test("confirms one card and opens evidence", async () => {
   const resolve: { current?: () => void } = {};
   const onConfirm = vi.fn(

@@ -4,13 +4,8 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { ClusterReviewItem } from "../lib/api/models";
 import { CandidateTile } from "./CandidateTile";
+import { SuggestionEvidence } from "./review/SuggestionEvidence";
 import { VirtualGrid } from "./VirtualGrid";
-
-const HINT_LABEL: Record<"strong" | "likely" | "possible", string> = {
-  strong: "Very likely",
-  likely: "Likely",
-  possible: "Maybe",
-};
 
 export interface ReviewGroupGridProps {
   items: ClusterReviewItem[];
@@ -121,14 +116,18 @@ function ReviewGroupTile({
     <div className="relative">
       {/* Suggestion badge — review-grid-only, not part of CandidateTile */}
       {item.suggestions && item.suggestions.length > 0 && (
-        <Badge
-          variant="secondary"
+        <div
           data-testid="suggestion-hint"
-          className="pointer-events-none absolute left-1 top-1 z-20 text-[13px]"
+          className="pointer-events-none absolute left-1 top-1 z-20 flex max-w-[calc(100%_-_2.5rem)] flex-col items-start gap-1"
         >
-          {HINT_LABEL[item.suggestions[0].confidence]}{" "}
-          {item.suggestions[0].name}
-        </Badge>
+          <Badge
+            variant="secondary"
+            className="max-w-full truncate text-[12px]"
+          >
+            {item.suggestions[0].name}
+          </Badge>
+          <SuggestionEvidence suggestion={item.suggestions[0]} compact />
+        </div>
       )}
 
       {/* Separate selection button overlay (bulk-name flow) */}

@@ -11,6 +11,7 @@ import { ReviewGroupGrid } from "../components/ReviewGroupGrid";
 import { ReviewNav, type SkippedItem } from "../components/ReviewNav";
 import { ReviewToolbar } from "../components/ReviewToolbar";
 import { FastMatchLane } from "../components/review/FastMatchLane";
+import { SuggestionEvidence } from "../components/review/SuggestionEvidence";
 import { Toast } from "../components/Toast";
 import { VideoCard } from "../components/VideoCard";
 import { usePeople } from "../hooks/queries/people";
@@ -980,12 +981,12 @@ export function Review() {
                           key={sg.person_id}
                           type="button"
                           data-testid="suggestion-chip"
-                          className={quickBtn}
+                          className={`${quickBtn} flex flex-col items-start gap-1`}
                           disabled={busy}
                           onClick={() => namePick({ person_id: sg.person_id })}
                         >
-                          {sg.name}{" "}
-                          <span className="opacity-50">· {sg.confidence}</span>
+                          <span className="font-semibold">{sg.name}</span>
+                          <SuggestionEvidence suggestion={sg} compact />
                         </button>
                       ))}
                     </div>

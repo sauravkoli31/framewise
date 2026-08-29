@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import type { ClusterReviewItem } from "../../lib/api/models";
 import { artifactUrl } from "../../lib/format";
 import { mostLikelySimilar } from "../../lib/reviewSort";
+import { SuggestionEvidence } from "./SuggestionEvidence";
 
 export function FastMatchLane({
   items,
@@ -71,11 +72,7 @@ export function FastMatchLane({
                   )}
                 </div>
                 <div className="min-w-0 flex-1">
-                  <p className="text-xs font-bold uppercase tracking-wide text-primary">
-                    {suggestion.confidence === "strong"
-                      ? "Very likely"
-                      : "Likely"}
-                  </p>
+                  <SuggestionEvidence suggestion={suggestion} compact />
                   <p className="truncate text-base font-bold">
                     {suggestion.name}
                   </p>

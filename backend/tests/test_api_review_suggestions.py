@@ -42,6 +42,7 @@ def test_review_list_includes_suggestions_for_confirmed_person(monkeypatch, tmp_
         assert "suggestions" in item
         assert item["suggestions"][0]["name"] == "Mom"
         assert item["suggestions"][0]["confidence"] in {"strong", "likely", "possible"}
+        assert item["suggestions"][0]["match_reasons"] == ["face"]
     finally:
         get_engine.cache_clear()
 
