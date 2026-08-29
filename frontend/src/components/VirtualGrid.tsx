@@ -66,19 +66,20 @@ function rowPx(
 
 type RowSlice = { key: Key; index: number; start: number };
 
-/** Notify for each loaded row count once its real virtual range reaches the end. */
+/** Notify for each loaded item count once its real virtual range reaches the end. */
 function useEndReached(
+  itemCount: number,
   rowCount: number,
   lastVisibleRow: number,
   callback?: () => void,
 ) {
   const notifiedFor = useRef(-1);
   useEffect(() => {
-    if (!callback || rowCount === 0 || lastVisibleRow < rowCount - 2) return;
-    if (notifiedFor.current === rowCount) return;
-    notifiedFor.current = rowCount;
+    if (!callback || itemCount === 0 || lastVisibleRow < rowCount - 2) return;
+    if (notifiedFor.current === itemCount) return;
+    notifiedFor.current = itemCount;
     callback();
-  }, [callback, lastVisibleRow, rowCount]);
+  }, [callback, itemCount, lastVisibleRow, rowCount]);
 }
 
 /** Shared row rendering — `start` is already scrollMargin-relative. */
@@ -156,7 +157,7 @@ function ContainerGrid<T>(p: VirtualGridProps<T>) {
 
   const virtualItems = v.getVirtualItems();
   const lastVisibleRow = virtualItems.at(-1)?.index ?? -1;
-  useEndReached(rowCount, lastVisibleRow, onEndReached);
+  useEndReached(items.length, rowCount, lastVisibleRow, onEndReached);
   const rowsToRender: RowSlice[] =
     isTest && virtualItems.length === 0 && rowCount > 0
       ? Array.from({ length: rowCount }, (_, i) => ({
@@ -224,7 +225,7 @@ function WindowGrid<T>(p: VirtualGridProps<T>) {
   const scrollMargin = v.options.scrollMargin;
   const virtualItems = v.getVirtualItems();
   const lastVisibleRow = virtualItems.at(-1)?.index ?? -1;
-  useEndReached(rowCount, lastVisibleRow, onEndReached);
+  useEndReached(items.length, rowCount, lastVisibleRow, onEndReached);
   const rowsToRender: RowSlice[] =
     isTest && virtualItems.length === 0 && rowCount > 0
       ? Array.from({ length: rowCount }, (_, i) => ({

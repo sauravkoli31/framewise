@@ -83,7 +83,7 @@ test("notifies once for each item count when the window range reaches the last r
   const renderGrid = (gridItems: number[]) => (
     <VirtualGrid
       items={gridItems}
-      columns={1}
+      columns={4}
       rowHeight={100}
       window
       onEndReached={onEndReached}
