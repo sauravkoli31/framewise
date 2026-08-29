@@ -37,7 +37,7 @@
 - Produces: `Settings.database_url: str`, `make_engine(url: str, *, read_only: bool = False) -> Engine`, and the `pgvector>=0.3` dependency.
 - Consumes: `postgresql+psycopg://` URLs only.
 
-- [ ] **Step 1: Write failing configuration and engine tests**
+- [x] **Step 1: Write failing configuration and engine tests**
 
 ```python
 def test_database_url_is_required(monkeypatch):
@@ -54,11 +54,11 @@ def test_make_engine_rejects_other_dialects():
         make_engine("mysql://u:p@h/db")
 ```
 
-- [ ] **Step 2: Run the tests and confirm they fail because defaults/alternate dialects are still accepted**
+- [x] **Step 2: Run the tests and confirm they fail because defaults/alternate dialects are still accepted**
 
 Run: `cd backend && uv run pytest tests/test_config_database_url.py tests/test_db_engine.py -q`
 
-- [ ] **Step 3: Implement mandatory validation and a PostgreSQL-only pooled engine**
+- [x] **Step 3: Implement mandatory validation and a PostgreSQL-only pooled engine**
 
 ```python
 database_url: str = Field(validation_alias="FRAMEWISE_DATABASE_URL")
@@ -73,7 +73,7 @@ def _postgresql_psycopg_only(cls, value: str) -> str:
 
 `make_engine` validates the same driver name and constructs `QueuePool(pool_size=5, max_overflow=5, pool_pre_ping=True, pool_recycle=1800)` with no connect listener or local-file settings. Add `pgvector>=0.3` beside Psycopg and update the environment example with production and test URLs.
 
-- [ ] **Step 4: Run the targeted tests and commit the slice**
+- [x] **Step 4: Run the targeted tests and commit the slice**
 
 Run: `cd backend && uv run pytest tests/test_config_database_url.py tests/test_db_engine.py -q`
 
@@ -92,7 +92,7 @@ Commit: `feat(db): require PostgreSQL configuration`
 - Produces: `test_schema_url: str`, compatibility fixture `tmp_db_url: str`, and per-test `search_path` isolation.
 - Consumes: `FRAMEWISE_TEST_DATABASE_URL` naming a dedicated test database with schema create/drop permission.
 
-- [ ] **Step 1: Write failing safety/isolation tests**
+- [x] **Step 1: Write failing safety/isolation tests**
 
 ```python
 def test_test_database_is_mandatory(monkeypatch):
@@ -106,19 +106,19 @@ def test_two_schema_urls_do_not_share_rows(schema_url_factory):
     assert source_count(right) == 0
 ```
 
-- [ ] **Step 2: Run them and confirm failure against the current local-file fixtures**
+- [x] **Step 2: Run them and confirm failure against the current local-file fixtures**
 
 Run: `cd backend && uv run pytest tests/test_db_safety_guard.py tests/test_session.py -q`
 
-- [ ] **Step 3: Implement the schema fixture**
+- [x] **Step 3: Implement the schema fixture**
 
 Validate that the URL uses `postgresql+psycopg`, its database name contains `test`, and `vector`/`pg_trgm` exist. Generate `schema_name = f"fw_test_{uuid.uuid4().hex}"`, create it with a control connection, return a URL whose Psycopg options value is `f"-csearch_path={schema_name},public"`, set `FRAMEWISE_DATABASE_URL` to that URL for the test, clear cached engines, and drop the schema with `CASCADE` during teardown.
 
-- [ ] **Step 4: Convert all backend tests to the shared PostgreSQL fixture and remove dialect skips/branches**
+- [x] **Step 4: Convert all backend tests to the shared PostgreSQL fixture and remove dialect skips/branches**
 
 Replace ad-hoc local file URLs with `tmp_db_url`/`test_schema_url`, keep real transactions and threads, and preserve each test's observable assertions. PostgreSQL concurrency tests become unconditional.
 
-- [ ] **Step 5: Run harness tests and commit**
+- [x] **Step 5: Run harness tests and commit**
 
 Run: `cd backend && uv run pytest tests/test_db_safety_guard.py tests/test_session.py tests/test_queue_skiplocked_pg.py tests/test_recluster_lock_pg.py -q`
 
@@ -139,7 +139,7 @@ Commit: `test(db): isolate tests in PostgreSQL schemas`
 - Produces: `embedding_vector(value) -> list[float]`, `embedding_array(value) -> np.ndarray`, `bbox_vector(value, *, nullable=False) -> list[float] | None`.
 - Produces ORM columns `Face.embedding`, `FaceCluster.centroid`, `PersonReference.embedding` as `Vector(512)` and box columns as `ARRAY(REAL)`.
 
-- [ ] **Step 1: Write failing native-value validation and round-trip tests**
+- [x] **Step 1: Write failing native-value validation and round-trip tests**
 
 ```python
 def test_embedding_vector_normalizes_finite_512_values():
@@ -159,19 +159,19 @@ def test_bbox_vector_rejects_invalid_values(bad):
         bbox_vector(bad)
 ```
 
-- [ ] **Step 2: Run them and confirm failure because byte/JSON contracts remain**
+- [x] **Step 2: Run them and confirm failure because byte/JSON contracts remain**
 
 Run: `cd backend && uv run pytest tests/test_embeddings.py tests/test_models.py tests/db/test_reference_search_model.py -q`
 
-- [ ] **Step 3: Implement native contracts and ORM validators**
+- [x] **Step 3: Implement native contracts and ORM validators**
 
 Use `np.asarray(value, dtype=np.float32)`, exact shape checks, `np.isfinite`, and L2 normalization. Map vector columns with `pgvector.sqlalchemy.Vector(512)`, map boxes with `postgresql.ARRAY(REAL)`, add `@validates` hooks, and add check constraints for cardinality, finite bounds, and positive width/height.
 
-- [ ] **Step 4: Convert production consumers and fixtures**
+- [x] **Step 4: Convert production consumers and fixtures**
 
 Replace persistence calls with `embedding_vector`, retrieval calls with `embedding_array`, direct box JSON with native lists, and keep ML HTTP wire conversion as numeric lists rather than database-byte encoding. Update hero rendering, diagnostics, references, clustering, suggestions, medoids, API serializers, and their tests.
 
-- [ ] **Step 5: Run embedding/face behavior tests and commit**
+- [x] **Step 5: Run embedding/face behavior tests and commit**
 
 Run: `cd backend && uv run pytest tests/test_embeddings.py tests/test_models.py tests/test_faces_cluster_online.py tests/test_faces_recluster.py tests/test_faces_medoids.py tests/test_faces_suggest.py tests/test_faces_hero.py tests/db/test_reference_search_model.py -q`
 
@@ -191,7 +191,7 @@ Commit: `feat(faces): store native vectors and bounding boxes`
 - Produces revision `20260829_pgvector_baseline` with the complete `Base.metadata` schema and extension/index DDL.
 - Consumes no predecessor revision.
 
-- [ ] **Step 1: Write failing clean-upgrade and catalog tests**
+- [x] **Step 1: Write failing clean-upgrade and catalog tests**
 
 ```python
 def test_baseline_creates_required_extensions_and_native_columns(migrated_schema):
@@ -206,11 +206,11 @@ def test_baseline_creates_hnsw_and_trigram_indexes(migrated_schema):
     assert "gin_trgm_ops" in definitions["ix_videos_filename_trgm"]
 ```
 
-- [ ] **Step 2: Run and confirm failure against the historical chain**
+- [x] **Step 2: Run and confirm failure against the historical chain**
 
 Run: `cd backend && uv run pytest tests/test_alembic_upgrade.py tests/test_query_indexes.py -q`
 
-- [ ] **Step 3: Replace the chain with one PostgreSQL baseline**
+- [x] **Step 3: Replace the chain with one PostgreSQL baseline**
 
 The baseline executes `CREATE EXTENSION IF NOT EXISTS vector` and `pg_trgm`, creates every current table and relational index, then creates:
 
@@ -224,7 +224,7 @@ CREATE INDEX ix_people_name_trgm ON people USING gin (lower(name) gin_trgm_ops);
 
 Alembic always reads the validated PostgreSQL URL and uses normal PostgreSQL DDL without batch mode or dialect branching.
 
-- [ ] **Step 4: Run migration/index tests and commit**
+- [x] **Step 4: Run migration/index tests and commit**
 
 Run: `cd backend && uv run pytest tests/test_alembic_upgrade.py tests/test_query_indexes.py -q`
 
@@ -246,7 +246,7 @@ Commit: `feat(db): add PostgreSQL pgvector baseline`
 **Interfaces:**
 - Produces: PostgreSQL-only JSON payload predicates, `FOR UPDATE SKIP LOCKED` claiming, lease renewal on an independent transaction, and `check_database_readiness(engine) -> None`.
 
-- [ ] **Step 1: Write failing readiness and PostgreSQL queue tests**
+- [x] **Step 1: Write failing readiness and PostgreSQL queue tests**
 
 ```python
 def test_health_returns_unavailable_when_database_query_fails(client, monkeypatch):
@@ -257,15 +257,15 @@ def test_two_workers_claim_disjoint_jobs(test_schema_url):
     assert concurrently_claimed_ids(test_schema_url) == set(enqueued_ids)
 ```
 
-- [ ] **Step 2: Run and confirm the health route is static and legacy branches remain**
+- [x] **Step 2: Run and confirm the health route is static and legacy branches remain**
 
 Run: `cd backend && uv run pytest tests/test_smoke.py tests/test_queue_skiplocked_pg.py tests/test_job_lease_renewal.py -q`
 
-- [ ] **Step 3: Implement PostgreSQL-only runtime behavior**
+- [x] **Step 3: Implement PostgreSQL-only runtime behavior**
 
 Use PostgreSQL JSON text extraction (`payload ->> :key`), `FOR UPDATE SKIP LOCKED`, `RETURNING`, schema/extension/revision startup probes, and `SELECT 1` health readiness. Remove alternate-dialect SQL, numeric-range workarounds, variable-limit chunking whose only purpose was the removed database, and stale lock comments while retaining batching that bounds memory or transaction duration.
 
-- [ ] **Step 4: Run queue/source/API suites and commit**
+- [x] **Step 4: Run queue/source/API suites and commit**
 
 Run: `cd backend && uv run pytest tests/test_queue.py tests/test_queue_coalesce.py tests/test_queue_exclude_release.py tests/test_queue_skiplocked_pg.py tests/test_job_lease_renewal.py tests/sources tests/test_sources_api.py tests/test_smoke.py -q`
 
@@ -285,7 +285,7 @@ Commit: `refactor(db): use PostgreSQL runtime semantics`
 - Produces: `shortlist_face_ids(session, reference_vectors, *, candidate_limit, cosine_floor) -> tuple[list[int], bool]` and setting `reference_candidate_limit: int`.
 - Consumes: normalized query vectors and the partial HNSW index.
 
-- [ ] **Step 1: Write failing shortlist/rerank/truncation tests**
+- [x] **Step 1: Write failing shortlist/rerank/truncation tests**
 
 ```python
 def test_shortlist_uses_cosine_candidates_then_exactly_reranks(session):
@@ -298,15 +298,15 @@ def test_reference_search_preserves_exact_video_score_order(session):
     assert result_video_ids() == [expected_best_video, expected_second_video]
 ```
 
-- [ ] **Step 2: Run and confirm the new API is absent**
+- [x] **Step 2: Run and confirm the new API is absent**
 
 Run: `cd backend && uv run pytest tests/faces/test_vector_search.py tests/faces/test_reference_search_handler.py -q`
 
-- [ ] **Step 3: Implement the bounded HNSW shortlist**
+- [x] **Step 3: Implement the bounded HNSW shortlist**
 
 For each reference vector, query eligible faces ordered by `Face.embedding.cosine_distance(vector)`, apply distance `<= 1 - cosine_floor`, fetch at most `candidate_limit + 1`, union IDs, mark truncation if the extra row exists or the union reaches the ceiling, load those embeddings, and recompute all cosine values with existing NumPy ranking before folding results by video.
 
-- [ ] **Step 4: Run reference and clustering parity suites and commit**
+- [x] **Step 4: Run reference and clustering parity suites and commit**
 
 Run: `cd backend && uv run pytest tests/faces/test_vector_search.py tests/faces/test_reference_search.py tests/faces/test_reference_search_handler.py tests/faces/test_reference_poisoning_guard.py tests/test_two_stage_labels.py tests/test_faces_recluster_constraints.py -q`
 
@@ -329,19 +329,19 @@ Commit: `feat(search): shortlist faces with pgvector HNSW`
 **Interfaces:**
 - Produces: an idempotent native Windows PostgreSQL/pgvector installation path rooted on `F:`, loopback-only database configuration, and clean startup ordering.
 
-- [ ] **Step 1: Write a failing repository policy test**
+- [x] **Step 1: Write a failing repository policy test**
 
 The test walks source, test, migration, manifest, deployment, and documentation files and fails on legacy driver imports, URL schemes, dependency names, file extensions, PRAGMA commands, or obsolete database-specific prose. Only Git metadata, virtual environments, dependency caches, and generated build output are excluded.
 
-- [ ] **Step 2: Run it and capture every remaining violation**
+- [x] **Step 2: Run it and capture every remaining violation**
 
 Run: `cd backend && uv run pytest tests/test_repository_database_policy.py -q`
 
-- [ ] **Step 3: Implement deployment scripts and clean active repository traces**
+- [x] **Step 3: Implement deployment scripts and clean active repository traces**
 
 The installer places PostgreSQL 17 binaries under `F:\Framewise\postgres\17`, initializes `F:\Framewise\postgres\data`, installs pgvector for that server, configures `listen_addresses='127.0.0.1'`, creates production/test roles and databases, enables extensions, and writes no secret to version control. Startup waits on `pg_isready`, runs `alembic upgrade head`, then starts API/workers. Docker development uses a pgvector PostgreSQL 17 image and healthcheck.
 
-- [ ] **Step 4: Run the policy test plus static script checks and commit**
+- [x] **Step 4: Run the policy test plus static script checks and commit**
 
 Run: `cd backend && uv run pytest tests/test_repository_database_policy.py -q`
 
@@ -357,23 +357,23 @@ Commit: `chore(db): remove legacy database support`
 **Interfaces:**
 - Consumes all prior tasks; produces a verified local-development build ready for later Windows deployment.
 
-- [ ] **Step 1: Run the complete backend suite against PostgreSQL**
+- [x] **Step 1: Run the complete backend suite against PostgreSQL**
 
 Run: `cd backend && FRAMEWISE_TEST_DATABASE_URL="$FRAMEWISE_TEST_DATABASE_URL" uv run pytest -q`
 
-- [ ] **Step 2: Run backend package and migration checks**
+- [x] **Step 2: Run backend package and migration checks**
 
 Run: `cd backend && uv lock --check`
 
 Run: `cd backend && uv run alembic -x url="$FRAMEWISE_TEST_DATABASE_URL" upgrade head`
 
-- [ ] **Step 3: Run the frontend suite and production build**
+- [x] **Step 3: Run the frontend suite and production build**
 
 Run: `cd frontend && pnpm test --run`
 
 Run: `cd frontend && pnpm build`
 
-- [ ] **Step 4: Verify source policy and worktree integrity**
+- [x] **Step 4: Verify source policy and worktree integrity**
 
 Run: `cd backend && uv run pytest tests/test_repository_database_policy.py -q`
 
@@ -381,4 +381,4 @@ Run: `git diff --check`
 
 Run: `git status --short`
 
-- [ ] **Step 5: Use the finishing-a-development-branch skill and present the verified handoff options**
+- [x] **Step 5: Use the finishing-a-development-branch skill and present the verified handoff options**

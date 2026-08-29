@@ -91,9 +91,13 @@ def test_select_short_video_floor_is_small():
 def _clear_hwaccel_cache():
     # Needed for integration tests that reach the REAL _available_hwaccels via
     # detect_hwaccel(); a no-op for the unit tests that monkeypatch it.
-    K._available_hwaccels.cache_clear()
+    clear = getattr(K._available_hwaccels, "cache_clear", None)
+    if clear:
+        clear()
     yield
-    K._available_hwaccels.cache_clear()
+    clear = getattr(K._available_hwaccels, "cache_clear", None)
+    if clear:
+        clear()
 
 
 def test_detect_hwaccel_auto_picks_preferred_available(monkeypatch):

@@ -66,8 +66,13 @@ def pytest_configure(config):
 
 
 @pytest.fixture(autouse=True)
-def test_schema_url(monkeypatch):
+def test_schema_url(monkeypatch, request):
     """Give every test its own PostgreSQL schema and make it the app default."""
+    # The generated API contract owns one module-level schema because rebuilding
+    # an app and schema for every generated operation is prohibitively slow.
+    if request.node.path.name == "test_contract.py":
+        yield os.environ["FRAMEWISE_DATABASE_URL"]
+        return
     from framewise.api.deps import get_engine
     from framewise.db.session import make_engine
 
@@ -111,8 +116,9 @@ def test_schema_url(monkeypatch):
 
     try:
         gc.collect()
-        cached_engine = get_engine()
-        cached_engine.dispose()
+        if get_engine.cache_info().currsize:
+            cached_engine = get_engine()
+            cached_engine.dispose()
         get_engine.cache_clear()
         with control_engine.begin() as connection:
             connection.execute(

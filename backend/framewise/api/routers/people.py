@@ -19,6 +19,7 @@ from framewise.jobs.queue import enqueue
 
 MAX_SEARCH_REFERENCES = 20
 MATCH_REFERENCE_PRIORITY = 150
+_DATABASE_ID_MAX = 2**31 - 1
 
 router = APIRouter()
 
@@ -195,12 +196,11 @@ def create_search(body: CreateSearchBody):
             try:
                 person = s.get(Person, body.person_id)
             except (OverflowError, ValueError, DataError):
-                person = None   # id past the signed-64 bind range can't exist
+                person = None   # an out-of-range identifier cannot exist
             if person is None:
                 return JSONResponse(error("bad_request", "unknown person"), status_code=400)
-        # Drop ids outside the signed-64 bind range from the lookup (they would
-        # OverflowError at bind time); they then fail the not-found check below.
-        bindable = [r for r in body.reference_ids if -(2**63) <= r < 2**63]
+        # PostgreSQL INTEGER identifiers are positive signed 32-bit values.
+        bindable = [r for r in body.reference_ids if 0 < r <= _DATABASE_ID_MAX]
         found = {r.id: r for r in s.scalars(
             select(PersonReference).where(PersonReference.id.in_(bindable)))}
         for rid in body.reference_ids:
@@ -399,10 +399,16 @@ def attach_reference_endpoint(person_id: int, reference_id: int,
     for the multi-reference form."""
     from framewise.faces import review as rv
     with make_session_factory(get_engine())() as s:
+        if not (0 < person_id <= _DATABASE_ID_MAX and
+                0 < reference_id <= _DATABASE_ID_MAX and
+                all(0 < cid <= _DATABASE_ID_MAX for cid in cluster_ids)):
+            return JSONResponse(error("not_found", "resource not found"), status_code=404)
         try:
             ref = s.get(PersonReference, reference_id)
         except (OverflowError, ValueError, DataError):
             ref = None
+        if ref is None:
+            return JSONResponse(error("not_found", "resource not found"), status_code=404)
         # cross-person guard: a ref bound to another person can't be re-attached.
         if ref is not None and ref.person_id is not None and ref.person_id != person_id:
             return JSONResponse(
@@ -438,12 +444,18 @@ def attach_references_endpoint(person_id: int,
     reverses all attachments atomically."""
     from framewise.faces import review as rv
     with make_session_factory(get_engine())() as s:
+        if not (0 < person_id <= _DATABASE_ID_MAX and
+                all(0 < rid <= _DATABASE_ID_MAX for rid in reference_ids) and
+                all(0 < cid <= _DATABASE_ID_MAX for cid in cluster_ids)):
+            return JSONResponse(error("not_found", "resource not found"), status_code=404)
         # cross-person guard for every supplied reference id
         for rid in reference_ids:
             try:
                 ref = s.get(PersonReference, rid)
             except (OverflowError, ValueError, DataError):
                 ref = None
+            if ref is None:
+                return JSONResponse(error("not_found", "resource not found"), status_code=404)
             if ref is not None and ref.person_id is not None and ref.person_id != person_id:
                 return JSONResponse(
                     error("reference_already_attached",
