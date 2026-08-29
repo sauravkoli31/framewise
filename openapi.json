@@ -2477,6 +2477,26 @@
         "summary": "System Hardware"
       }
     },
+    "/api/system/storage": {
+      "get": {
+        "operationId": "system_storage_api_system_storage_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response System Storage Api System Storage Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "System Storage"
+      }
+    },
     "/api/videos": {
       "get": {
         "operationId": "list_videos_api_videos_get",

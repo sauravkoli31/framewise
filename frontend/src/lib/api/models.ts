@@ -276,6 +276,45 @@ export interface HardwareStatus {
   health?: string;
 }
 
+export interface StorageSnapshot {
+  storage: {
+    total_bytes: number;
+    data_directory_bytes: number;
+    database_bytes: number;
+    categories: {
+      thumbnails: number;
+      face_crops: number;
+      preview_frames: number;
+      detection_frames: number;
+      preview_cache: number;
+      hero_crops: number;
+      reference_images: number;
+      pending_uploads: number;
+      other: number;
+    };
+  };
+  library: {
+    videos: {
+      active: number;
+      ready: number;
+      processing: number;
+      failed: number;
+      deleted: number;
+      source_bytes: number;
+    };
+    named_people: number;
+    faces: number;
+    unreviewed_groups: number;
+    sources: number;
+    reference_images: number;
+  };
+  jobs: {
+    queued: number;
+    running: number;
+    failed: number;
+  };
+}
+
 export interface MlConfig {
   mode: "local" | "remote";
   remote_uri: string;
