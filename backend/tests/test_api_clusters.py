@@ -82,6 +82,18 @@ def test_review_item_reports_distinct_video_count(monkeypatch, tmp_path):
         item = next(it for it in client.get("/api/clusters/review").json()["data"]["items"]
                     if it["cluster_id"] == cid)
         assert item["videos"] == 2
+        assert item["faces"] == 3
+        assert item["size"] == 3
+
+        # `size` is historical cluster metadata; `faces` reflects live membership.
+        from framewise.db.session import make_session_factory
+        with make_session_factory(eng)() as s:
+            face = s.query(Face).filter(Face.cluster_id == cid).first()
+            face.cluster_id = None
+            s.commit()
+        item = next(it for it in client.get("/api/clusters/review").json()["data"]["items"]
+                    if it["cluster_id"] == cid)
+        assert item["faces"] == 2
         assert item["size"] == 3
     finally:
         get_engine.cache_clear()
