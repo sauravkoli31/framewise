@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen } from "@testing-library/react";
 import { RouterProvider } from "react-router-dom";
+import { RecentActionsProvider } from "../../state/RecentActionsContext";
 import { ThemeProvider } from "../../theme/ThemeProvider";
 import { router } from "../router";
 
@@ -10,7 +11,9 @@ function wrapper({ children }: { children: React.ReactNode }) {
   });
   return (
     <ThemeProvider>
-      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+      <QueryClientProvider client={client}>
+        <RecentActionsProvider>{children}</RecentActionsProvider>
+      </QueryClientProvider>
     </ThemeProvider>
   );
 }

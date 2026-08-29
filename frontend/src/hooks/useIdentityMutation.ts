@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useState } from "react";
-import { invalidateIdentityQueries } from "./queries/identity";
 import { useRecentActions } from "../state/RecentActionsContext";
+import { invalidateIdentityQueries } from "./queries/identity";
 
 interface UndoResult {
   undo_token: string;

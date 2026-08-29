@@ -41,9 +41,9 @@ describe("filtersFromParams — well-formed params", () => {
   });
 
   test("filetype is parsed as a trimmed string list", () => {
-    expect(filtersFromParams(params("filetype=mp4, mov ,mkv")).filetype).toEqual(
-      ["mp4", "mov", "mkv"],
-    );
+    expect(
+      filtersFromParams(params("filetype=mp4, mov ,mkv")).filetype,
+    ).toEqual(["mp4", "mov", "mkv"]);
   });
 
   test("size_min/size_max parse as numbers", () => {
@@ -104,9 +104,7 @@ describe("filtersFromParams — malformed inputs", () => {
   });
 
   test("non-numeric tokens are dropped from people= (characterization)", () => {
-    expect(filtersFromParams(params("people=1,abc,3")).people).toEqual([
-      1, 3,
-    ]);
+    expect(filtersFromParams(params("people=1,abc,3")).people).toEqual([1, 3]);
   });
 
   test("people= with only a comma yields an empty list", () => {
@@ -114,9 +112,10 @@ describe("filtersFromParams — malformed inputs", () => {
   });
 
   test("filetype= with empty/trailing segments drops them (existing behavior)", () => {
-    expect(filtersFromParams(params("filetype=mp4,,mov,")).filetype).toEqual(
-      ["mp4", "mov"],
-    );
+    expect(filtersFromParams(params("filetype=mp4,,mov,")).filetype).toEqual([
+      "mp4",
+      "mov",
+    ]);
   });
 
   test("negative and out-of-range-looking ids currently pass through unfiltered (characterization)", () => {

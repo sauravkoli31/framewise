@@ -19,8 +19,8 @@ import type {
   ReferenceMatch,
   SearchStatus,
 } from "../../lib/api/models";
-import { videoKeys } from "./videos";
 import { invalidateIdentityQueries } from "./identity";
+import { videoKeys } from "./videos";
 
 /** Canonical people query key — moved verbatim from client.ts `qk.people`. */
 export const peopleKeys = {

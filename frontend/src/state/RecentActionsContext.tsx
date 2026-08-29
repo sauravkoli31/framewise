@@ -5,6 +5,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useReducer,
   useRef,
 } from "react";
@@ -103,11 +104,13 @@ export function RecentActionsProvider({ children }: { children: ReactNode }) {
     },
     [queryClient],
   );
+  const value = useMemo(
+    () => ({ actions, addAction, undoActionById }),
+    [actions, addAction, undoActionById],
+  );
 
   return (
-    <RecentActionsContext.Provider
-      value={{ actions, addAction, undoActionById }}
-    >
+    <RecentActionsContext.Provider value={value}>
       {children}
     </RecentActionsContext.Provider>
   );
