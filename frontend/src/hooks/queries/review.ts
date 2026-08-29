@@ -22,7 +22,7 @@ import type {
   ClusterReviewItem,
   VideoCard,
 } from "../../lib/api/models";
-import { peopleKeys } from "./people";
+import { invalidateIdentityQueries } from "./identity";
 
 /** Canonical review query keys — values moved verbatim from client.ts `qkReview`
  *  (and the inline `cluster-hero` key from Review.tsx). */
@@ -174,8 +174,7 @@ export function useReviewTotal(): number {
 export function useInvalidateReview(cid: number): () => void {
   const qc = useQueryClient();
   return useCallback(() => {
-    void qc.invalidateQueries({ queryKey: reviewKeys.queue });
-    void qc.invalidateQueries({ queryKey: peopleKeys.list });
+    invalidateIdentityQueries(qc);
     void qc.invalidateQueries({ queryKey: reviewKeys.clusterFaces(cid) });
     void qc.invalidateQueries({ queryKey: reviewKeys.clusterVideos(cid) });
   }, [qc, cid]);
@@ -231,8 +230,7 @@ export function useBulkAssign(opts: {
     mutationFn: ({ clusterIds, versions, personId }: BulkAssignVars) =>
       bulkAssignClusters(clusterIds, versions, personId),
     onSuccess: (r, vars) => {
-      void qc.invalidateQueries({ queryKey: reviewKeys.queue });
-      void qc.invalidateQueries({ queryKey: peopleKeys.list });
+      invalidateIdentityQueries(qc, vars.personId);
       opts.onSuccess(r, vars);
     },
     onError: opts.onError,
