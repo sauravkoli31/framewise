@@ -50,6 +50,7 @@ benchmarks/data/
 /results/
 
 # Local agent/worktree scratch (machine-specific)
+.worktrees/
 .claude/worktrees/
 .claire/
 frontend/temp
