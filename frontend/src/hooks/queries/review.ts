@@ -84,7 +84,7 @@ export function useReviewQueue({
   const loadAll = useCallback(async () => {
     let result = queueQ.data;
     while (result?.pages.at(-1)?.next_cursor) {
-      const next = await queueQ.fetchNextPage();
+      const next = await queueQ.fetchNextPage({ throwOnError: true });
       result = next.data;
     }
     return flatten(result);

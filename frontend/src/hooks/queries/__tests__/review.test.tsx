@@ -158,3 +158,52 @@ test("useReviewQueue loadAll returns every page", async () => {
   expect(requests).toEqual([null, "p2", "p3"]);
   expect(items.map((item) => item.cluster_id)).toEqual([1, 2, 3]);
 });
+
+test("useReviewQueue loadAll rejects a later-page failure without losing loaded items", async () => {
+  const requests: Array<string | null> = [];
+  server.use(
+    http.get("*/api/clusters/review", ({ request }) => {
+      const cursor = new URL(request.url).searchParams.get("cursor");
+      requests.push(cursor);
+      if (cursor === "p2") {
+        return HttpResponse.json(
+          {
+            ok: false,
+            error: { code: "page_failed", message: "Unable to load page p2" },
+          },
+          { status: 500 },
+        );
+      }
+      return HttpResponse.json({
+        ok: true,
+        data: {
+          items: [
+            {
+              cluster_id: 1,
+              version: 1,
+              size: 1,
+              faces: 1,
+              status: "ready",
+              sample_crops: [],
+              hero_sha: null,
+              videos: 1,
+            },
+          ],
+          next_cursor: "p2",
+          total: 2,
+        },
+      });
+    }),
+  );
+
+  const { result } = renderHook(() => useReviewQueue({}), { wrapper });
+  await waitFor(() => expect(result.current.items).toHaveLength(1));
+
+  await expect(result.current.loadAll()).rejects.toThrow(
+    "Unable to load page p2",
+  );
+
+  expect(requests).toEqual([null, "p2"]);
+  expect(result.current.items.map((item) => item.cluster_id)).toEqual([1]);
+  await waitFor(() => expect(result.current.isFetchNextPageError).toBe(true));
+});
