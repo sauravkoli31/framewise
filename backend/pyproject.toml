@@ -18,12 +18,12 @@ dependencies = [
   "pgvector>=0.3",
   "opencv-python-headless>=4.8",
   "scikit-learn>=1.3",
+  "httpx>=0.27",
 ]
 
 [project.optional-dependencies]
 dev = [
   "pytest>=8.2",
-  "httpx>=0.27",
   "schemathesis>=3.33",
 ]
 ml = [

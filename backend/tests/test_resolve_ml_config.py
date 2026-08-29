@@ -19,11 +19,12 @@ def test_defaults_when_empty(tmp_path, monkeypatch):
     assert cfg.timeout_seconds == 60.0
 
 
-def test_env_supplies_remote_creds(tmp_path, monkeypatch):
+def test_env_remote_uri_selects_remote_mode(tmp_path, monkeypatch):
     monkeypatch.setenv("FRAMEWISE_ML_REMOTE_URI", "http://gpu:8001")
     monkeypatch.setenv("FRAMEWISE_ML_REMOTE_TOKEN", "envtok")
     with _session(tmp_path)() as s:
         cfg = resolve_ml_config(s)
+    assert cfg.mode == "remote"
     assert cfg.remote_uri == "http://gpu:8001" and cfg.remote_token == "envtok"
 
 

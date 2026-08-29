@@ -42,7 +42,7 @@ def resolve_ml_config(session: Session) -> MlConfig:
         return _DEFAULTS[key]
 
     return MlConfig(
-        mode=pick("ml.mode"),
+        mode=pick("ml.mode", "remote" if s.ml_remote_uri else ""),
         remote_uri=pick("ml.remote_uri", s.ml_remote_uri),
         remote_token=pick("ml.remote_token", s.ml_remote_token),
         timeout_seconds=float(pick("ml.timeout_seconds")),

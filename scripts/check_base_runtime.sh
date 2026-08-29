@@ -8,6 +8,7 @@ cd "$REPO_ROOT/backend"
 
 uv run --isolated --no-dev python - <<'PY'
 import cv2
+import httpx
 import sklearn
 
 from framewise.faces.core import representatives
