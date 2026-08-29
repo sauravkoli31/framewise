@@ -63,7 +63,7 @@ Add an index on `Face.ignored` to `Face.__table_args__`: `Index("ix_faces_ignore
 ```bash
 cd backend && . .venv/bin/activate && alembic revision --autogenerate -m "action_log + faces.ignored"
 ```
-Open the generated file; confirm it creates `action_log`, adds `faces.ignored` (with a server_default or batch-friendly default — for SQLite batch mode, add the column with `server_default=sa.text("0")` then it's fine), and the `ix_faces_ignored` index. (If autogenerate omits a default for the new non-null bool on existing rows, add `server_default=sa.false()` in the migration so existing rows get `ignored=False`.)
+Open the generated file; confirm it creates `action_log`, adds `faces.ignored` (with a server_default or batch-friendly default — for retired embedded database batch mode, add the column with `server_default=sa.text("0")` then it's fine), and the `ix_faces_ignored` index. (If autogenerate omits a default for the new non-null bool on existing rows, add `server_default=sa.false()` in the migration so existing rows get `ignored=False`.)
 
 - [ ] **Step 3: Write the test** — `backend/tests/test_migration_2c.py`
 
@@ -78,8 +78,8 @@ ALEMBIC = [sys.executable, "-m", "alembic"]
 
 def test_action_log_and_ignored_present(tmp_path):
     db = tmp_path / "m.db"
-    subprocess.run([*ALEMBIC, "-x", f"url=sqlite:///{db}", "upgrade", "head"], cwd=BACKEND, check=True)
-    insp = inspect(create_engine(f"sqlite:///{db}"))
+    subprocess.run([*ALEMBIC, "-x", f"url=retired embedded database:///{db}", "upgrade", "head"], cwd=BACKEND, check=True)
+    insp = inspect(create_engine(f"retired embedded database:///{db}"))
     assert "action_log" in insp.get_table_names()
     cols = {c["name"] for c in insp.get_columns("faces")}
     assert "ignored" in cols
@@ -126,7 +126,7 @@ def _cluster_of(s, n=3):
 
 
 def test_name_new_person_locks_faces_and_logs(tmp_path):
-    eng = make_engine(f"sqlite:///{tmp_path/'db.sqlite'}"); Base.metadata.create_all(eng)
+    eng = make_engine(f"retired embedded database:///{tmp_path/'db.retired embedded database'}"); Base.metadata.create_all(eng)
     Session = make_session_factory(eng)
     with Session() as s:
         c, _prov = _cluster_of(s, 3); s.commit()
@@ -142,7 +142,7 @@ def test_name_new_person_locks_faces_and_logs(tmp_path):
 
 
 def test_name_stale_version_conflicts(tmp_path):
-    eng = make_engine(f"sqlite:///{tmp_path/'db.sqlite'}"); Base.metadata.create_all(eng)
+    eng = make_engine(f"retired embedded database:///{tmp_path/'db.retired embedded database'}"); Base.metadata.create_all(eng)
     Session = make_session_factory(eng)
     with Session() as s:
         c, _ = _cluster_of(s, 3); s.commit()
@@ -254,7 +254,7 @@ def _mk_cluster(s, v, fr, name, n, base_axis):
 
 
 def test_merge_unions_faces_into_one_person(tmp_path):
-    eng = make_engine(f"sqlite:///{tmp_path/'db.sqlite'}"); Base.metadata.create_all(eng)
+    eng = make_engine(f"retired embedded database:///{tmp_path/'db.retired embedded database'}"); Base.metadata.create_all(eng)
     Session = make_session_factory(eng)
     with Session() as s:
         src = Source(label="s", root_path="/x"); s.add(src); s.flush()
@@ -337,7 +337,7 @@ from framewise.faces.review import eject_faces
 
 
 def test_eject_unassigns_and_adds_cannot_link(tmp_path):
-    eng = make_engine(f"sqlite:///{tmp_path/'db.sqlite'}"); Base.metadata.create_all(eng)
+    eng = make_engine(f"retired embedded database:///{tmp_path/'db.retired embedded database'}"); Base.metadata.create_all(eng)
     Session = make_session_factory(eng)
     with Session() as s:
         src = Source(label="s", root_path="/x"); s.add(src); s.flush()
@@ -384,7 +384,7 @@ def _cluster(s, v, fr, axis, n=3):
 
 
 def _ctx(tmp_path):
-    eng = make_engine(f"sqlite:///{tmp_path/'db.sqlite'}"); Base.metadata.create_all(eng)
+    eng = make_engine(f"retired embedded database:///{tmp_path/'db.retired embedded database'}"); Base.metadata.create_all(eng)
     Session = make_session_factory(eng)
     with Session() as s:
         src = Source(label="s", root_path="/x"); s.add(src); s.flush()
@@ -537,7 +537,7 @@ def _seed_close_pair(s):
 
 
 def test_recluster_respects_cannot_link(tmp_path):
-    eng = make_engine(f"sqlite:///{tmp_path/'db.sqlite'}"); Base.metadata.create_all(eng)
+    eng = make_engine(f"retired embedded database:///{tmp_path/'db.retired embedded database'}"); Base.metadata.create_all(eng)
     Session = make_session_factory(eng)
     with Session() as s:
         ids = _seed_close_pair(s)
@@ -551,7 +551,7 @@ def test_recluster_respects_cannot_link(tmp_path):
 
 
 def test_recluster_skips_ignored_faces(tmp_path):
-    eng = make_engine(f"sqlite:///{tmp_path/'db.sqlite'}"); Base.metadata.create_all(eng)
+    eng = make_engine(f"retired embedded database:///{tmp_path/'db.retired embedded database'}"); Base.metadata.create_all(eng)
     Session = make_session_factory(eng)
     with Session() as s:
         ids = _seed_close_pair(s)
@@ -625,7 +625,7 @@ from framewise.faces.review import name_cluster, undo, ReviewError
 
 
 def test_undo_restores_prior_face_state(tmp_path):
-    eng = make_engine(f"sqlite:///{tmp_path/'db.sqlite'}"); Base.metadata.create_all(eng)
+    eng = make_engine(f"retired embedded database:///{tmp_path/'db.retired embedded database'}"); Base.metadata.create_all(eng)
     Session = make_session_factory(eng)
     with Session() as s:
         src = Source(label="s", root_path="/x"); s.add(src); s.flush()
@@ -648,7 +648,7 @@ def test_undo_restores_prior_face_state(tmp_path):
 
 
 def test_undo_unknown_token_errors(tmp_path):
-    eng = make_engine(f"sqlite:///{tmp_path/'db.sqlite'}"); Base.metadata.create_all(eng)
+    eng = make_engine(f"retired embedded database:///{tmp_path/'db.retired embedded database'}"); Base.metadata.create_all(eng)
     Session = make_session_factory(eng)
     with Session() as s:
         import pytest

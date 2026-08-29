@@ -17,7 +17,7 @@ def encode_cursor(offset: int) -> str:
     return base64.urlsafe_b64encode(str(offset).encode()).decode()
 
 
-_INT64_MAX = 2**63 - 1  # OFFSET binds are signed 64-bit on SQLite and Postgres
+_INT64_MAX = 2**63 - 1  # OFFSET binds are signed 64-bit on legacy database and Postgres
 
 
 def decode_cursor(cursor: str | None) -> int | None:

@@ -276,7 +276,7 @@ def test_card_has_size_and_fs_created(monkeypatch, tmp_path):
     client, eng = _client(monkeypatch, tmp_path)
     try:
         d = _seed(eng)
-        # SQLite stores naive datetimes; read back the stored value to compare exactly
+        # legacy database stores naive datetimes; read back the stored value to compare exactly
         with make_session_factory(eng)() as s:
             stored = s.get(Video, d["v1"]).fs_created.isoformat()
         items = {x["id"]: x for x in client.get("/api/videos").json()["data"]["items"]}

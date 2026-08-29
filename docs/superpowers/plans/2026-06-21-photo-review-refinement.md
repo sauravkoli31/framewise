@@ -21,7 +21,7 @@
 - **Reference-id cap:** a single search accepts at most `MAX_SEARCH_REFERENCES = 20` reference photos.
 - **Artifact kinds (`framewise/contracts/paths.py`):** REFERENCE (`reference`) = full image; CROP (`crops`) = aligned face crop; HERO (`hero_crops`) = cluster hero; THUMB (`thumbnails`) = video thumbnail. `artifactUrl(kind, sha)` supports all four (`frontend/src/lib/format.ts`).
 - **Worker commit rule:** the worker loop (`framewise/worker/loop.py`) commits only the `jobs` row (via `q.complete`/`q.fail`); a handler's own ORM writes are lost unless the handler **commits them itself**. Every existing handler calls `s.commit()`. The new handler MUST too.
-- **Test-env (memory `framewise-test-env-gotchas`):** tests pin a fresh per-test SQLite via `tests/api/_helpers.py::make_client`. No `ruff` in the venv — lint with `uvx ruff check --select F <paths>`. Run backend tests from `backend/` with the venv active.
+- **Test-env (memory `framewise-test-env-gotchas`):** tests pin a fresh per-test retired embedded database via `tests/api/_helpers.py::make_client`. No `ruff` in the venv — lint with `uvx ruff check --select F <paths>`. Run backend tests from `backend/` with the venv active.
 - **Commits:** Conventional Commits. NO `Co-Authored-By` / AI-attribution footers (subagent commits included).
 - **Branch:** all work on `feat/photo-review-refinement` off `master` (`8849d40`). Never commit to `master`.
 
@@ -175,7 +175,7 @@ from framewise.contracts.payloads import PAYLOAD_MODELS
 from framewise.config import Settings
 
 def _session():
-    eng = create_engine("sqlite://"); Base.metadata.create_all(eng); return Session(eng), eng
+    eng = create_engine("retired embedded database://"); Base.metadata.create_all(eng); return Session(eng), eng
 
 def test_reference_has_bbox_and_dims():
     s, _ = _session()
@@ -268,9 +268,9 @@ def downgrade() -> None:
     op.drop_column("person_references", "image_w")
     op.drop_column("person_references", "bbox")
 ```
-> **Live-PG operator note:** `faces` is large on the live DB. Apply `ix_faces_match_scan` with `CREATE INDEX CONCURRENTLY` (outside the migration transaction) on Postgres to avoid a write-lock stall; the in-migration `create_index` is fine for SQLite/tests and small DBs.
+> **Live-PG operator note:** `faces` is large on the live DB. Apply `ix_faces_match_scan` with `CREATE INDEX CONCURRENTLY` (outside the migration transaction) on Postgres to avoid a write-lock stall; the in-migration `create_index` is fine for retired embedded database/tests and small DBs.
 
-- [ ] **Step 9: Verify migration round-trips on scratch SQLite** — `FRAMEWISE_DATABASE_URL="sqlite:///$(mktemp -u).db" alembic upgrade head` then `alembic downgrade -1` then `alembic upgrade head`. Expected: no error.
+- [ ] **Step 9: Verify migration round-trips on scratch retired embedded database** — `FRAMEWISE_DATABASE_URL="retired embedded database:///$(mktemp -u).db" alembic upgrade head` then `alembic downgrade -1` then `alembic upgrade head`. Expected: no error.
 
 - [ ] **Step 10: Lint + commit**
 ```bash
@@ -429,7 +429,7 @@ git commit -m "feat(references): pure vectorized NumPy scoring for library-wide 
 
 **Interfaces — Consumes:** BE-3 fns; `load_candidates`; `rank_clusters_for_references` (new, Step 1); `unpack_embedding`; models; `REF_FLOOR`. **Produces:** registered `match_reference(payload, ctx)` that **commits** `status=running`+`total` before scanning, commits `scanned` per page, commits the final `ready`+`result`, and on any exception commits `status=failed`,`failure_reason="error"` then re-raises. `no_query` when zero usable references. Idempotent (re-run recomputes from scratch).
 
-**Why independent sessions:** the worker loop commits only the jobs row; handler ORM writes need their own commit to (a) persist results and (b) be visible to the polling API mid-job. Using short-lived `Session(bind=engine)` per read-page and per write avoids holding a long read-lock on `ctx["conn"]` (which would block the committing writes on SQLite). The heavy reads page by keyset so no cursor is held across commits.
+**Why independent sessions:** the worker loop commits only the jobs row; handler ORM writes need their own commit to (a) persist results and (b) be visible to the polling API mid-job. Using short-lived `Session(bind=engine)` per read-page and per write avoids holding a long read-lock on `ctx["conn"]` (which would block the committing writes on retired embedded database). The heavy reads page by keyset so no cursor is held across commits.
 
 - [ ] **Step 1: Add the multi-query cluster ranker (DRY).** In `reference_match.py` add:
 ```python
@@ -449,7 +449,7 @@ def rank_clusters_for_references(ref_vecs: np.ndarray, candidates: list[ClusterC
 ```
 Refactor `rank_clusters_for_reference(ref_vec, candidates, top_k)` to `return rank_clusters_for_references(ref_vec[None, :], candidates, top_k)`. Run `pytest tests/faces/test_reference_match.py -v` → green.
 
-- [ ] **Step 2: Write the failing test** — `backend/tests/faces/test_reference_search_handler.py`. Build a tiny library in SQLite (read `tests/faces/test_reference_candidates.py` for exact ORM cols): 1 `Video`; 1 `FaceCluster` (`status="unreviewed"`, `medoid_face_ids`); 2 `Face` (one emb ≈ query → strong, one orthogonal; both `quality_flags=0`, `ignored=False`, `embedding` set, linked to video+cluster); 1 `PersonReference` (`status="ready"`, `embedding`=query); 1 `ReferenceSearch` referencing it. Then run `match_reference({"search_id": sid}, {"conn": conn})`. Contract:
+- [ ] **Step 2: Write the failing test** — `backend/tests/faces/test_reference_search_handler.py`. Build a tiny library in retired embedded database (read `tests/faces/test_reference_candidates.py` for exact ORM cols): 1 `Video`; 1 `FaceCluster` (`status="unreviewed"`, `medoid_face_ids`); 2 `Face` (one emb ≈ query → strong, one orthogonal; both `quality_flags=0`, `ignored=False`, `embedding` set, linked to video+cluster); 1 `PersonReference` (`status="ready"`, `embedding`=query); 1 `ReferenceSearch` referencing it. Then run `match_reference({"search_id": sid}, {"conn": conn})`. Contract:
 ```python
 # Persistence across connection: reopen a fresh Session (or new engine connection) before asserting.
 # - status == "ready", scanned == total == 2

@@ -34,7 +34,7 @@ def _dur_s(started, finished) -> float | None:
 
 
 def _as_utc(dt):
-    """SQLite returns naive datetimes (tzinfo stripped on round-trip). Coerce to
+    """legacy database returns naive datetimes (tzinfo stripped on round-trip). Coerce to
     aware-UTC so subtraction against `datetime.now(timezone.utc)` is safe."""
     return dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt
 

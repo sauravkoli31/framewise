@@ -6,7 +6,7 @@ zero locked faces. The widened `confirmed_person_ids_subq` must still treat them
 as confirmed via their attached, ready PersonReference — otherwise they are
 orphaned (excluded from /people and from the suggestion pool).
 
-Pins a fresh per-test SQLite (the dev .env points at an un-migrated Postgres).
+Pins a fresh per-test legacy database (the dev .env points at an un-migrated Postgres).
 """
 from sqlalchemy import select
 

@@ -137,7 +137,7 @@ def test_run_once_and_renew_lease_share_settings_job_lease_seconds(monkeypatch, 
             text("SELECT lease_until FROM jobs WHERE id=:i"), {"i": job_id}
         ).scalar_one()
 
-    delta = (datetime.fromisoformat(lease_until) - before).total_seconds()
+    delta = (lease_until - before.replace(tzinfo=None)).total_seconds()
     assert 50 <= delta <= 60, f"expected ~55s lease (not the old 1200s default), got {delta}s"
 
     # jobs.queue.renew_lease resolves the SAME setting when unset.
@@ -157,5 +157,5 @@ def test_run_once_and_renew_lease_share_settings_job_lease_seconds(monkeypatch, 
             text("SELECT lease_until FROM jobs WHERE id=:i"), {"i": job2_id}
         ).scalar_one()
 
-    delta2 = (datetime.fromisoformat(lease_until2) - before2).total_seconds()
+    delta2 = (lease_until2 - before2.replace(tzinfo=None)).total_seconds()
     assert 50 <= delta2 <= 60, f"expected ~55s lease (not the old 1200s default), got {delta2}s"

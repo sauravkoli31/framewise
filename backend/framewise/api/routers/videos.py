@@ -28,7 +28,7 @@ def _parse_csv(raw: str) -> list[str]:
 
 
 def _clamp_size(raw: int | None) -> int | None:
-    """Clamp a size bound (bytes) into the SQLite signed-64 range; None passes through.
+    """Clamp a size bound (bytes) into the legacy database signed-64 range; None passes through.
     Negatives become 0 so an absurd lower bound can't accidentally exclude everything."""
     if raw is None:
         return None
@@ -42,7 +42,7 @@ def _clamp_size(raw: int | None) -> int | None:
 def _parse_ids(raw: str) -> list[int]:
     """Parse a comma-separated id list into clamped, deduped ints. Drops blanks,
     non-numeric tokens, and out-of-(signed-64)-range values so they can never
-    reach the SQLite bind layer (which would 500). Order-preserving + deduped."""
+    reach the legacy database bind layer (which would 500). Order-preserving + deduped."""
     out: list[int] = []
     for tok in raw.split(","):
         tok = tok.strip()

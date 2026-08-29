@@ -12,8 +12,8 @@ Key invariants under test:
   * FK integrity holds at EVERY commit (run with chunk_size=1).
   * All derived rows are gone; the Source row remains.
   * Idempotent / resumable: a second run continues from whatever remains.
-  * A large source (> SQLite's bound-variable limit of distinct shas) purges
-    WITHOUT error — no whole-source id/sha set is bound into one IN(...).
+  * A large source purges without binding a whole-source id/sha set into one
+    ``IN (...)`` expression.
 """
 import json
 
@@ -103,23 +103,14 @@ def test_purges_all_derived_keeps_source(tmp_path):
 
 def test_fk_integrity_holds_at_every_commit(tmp_path):
     """With chunk_size=1 every commit is a candidate FK-violation point. Assert a
-    foreign-key check passes after the call (SQLite PRAGMA foreign_key_check
-    returns no rows when integrity holds)."""
+    constraint-checked follow-up transaction can still commit."""
     Session = _session(tmp_path)
     with Session() as s:
         ids = _seed_source_with_derived(s, label="A", root="/a")
         s.commit()
         purge_source_derived(s, ids["src"], chunk_size=1)
-        violations = s.execute(text("PRAGMA foreign_key_check")).fetchall()
-        assert violations == [], f"FK violations after purge: {violations}"
-
-
-def test_fk_pragma_enabled(tmp_path):
-    """Guard: the test engine actually enforces FKs (else the FK-order test is a
-    no-op). make_engine runs PRAGMA foreign_keys=ON on SQLite."""
-    Session = _session(tmp_path)
-    with Session() as s:
-        assert s.execute(text("PRAGMA foreign_keys")).scalar() == 1
+        s.execute(text("SET CONSTRAINTS ALL IMMEDIATE"))
+        s.commit()
 
 
 def test_resumable_after_partial_run(tmp_path):
@@ -148,8 +139,8 @@ def test_resumable_after_partial_run(tmp_path):
         remaining = (_count(s, Face) + _count(s, DetectionFrame) + _count(s, Video)
                      + _count(s, FaceConstraint) + _count(s, PreviewFrame)
                      + _count(s, WatchHistory))
-        # FK integrity still holds mid-purge
-        assert s.execute(text("PRAGMA foreign_key_check")).fetchall() == []
+        # FK integrity still holds mid-purge.
+        s.execute(text("SET CONSTRAINTS ALL IMMEDIATE"))
 
         # resume to completion
         result = purge_source_derived(s, ids["src"], chunk_size=1)
@@ -172,23 +163,8 @@ def test_idempotent_second_run_is_noop(tmp_path):
                 and result.detection_frames == 0)
 
 
-def test_large_source_purges_without_variable_limit_overflow(tmp_path):
-    """A source with MORE distinct shas than SQLite's bound-variable limit must
-    purge WITHOUT error. The purge no longer binds the whole source's sha set into a
-    single ``IN (...)`` (that overflowed mid-purge and threw on exactly the large
-    source this feature targets); GC owns orphan reclamation from disk, so the purge
-    just deletes the rows in FK-safe chunks.
-
-    Modern SQLite's compiled bound-variable cap is large (32766), so to exercise the
-    failure mode deterministically on any host we pin the connection's
-    SQLITE_LIMIT_VARIABLE_NUMBER down to the conservative stock value (999) for the
-    duration of the purge — exactly the cap the GC batches against — and seed >999
-    distinct shas per holder. The old unbatched orphan computation bound all of them
-    into one IN() and raised; the fixed purge completes cleanly."""
-    import sqlite3
-
-    from sqlalchemy import event
-
+def test_large_source_purges_in_chunks(tmp_path):
+    """A large source purges without materializing its full derived-data set."""
     Session = _session(tmp_path)
     n = 1200  # > 999 distinct shas per holder
     with Session() as s:
@@ -208,24 +184,7 @@ def test_large_source_purges_without_variable_limit_overflow(tmp_path):
                                image_sha=_usha("big", f"prev{i}")))
         s.commit()
 
-        eng = s.get_bind()
-
-        # Pin the host SQLite's bound-variable cap to the conservative 999 so a
-        # single big IN() deterministically overflows (the bug this guards against).
-        def _pin_var_limit(dbapi_conn, _rec):
-            if isinstance(dbapi_conn, sqlite3.Connection):
-                dbapi_conn.setlimit(sqlite3.SQLITE_LIMIT_VARIABLE_NUMBER, 999)
-
-        event.listen(eng, "connect", _pin_var_limit)
-        # apply to the already-open connection too (the listener only fires on new
-        # connects).
-        raw = s.connection().connection.dbapi_connection
-        if isinstance(raw, sqlite3.Connection):
-            raw.setlimit(sqlite3.SQLITE_LIMIT_VARIABLE_NUMBER, 999)
-        try:
-            result = purge_source_derived(s, src.id, chunk_size=5000)
-        finally:
-            event.remove(eng, "connect", _pin_var_limit)
+        result = purge_source_derived(s, src.id, chunk_size=250)
 
         assert result.done
         assert result.videos == n

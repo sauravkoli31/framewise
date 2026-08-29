@@ -1,7 +1,7 @@
 import os
 """Issue #7: recluster_job must NOT hold the backend write lock for the whole
 pipeline. It now commits BETWEEN the heavy phases (recluster / auto_merge /
-hero-I/O) so the SQLite reserved write lock is released between them, and on
+hero-I/O) so the legacy database reserved write lock is released between them, and on
 Postgres serializes with a SESSION-scoped advisory lock (survives the commits)
 released in a finally.
 

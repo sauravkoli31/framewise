@@ -212,9 +212,9 @@ def test_reclaim_stale_ops_pg():
     - a non-idle source with an EXPIRED lease and no live job IS reclaimed,
     - a non-idle source protected by a live (queued) job is NOT reclaimed.
 
-    This guards against Postgres being stricter than SQLite about the isoformat
+    This guards against Postgres being stricter than legacy database about the isoformat
     string comparison (lexical "<" on the UTC "+00:00" strings must equal
-    chronological ordering on PG as on SQLite).
+    chronological ordering on PG as on legacy database).
     """
     eng = make_engine(PG)
     Base.metadata.drop_all(eng)

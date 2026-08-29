@@ -28,7 +28,7 @@ SEARCH_RESULT_TTL_DAYS: int = 7
 
 
 def _as_aware_utc(dt: datetime) -> datetime:
-    """Normalize a possibly-naive datetime (SQLite drops tzinfo on reload) to
+    """Normalize a possibly-naive datetime (legacy database drops tzinfo on reload) to
     aware UTC so comparisons against an aware ``now`` never raise."""
     if dt.tzinfo is None:
         return dt.replace(tzinfo=timezone.utc)

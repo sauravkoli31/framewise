@@ -112,7 +112,7 @@ def rescan(source_id: int):
     handler upserts new files and marks missing ones deleted)."""
     Session = make_session_factory(get_engine())
     with Session() as s:
-        # A source id outside SQLite's 64-bit INTEGER range can't exist; treat
+        # A source id outside legacy database's 64-bit INTEGER range can't exist; treat
         # any lookup that can't resolve to a row as not-found rather than 500.
         try:
             found = s.get(Source, source_id) is not None

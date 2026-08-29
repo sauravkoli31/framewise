@@ -18,7 +18,7 @@ attach_reference(s, person_id, reference_ids=[r1,r2], cluster_ids=[], versions=[
 
 Legacy back-compat: callers that still pass reference_id (singular) must still work.
 
-DB is pinned to per-test SQLite with foreign_keys=ON.
+DB is pinned to per-test legacy database with foreign_keys=ON.
 """
 import pytest
 from sqlalchemy import text

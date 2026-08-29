@@ -34,7 +34,7 @@ from framewise.media.handlers import scan_source
 from framewise.sources import source_ops
 
 
-# --- API client pinned to a fresh per-test sqlite (mirror test_api_clusters) --
+# --- API client pinned to a fresh per-test legacy database (mirror test_api_clusters) --
 
 def _client(monkeypatch, tmp_path):
     monkeypatch.setenv("FRAMEWISE_DATABASE_URL", os.environ["FRAMEWISE_DATABASE_URL"])
@@ -230,7 +230,7 @@ def test_scan_failure_releases_idle_and_rolls_back_partial_write(monkeypatch, tm
     """If the scan body raises after a partial write, the source must STILL be
     released to IDLE (not wedged) AND the partial write must NOT be committed.
 
-    On SQLite one connection is one transaction, so naively committing the release
+    On legacy database one connection is one transaction, so naively committing the release
     session (bound to the same connection) would flush the failed scan session's
     uncommitted writes. We monkeypatch _scan_body to dirty the Source then raise,
     and assert the dirty value did not survive while the op was released."""

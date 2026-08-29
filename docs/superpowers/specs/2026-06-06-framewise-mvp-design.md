@@ -17,7 +17,7 @@ Ship a working MVP that exercises **all four subsystems** — media/scan, backgr
 - Add local + SMB/NAS source folders (as mounted volumes); scan & index.
 - FFprobe metadata, thumbnails, preview frames.
 - Web-based player for browser-native codecs; graceful "Preview only" fallback otherwise.
-- SQLite-backed background job queue with visible processing states.
+- retired embedded database-backed background job queue with visible processing states.
 - On-device face detection → alignment → embedding → clustering.
 - Manual person naming, merge/split/eject, filter videos by person (AND/OR).
 - Thin discovery feed (cheap rows only).
@@ -35,7 +35,7 @@ Full transcoding · mobile apps · cloud sync · multi-user/RBAC · advanced rec
 |---|---|
 | Build scope | All four subsystems, architected for parallel subagent development |
 | Deployment | Self-hosted Docker; **one image, two commands** (api / worker). FastAPI also serves the built React SPA as static files (same origin, no CORS). Browser access over LAN. |
-| Sources | Read-only mounted volumes (local + SMB/NAS = paths). Separate **writable data volume** for SQLite DB + thumbnails + preview frames + face crops. **DB lives on local data volume only — never on SMB.** |
+| Sources | Read-only mounted volumes (local + SMB/NAS = paths). Separate **writable data volume** for retired embedded database DB + thumbnails + preview frames + face crops. **DB lives on local data volume only — never on SMB.** |
 | Server stack | All-Python: FastAPI API + Python background worker sharing SQLAlchemy/Pydantic models. |
 | Frontend | React + Vite SPA, dark-mode only. Tailwind + shadcn/ui + TanStack Query. Native HTML5 `<video>`. |
 | Architecture | Modular monolith with strong internal module boundaries. |
@@ -55,7 +55,7 @@ A single Python codebase (modular monolith) packaged into **one Docker image** w
 - **`worker`** — background job processor: media + ML pipeline. Owns the heavy writes.
 
 ```
-Browser SPA ─HTTP─► FastAPI (api)  ─► SQLite (metadata + jobs + embeddings)
+Browser SPA ─HTTP─► FastAPI (api)  ─► retired embedded database (metadata + jobs + embeddings)
                          ▲                    ▲
                          │ centroids cache    │ job table (poll/claim)
                          │                    ▼
@@ -71,7 +71,7 @@ Boundary enforcement: modules depend only on `db/models` and the frozen shared h
 
 ---
 
-## 4. Data Model (SQLite via SQLAlchemy)
+## 4. Data Model (retired embedded database via SQLAlchemy)
 
 Embeddings are stored as **L2-normalized** `float32[512]` blobs (cosine = dot product; re-normalize after any mean op). Crops/thumbnails/preview frames are **content-addressed files** on the data volume (`{kind}/{sha256}.jpg`), never DB blobs.
 
@@ -101,9 +101,9 @@ All timestamps stored UTC (ISO-8601 TEXT or epoch INTEGER). Migrations via **Ale
 
 **API as sanctioned second writer:** the api process is separate and cannot share the in-process queue. Its writes are tiny and rare (create job, name person, mark watched), so it writes **directly** under WAL + `busy_timeout`. This is the *one* documented exception to single-writer; everything heavy goes through the worker's writer thread.
 
-**Connection pragmas (every connection):** `journal_mode=WAL`, `busy_timeout=5000`, `synchronous=NORMAL`, `foreign_keys=ON`. Connection-per-thread (SQLite connections aren't shareable). DB + `-wal`/`-shm` on the local data volume only.
+**Connection pragmas (every connection):** `journal_mode=WAL`, `busy_timeout=5000`, `synchronous=NORMAL`, `foreign_keys=ON`. Connection-per-thread (retired embedded database connections aren't shareable). DB + `-wal`/`-shm` on the local data volume only.
 
-**Job claim (atomic, single statement under the write lock; SQLite ≥ 3.35):**
+**Job claim (atomic, single statement under the write lock; retired embedded database ≥ 3.35):**
 ```sql
 UPDATE jobs SET status='running', worker_id=?, lease_until=?, lease_epoch=lease_epoch+1
 WHERE id = (SELECT id FROM jobs
@@ -262,7 +262,7 @@ Nothing fans out until these are frozen, code-generated, and published. **Backen
 - Corrupt/unreadable media → mark that video failed with reason; **worker keeps going** (one bad file never stalls the library).
 - Disk free-space guard pauses thumbnail/crop generation; bounded concurrency.
 - Path-validation failure → 404 (don't confirm existence) + log.
-- SQLite: WAL + busy_timeout + single-writer; backup = stop-worker + `sqlite3 .backup` (never `cp` a live WAL DB); maintenance via WAL checkpoint (no periodic VACUUM).
+- retired embedded database: WAL + busy_timeout + single-writer; backup = stop-worker + `retired embedded database3 .backup` (never `cp` a live WAL DB); maintenance via WAL checkpoint (no periodic VACUUM).
 - Crash mid-job → orphan-reclaim-on-start + fencing epoch ensures no duplicate side effects.
 - Any face-stage failure never blocks browse/playback.
 

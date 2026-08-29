@@ -99,7 +99,7 @@ See also the cross-video clustering work (which fixed same-person-across-videos 
 ## Split deployment (remote GPU)
 
 Framewise can offload the GPU-bound face inference (`DETECT_FACES`) to a separate
-machine while the API, worker, SQLite DB, artifacts, and frontend stay on a
+machine while the API, worker, PostgreSQL database, artifacts, and frontend stay on a
 low-spec host. Only the inference call is remote; everything else is unchanged.
 
 ### On the GPU box

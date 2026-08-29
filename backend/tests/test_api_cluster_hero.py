@@ -34,7 +34,7 @@ RNG = np.random.default_rng(99)
 
 
 def _client(monkeypatch, tmp_path):
-    """Build a TestClient backed by a fresh in-process SQLite DB."""
+    """Build a TestClient backed by a fresh in-process legacy database DB."""
     monkeypatch.setenv("FRAMEWISE_DATA_DIR", str(tmp_path / "data"))
     monkeypatch.setenv("FRAMEWISE_SOURCE_ROOTS", str(tmp_path / "media"))
     (tmp_path / "media").mkdir()
@@ -386,7 +386,7 @@ def test_hero_endpoint_404_unknown_cluster(monkeypatch, tmp_path):
         assert data["ok"] is False
         assert data["error"]["code"] == "not_found"
 
-        # Huge int that overflows SQLite INTEGER
+        # Huge int that overflows legacy database INTEGER
         huge = 10 ** 20
         resp2 = client.get(f"/api/clusters/{huge}/hero")
         assert resp2.status_code == 404, (

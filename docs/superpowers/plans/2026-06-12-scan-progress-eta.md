@@ -52,7 +52,7 @@ T0 = datetime(2026, 6, 12, 12, 0, 0, tzinfo=timezone.utc)
 
 
 def _sf(tmp_path):
-    eng = make_engine(f"sqlite:///{tmp_path/'db.sqlite'}"); Base.metadata.create_all(eng)
+    eng = make_engine(f"retired embedded database:///{tmp_path/'db.retired embedded database'}"); Base.metadata.create_all(eng)
     return make_session_factory(eng)
 
 

@@ -3,7 +3,7 @@ import os
 
 Mirrors the direct-call pattern used in test_embed_reference.py:
   handler(payload, {"conn": conn, "job_id": N})
-Uses a fresh SQLite DB per test (no shared state).
+Uses a fresh legacy database DB per test (no shared state).
 """
 from pathlib import Path
 

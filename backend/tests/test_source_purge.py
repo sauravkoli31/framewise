@@ -128,7 +128,7 @@ def test_purge_deletes_face_constraints(tmp_path):
     """Regression: purge must delete FaceConstraints touching the source's faces
     via a SELECT subquery, not a materialized face-id list. A large library has
     tens of thousands of faces, and `.in_(python_list)` binds one parameter each,
-    overflowing SQLite's limit ("too many SQL variables") — the bug this guards."""
+    overflowing legacy database's limit ("too many SQL variables") — the bug this guards."""
     data = tmp_path / "data"
     Session = _session(tmp_path)
     with Session() as s:

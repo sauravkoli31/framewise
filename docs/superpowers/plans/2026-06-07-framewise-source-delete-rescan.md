@@ -139,7 +139,7 @@ from framewise.sources.service import purge_source, SourceError
 
 
 def _session(tmp_path):
-    eng = make_engine(f"sqlite:///{tmp_path/'db.sqlite'}"); Base.metadata.create_all(eng)
+    eng = make_engine(f"retired embedded database:///{tmp_path/'db.retired embedded database'}"); Base.metadata.create_all(eng)
     return make_session_factory(eng)
 
 

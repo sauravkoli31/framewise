@@ -2,8 +2,7 @@
 
 Covers the guarded UPDATE (try_transition), the claim/release convenience
 helpers, and the cross-process race: of two concurrent initial claims for the
-same source, EXACTLY ONE wins. The race is exercised on SQLite (serialized
-single-writer) here; the same atomic UPDATE is what makes it correct on Postgres.
+same source, EXACTLY ONE wins under PostgreSQL concurrency.
 """
 import os
 import threading
@@ -177,11 +176,10 @@ def test_claim_rejects_event_with_no_legal_transition_from_idle(tmp_db_url):
 
 # --- (d) concurrency: exactly one initial claim wins -------------------------
 
-def test_concurrent_initial_claims_exactly_one_wins_sqlite(tmp_db_url):
+def test_concurrent_initial_claims_exactly_one_wins(tmp_db_url):
     """Two threads, two sessions, both attempt IDLE->REBUILD_PURGING on the same
-    source and COMMIT. Exactly one returns True. On SQLite the single-writer lock
-    serializes the two UPDATEs; the guard (status=:expected) makes the loser's
-    UPDATE match zero rows."""
+    source and COMMIT. Exactly one returns True; the guarded update makes the
+    loser's statement match zero rows."""
     eng, Session, sid = _setup(tmp_db_url)
     results: list[bool] = []
     lock = threading.Lock()

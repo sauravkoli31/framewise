@@ -170,7 +170,7 @@ File-overlap note: only Phase 0 touches `client.ts`/`models.ts`; Phase-1 tracks 
 
 ## 10. Open questions / assumptions
 
-- **Fuzzy video search** baseline is `LIKE` + prefix ranking (SQLite); true typo-tolerance (trigram) is optional and not required for acceptance.
+- **Fuzzy video search** baseline is `LIKE` + prefix ranking (retired embedded database); true typo-tolerance (trigram) is optional and not required for acceptance.
 - **Skip** is session-local (no persisted snooze) this round.
 - **Undo** keeps the current single-most-recent behavior; a multi-action undo stack is a stretch goal, not required.
 - Home's filter dropdowns/strip are optional; the **required** Home change is the search box + results-replace-feed.

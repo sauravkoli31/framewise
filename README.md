@@ -13,7 +13,7 @@ dark-mode web app — without uploading anything to the cloud.
 | **Backend API** | FastAPI app: REST + SSE, and serves the built SPA. | `:8000` | `framewise.api.app` |
 | **Worker** | Runs the processing pipeline: probe → thumbnail → sample frames → detect faces → cluster. | — (no port) | `framewise.worker` |
 | **ML service** *(optional)* | Stateless GPU inference. The worker offloads face detection/embedding to it instead of loading models itself. | `:8001` | `framewise.mlservice.app` |
-| **Database** | SQLite by default; Postgres to run multiple workers. | `:5432` (Postgres) | — |
+| **Database** | PostgreSQL 17 with pgvector and pg_trgm. | `:5432` | — |
 
 The API and worker share the same `framewise` package and the same configuration
 file (`backend/.env`). The worker does the heavy lifting; the API is read/serve.
@@ -23,7 +23,8 @@ file (`backend/.env`). The worker does the heavy lifting; the API is read/serve.
 - **Python 3.12+** and [**uv**](https://docs.astral.sh/uv/) (manages the backend venv)
 - **Node 20+** and **npm** (frontend)
 - **ffmpeg** on `PATH` (probing, thumbnails, frame sampling)
-- *Optional:* **Docker** (containerized run / Postgres), and an **NVIDIA GPU** for the ML service
+- **PostgreSQL 17** with **pgvector** and **pg_trgm**, or Docker for the bundled database
+- *Optional:* an **NVIDIA GPU** for the ML service
 
 ## Configuration
 
@@ -57,8 +58,8 @@ cd frontend && pnpm install
 
 ### 2. Database & migrations
 
-SQLite (default) needs no server. To use Postgres instead, start one (or use
-the bundled compose service) and set `FRAMEWISE_DATABASE_URL` in `backend/.env`:
+Start the bundled pgvector PostgreSQL service and set the required
+`FRAMEWISE_DATABASE_URL` in `backend/.env`:
 
 ```sh
 docker compose -f docker/docker-compose.yml up -d db   # optional: Postgres on :5432
@@ -149,7 +150,7 @@ make test-frontend    # vitest (frontend)
 ```
 
 See the `Makefile` for more targets (e2e, golden path, benchmarks). Database
-behavior and the dual SQLite/Postgres setup are covered in
+setup, extensions, backups, and tuning are covered in
 [docs/postgres.md](docs/postgres.md); ffmpeg hardware decode in
 [docs/hardware-acceleration.md](docs/hardware-acceleration.md); adding local
 folders and SMB/NAS shares as sources in
@@ -171,11 +172,13 @@ JPEG-over-HTTP path already used for video frames (bearer-token guarded). In
 that case the worker sends a re-encoded JPEG of the decoded image — the raw
 upload bytes are never forwarded.
 
-**Safe deployment requires loopback binding.** The API must be bound to
-`127.0.0.1` (the default). The `HostOriginGuard` middleware blocks
+**Safe direct deployment requires loopback binding.** The API must be bound to
+`127.0.0.1` (the default). A LAN deployment should keep the API on loopback
+behind an HTTPS reverse proxy restricted to the trusted LAN. The `HostOriginGuard` middleware blocks
 DNS-rebinding attacks and cross-origin mutations, but it is *not*
-authentication — there is no per-user login. Do not expose the API on a public
-or shared network interface.
+authentication — there is no per-user login. The bundled Windows configuration
+intentionally allows every device on the trusted LAN; never expose it to the
+public internet or an untrusted network.
 
 **Upload limits.** Only JPEG and PNG are accepted (magic-byte checked, not
 content-type). Uploads are capped at 15 MB; the cap is enforced by streaming,

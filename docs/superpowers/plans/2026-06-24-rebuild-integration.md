@@ -8,13 +8,13 @@
 
 **Architecture:** Port the branch feature file-by-file onto `feat/rebuild-on-master` (off current `master`), adapting to master's rewritten scan pipeline. Phases are additive backend infra first (no behavior change), the user-facing switch last.
 
-**Tech Stack:** FastAPI, SQLAlchemy + Alembic, pytest (backend); React + Vitest + MSW (frontend); Postgres (live) / SQLite (tests).
+**Tech Stack:** FastAPI, SQLAlchemy + Alembic, pytest (backend); React + Vitest + MSW (frontend); Postgres (live) / retired embedded database (tests).
 
 ## Global Constraints
 
 - **master + live data untouched until the final gated merge.** All code on `feat/rebuild-on-master`.
 - **No merge to master unless BOTH:** full backend + frontend suites green AND the clone dry-run shows zero unintended data loss. Else STOP and report.
-- Backend tests must NOT hit live PG — run from repo root or with `FRAMEWISE_DATABASE_URL` overridden to a scratch/SQLite DB (known `.env`-leak hazard).
+- Backend tests must NOT hit live PG — run from repo root or with `FRAMEWISE_DATABASE_URL` overridden to a scratch/retired embedded database DB (known `.env`-leak hazard).
 - Every new Alembic migration: fresh unique revision id, chained on master's current head; upgrade+downgrade tested. No duplicate revision ids; `alembic heads` == 1 at the end.
 - Source of code per task: `git show feat/rebuild-redesign:<path>`. Reference spec: `docs/superpowers/specs/2026-06-20-rebuild-redesign-design.md`.
 - No AI attribution in commit messages.
@@ -116,7 +116,7 @@
 
 - [ ] **Step 1: Run** `cd backend && alembic heads` → expect exactly ONE head; no "present more than once" warning. If not, fix `down_revision` chaining / rename the colliding revision id.
 - [ ] **Step 2:** Fix order-dependent alembic tests (`tests/test_alembic_upgrade.py`): use revision-anchored downgrades, not positional `-1`, so each migration's round-trip is independent of chain position. Keep BOTH master's (`person_references`) and the ported (`source_op_columns`, `sha_indexes`) tests.
-- [ ] **Step 3: Run** `python -m pytest backend/tests/test_alembic_upgrade.py -q` + a full `alembic upgrade head && alembic downgrade base && alembic upgrade head` round-trip on a scratch SQLite DB → PASS.
+- [ ] **Step 3: Run** `python -m pytest backend/tests/test_alembic_upgrade.py -q` + a full `alembic upgrade head && alembic downgrade base && alembic upgrade head` round-trip on a scratch retired embedded database DB → PASS.
 - [ ] **Step 4: Commit** `fix(alembic): single linear chain + revision-anchored round-trip tests`.
 
 ## Task 8: Validation gate (MANDATORY before merge)

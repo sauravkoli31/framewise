@@ -44,7 +44,7 @@ def _save_frame(data_dir, img: np.ndarray) -> str:
 
 
 def _make_db(tmp_path):
-    """Create an in-memory (file-backed) SQLite DB and return (engine, Session)."""
+    """Create an in-memory (file-backed) legacy database DB and return (engine, Session)."""
     eng = make_engine(os.environ["FRAMEWISE_DATABASE_URL"])
     Base.metadata.create_all(eng)
     return eng, make_session_factory(eng)

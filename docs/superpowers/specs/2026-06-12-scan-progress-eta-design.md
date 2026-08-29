@@ -40,7 +40,7 @@ Processing a source (scan → probe → frames → face detection → clustering
 A read-only progress layer:
 
 ```
-Worker (unchanged) ── writes Job/Video/DetectionFrame/Face rows ──► SQLite
+Worker (unchanged) ── writes Job/Video/DetectionFrame/Face rows ──► retired embedded database
                                                                        │
    build_progress_snapshot(session)  ◄─── reads Job timings + Video + DetectionFrame
                                                                        │

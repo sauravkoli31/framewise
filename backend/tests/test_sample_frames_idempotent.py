@@ -97,7 +97,7 @@ def test_rerun_clears_prior_faces_before_frames(tmp_path, monkeypatch):
     DETECT_FACES, so the video still carries the prior run's Face rows, and each
     Face.frame_id references a DetectionFrame row. Deleting DetectionFrame while
     those faces still point at it violates the faces.frame_id FK (enforced by
-    PRAGMA foreign_keys=ON), the txn rolls back, and the video is left FAILED.
+    PostgreSQL foreign-key enforcement), the txn rolls back, and the video is left FAILED.
     sample_frames_video must clear the video's Face rows first (as detect_faces
     does) so re-sampling succeeds and hands off to detection cleanly."""
     eng, Session = _setup(tmp_path)

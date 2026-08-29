@@ -136,7 +136,7 @@ def test_unknown_id_404(monkeypatch, tmp_path):
 def test_bad_id_404(monkeypatch, tmp_path):
     client, eng = _client(monkeypatch, tmp_path)
     try:
-        # An id outside SQLite's 64-bit INTEGER range can't resolve -> 404, not 500.
+        # An id outside legacy database's 64-bit INTEGER range can't resolve -> 404, not 500.
         r = client.get(f"/api/sources/{10**30}/rebuild")
         assert r.status_code == 404
     finally:

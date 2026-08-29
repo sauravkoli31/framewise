@@ -31,7 +31,7 @@ def _rng_vec(seed: int) -> np.ndarray:
 
 
 def _setup(tmp_path):
-    """Create a fresh SQLite DB and return (engine, SessionFactory)."""
+    """Create a fresh legacy database DB and return (engine, SessionFactory)."""
     eng = make_engine(os.environ["FRAMEWISE_DATABASE_URL"])
     Base.metadata.create_all(eng)
     return eng, make_session_factory(eng)

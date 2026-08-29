@@ -55,7 +55,7 @@ _BUSY_STATUSES = ("scanning", "deleting", "rebuild_purging", "rebuild_rescanning
 
 # Orphan-query batch size: ``orphan_shas`` binds its candidate set into a SQL
 # ``IN (...)``, so the candidate set MUST stay bounded (SQLAlchemy does not auto-chunk
-# ``.in_()``; stock SQLite caps bound variables at 999 / 32766). The on-disk sha set
+# ``.in_()``; stock legacy database caps bound variables at 999 / 32766). The on-disk sha set
 # can be tens of thousands of files, so we chunk it and union the orphan results per
 # batch. 500 is comfortably under the conservative 999 limit.
 _ORPHAN_BATCH = 500
@@ -160,7 +160,7 @@ def sweep_orphan_artifacts(
     # still referenced by any surviving row in any holder is excluded here. The
     # on-disk set may be tens of thousands of shas, so we CHUNK it: orphan_shas binds
     # its candidate set into one SQL IN (...) and requires a bounded set (SQLAlchemy
-    # does not auto-chunk .in_(); SQLite caps bound variables). We call orphan_shas
+    # does not auto-chunk .in_(); legacy database caps bound variables). We call orphan_shas
     # per batch and union the results — a sha referenced by a surviving row in ANY
     # batch is excluded from every batch's orphans (orphan-hood is computed against
     # the whole DB each call), so a cross-batch referenced sha is never returned.

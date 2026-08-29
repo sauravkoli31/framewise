@@ -8,7 +8,7 @@
   + embedding, unlinks REFERENCE/CROP artifacts ONLY when unreferenced, and
   clears the person cover when it pointed at the deleted ref's crop.
 
-DB is pinned to a fresh per-test SQLite via ``make_client`` (the dev .env points
+DB is pinned to a fresh per-test legacy database via ``make_client`` (the dev .env points
 at a live un-migrated Postgres).
 """
 import numpy as np

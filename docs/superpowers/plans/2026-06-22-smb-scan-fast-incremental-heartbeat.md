@@ -6,7 +6,7 @@
 
 **Architecture:** Three targeted changes — (1) replace `Path.rglob` with `os.scandir`-based DFS walk (no extra stat per entry, prunes junk dirs, skips unreadable subdirs without aborting); (2) add `renew_lease` to `queue.py` that heartbeats the job's `lease_until` via a self-committing fresh connection; (3) refactor `scan_source` to iterate lazily, commit progress incrementally every 60 s, and heartbeat the lease in the same loop — while preserving both existing data-loss guards (offline mount detection and mass-tombstone prevention).
 
-**Tech Stack:** Python 3.12, SQLAlchemy 2.x (Core `Connection` + ORM `Session`), SQLite (default) + PostgreSQL, `os.scandir`, `time.monotonic`, `pytest`, `uvx ruff`
+**Tech Stack:** Python 3.12, SQLAlchemy 2.x (Core `Connection` + ORM `Session`), retired embedded database (default) + PostgreSQL, `os.scandir`, `time.monotonic`, `pytest`, `uvx ruff`
 
 ## Global Constraints
 

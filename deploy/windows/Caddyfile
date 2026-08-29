@@ -1,0 +1,14 @@
+{
+	auto_https disable_redirects
+}
+
+https://192.168.100.130 {
+	tls internal
+	encode zstd gzip
+
+	reverse_proxy 127.0.0.1:8000 {
+		# Framewise's anti-DNS-rebinding guard intentionally accepts only a
+		# loopback Host. The public Origin is still validated by the API.
+		header_up Host localhost
+	}
+}

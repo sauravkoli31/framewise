@@ -43,7 +43,7 @@ def test_concurrent_claims_are_disjoint_under_skip_locked(pg_engine):
 
 def test_full_queue_lifecycle_on_postgres(pg_engine):
     # Every queue op must run on Postgres, not just claim_next. This guards the
-    # raw-SQL timestamp/param hazards that SQLite tolerates but PG does not:
+    # raw-SQL timestamp/param hazards that legacy database tolerates but PG does not:
     #   - reclaim_orphans periodic call (NULL :wid -> AmbiguousParameter)
     #   - fail()'s `finished_at = CASE WHEN ... THEN :ts` (text->timestamp in CASE)
     Session = make_session_factory(pg_engine)

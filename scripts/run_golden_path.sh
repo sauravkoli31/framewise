@@ -6,6 +6,8 @@
 set -euo pipefail
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
+: "${FRAMEWISE_E2E_DATABASE_URL:?Set this to a dedicated PostgreSQL test database URL}"
+export FRAMEWISE_DATABASE_URL="$FRAMEWISE_E2E_DATABASE_URL"
 
 # Fresh temp dirs so each run is deterministic and isolated from $REPO/data.
 FRAMEWISE_DATA_DIR="$(mktemp -d)"
@@ -33,8 +35,7 @@ echo "==> Running alembic migrations..."
   cd "$REPO/backend"
   # shellcheck disable=SC1091
   . .venv/bin/activate
-  FRAMEWISE_DATA_DIR="$FRAMEWISE_DATA_DIR" \
-    alembic -x "url=sqlite:///$FRAMEWISE_DATA_DIR/framewise.db" upgrade head
+  FRAMEWISE_DATA_DIR="$FRAMEWISE_DATA_DIR" alembic upgrade head
 )
 
 echo "==> Seeding golden library..."

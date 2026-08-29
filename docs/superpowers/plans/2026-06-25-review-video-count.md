@@ -78,7 +78,7 @@ def test_review_item_reports_distinct_video_count(monkeypatch, tmp_path):
 - [ ] **Step 2: Run the test**
 
 Run: `cd backend && . .venv/bin/activate && pytest tests/test_api_clusters.py::test_review_item_reports_distinct_video_count -q`
-Expected: PASS (characterizes the existing implementation). `tests/conftest.py` auto-redirects to a throwaway SQLite, so the live Postgres in `backend/.env` is never touched.
+Expected: PASS (characterizes the existing implementation). `tests/conftest.py` auto-redirects to a throwaway retired embedded database, so the live Postgres in `backend/.env` is never touched.
 
 If it FAILS asserting `videos`: the endpoint regressed — fix `faces.py` so the review item's `videos` is `COUNT(DISTINCT Face.video_id)` for the cluster, then re-run.
 

@@ -1,19 +1,18 @@
-# Running Framewise on PostgreSQL
+# PostgreSQL and pgvector
 
-SQLite stays the zero-setup default. To run the real deployment on Postgres
-(robust under heavy operations, supports concurrent workers):
+PostgreSQL 17 is Framewise's only database. The `vector` extension stores face
+embeddings and powers bounded HNSW candidate retrieval; `pg_trgm` accelerates
+filename and person-name searches. Startup rejects missing extensions or a
+schema revision other than the application head.
 
 ## 1. Start Postgres
 
     docker compose -f docker/docker-compose.yml up -d db
-    # or a standalone container:
-    # docker run -d --name framewise-pg -e POSTGRES_DB=framewise \
-    #   -e POSTGRES_USER=framewise -e POSTGRES_PASSWORD=framewise \
-    #   -p 5432:5432 -v framewise-pgdata:/var/lib/postgresql postgres:18
+    # or a standalone container using pgvector/pgvector:pg17
 
 ## 2. Point the app at it + migrate
 
-    export FRAMEWISE_DATABASE_URL="postgresql+psycopg://framewise:framewise@localhost:5432/framewise"
+    export FRAMEWISE_DATABASE_URL="postgresql+psycopg://framewise:change-me@localhost:5432/framewise"
     cd backend && .venv/bin/alembic upgrade head
 
 ## 3. Run backend + concurrent workers
@@ -24,7 +23,25 @@ SQLite stays the zero-setup default. To run the real deployment on Postgres
     # worker(s) — run N in parallel
     FRAMEWISE_WORKER_CONCURRENCY=4 .venv/bin/python -m framewise.worker
 
-`FRAMEWISE_WORKER_CONCURRENCY` defaults to 1 (back-compatible). On this Mac
-(12 cores), 4 is a good starting point — `sample_frames` is local-CPU-bound.
+`FRAMEWISE_WORKER_CONCURRENCY` defaults to 1. Four workers is a reasonable
+starting point on a 12-core host; monitor database connections, CPU, and I/O.
 
-To go back to SQLite, unset `FRAMEWISE_DATABASE_URL`.
+## Required extensions
+
+The baseline migration runs `CREATE EXTENSION IF NOT EXISTS vector` and
+`CREATE EXTENSION IF NOT EXISTS pg_trgm`. The database role running migrations
+must be allowed to install them. Runtime roles only need normal application
+schema privileges.
+
+## Reference-search tuning
+
+`FRAMEWISE_REFERENCE_CANDIDATE_LIMIT` defaults to `50000`. pgvector HNSW
+retrieves at most that many eligible face candidates; existing NumPy code then
+recomputes exact cosine scores before folding and ranking video results.
+
+## Backup
+
+Back up both PostgreSQL and the artifact directory. Use `pg_dump -Fc framewise`
+for logical database backups, and copy the configured `FRAMEWISE_DATA_DIR` with
+the services stopped or using a filesystem snapshot. Restore both from the same
+backup point so database artifact references remain consistent.

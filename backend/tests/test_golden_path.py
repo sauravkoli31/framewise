@@ -27,7 +27,7 @@ def _drain(eng, limit=3000):
 
 
 def test_golden_path_scan_cluster_name_filter(tmp_path, face_clip, monkeypatch):
-    # The in-process worker and the API must share ONE sqlite file. The worker
+    # The in-process worker and the API must share ONE legacy database file. The worker
     # builds its engine directly; the API builds it from FRAMEWISE_DATA_DIR. Point
     # both at <data>/framewise.db.
     data = tmp_path / "data"

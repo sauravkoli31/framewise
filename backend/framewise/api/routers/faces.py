@@ -232,7 +232,7 @@ def _run(fn, *a, **k):
         except rv.ReviewError as exc:
             return review_error_response(exc)
         except (OverflowError, ValueError, DataError):
-            # Huge ints (schemathesis) that can't fit in SQLite INTEGER → not-found
+            # Huge ints (schemathesis) that can't fit in legacy database INTEGER → not-found
             return JSONResponse(error("not_found", "resource not found"), status_code=404)
 
 

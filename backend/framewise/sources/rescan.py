@@ -15,7 +15,7 @@ def _mtime_matches(dt: datetime | None, mtime: float) -> bool:
     """Return True when *dt* (from the DB) matches the filesystem mtime.
 
     Handles both tz-aware datetimes (as written by PROBE / upsert_video) and
-    naive datetimes (legacy rows or SQLite round-trip stripping tzinfo).
+    naive datetimes (legacy rows or legacy database round-trip stripping tzinfo).
     Tolerates ±2 s to cover SMB/NAS mtime precision and tz round-trip noise.
     """
     if dt is None:

@@ -157,7 +157,7 @@ def test_idempotent_second_run_is_noop(tmp_path):
 def test_merge_loser_holding_reference_does_not_crash(tmp_path):
     """Regression (issue #3): the LOSING person may own a PersonReference row while
     having zero confirmed clusters (attach_reference allows cluster_ids=[]). Under
-    PRAGMA foreign_keys=ON the person delete would raise an FK IntegrityError and
+    PostgreSQL foreign-key enforcement the person delete would raise an FK IntegrityError and
     roll back the whole recluster txn — deterministically failing every future
     RECLUSTER job. The merge must complete and re-home the reference onto the
     survivor (the merged identity)."""

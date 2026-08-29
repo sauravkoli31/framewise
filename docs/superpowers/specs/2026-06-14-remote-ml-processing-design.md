@@ -11,7 +11,7 @@ deferral below is superseded for embedding; sections updated inline are marked *
 
 Let an operator run Framewise's ML processing either on the same host (today's
 behavior) or on a separate, higher-spec GPU machine. The application backend
-(API), the job worker, the SQLite DB, the artifact store, and the frontend run
+(API), the job worker, the retired embedded database DB, the artifact store, and the frontend run
 on a low-spec host; only the GPU-bound face inference is offloaded to a remote
 Docker service the backend talks to over HTTP.
 
@@ -23,13 +23,13 @@ var supplies the bootstrap default for headless/Docker deploys.
 The processing pipeline is `SCAN → PROBE → THUMBNAIL → SAMPLE_FRAMES →
 DETECT_FACES → RECLUSTER`. Of these, **only `DETECT_FACES` is GPU-bound**
 (InsightFace `buffalo_l`: RetinaFace detect + ArcFace embed). ffmpeg frame
-extraction, SQLite, online assignment, and clustering are CPU-light and stay
+extraction, retired embedded database, online assignment, and clustering are CPU-light and stay
 local. The natural offload boundary is therefore the **face-inference call**,
 not the whole worker.
 
 This avoids re-architecting the data layer. The whole system today shares a
-local SQLite DB (WAL) and a content-addressed artifact store on one filesystem;
-moving the *worker* remote would force SQLite → Postgres and the artifact store
+local retired embedded database DB (WAL) and a content-addressed artifact store on one filesystem;
+moving the *worker* remote would force retired embedded database → Postgres and the artifact store
 → shared/object storage. Offloading only inference keeps the DB, storage,
 ffmpeg, and clustering exactly where they are.
 
@@ -48,7 +48,7 @@ remote call is a stateless synchronous RPC behind this queue.
 A broker would add a stateful service to run/secure on the low-spec host to
 decouple two processes that already share a database — net negative. The future
 scaling path, if ever needed, is multiple `worker` processes against the same
-queue (SQLite → Postgres if required), not a broker.
+queue (retired embedded database → Postgres if required), not a broker.
 
 ## Architecture
 
@@ -142,7 +142,7 @@ survives restart.
   single-user) and **redacted** in all API responses (`token_set: true`, never
   the value).
 - **Propagation:** the worker calls `resolve_ml_config` at the top of each loop
-  iteration (a trivial SQLite read). Toggling in the UI writes the rows; the
+  iteration (a trivial retired embedded database read). Toggling in the UI writes the rows; the
   worker picks them up within one loop (~0.5s). No restart.
 
 ### Auth & transport (trust model)
@@ -313,7 +313,7 @@ cadence):
 - True GPU batch-inference for **detection** (RetinaFace stays per-frame).
   *(amended 2026-06-15: tensor-batched **embedding** is now in scope and delivered by
   `2026-06-15-batched-face-embedding-design.md`.)*
-- Multiple GPU workers / fleet fan-out (would revisit SQLite → Postgres).
+- Multiple GPU workers / fleet fan-out (would revisit retired embedded database → Postgres).
 - A broker (Kafka/MQTT) — explicitly rejected above.
 - Auto-fallback to the local model on remote failure — rejected in favor of
   pause-the-queue.

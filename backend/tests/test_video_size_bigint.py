@@ -7,7 +7,7 @@ from framewise.db.models import Base, Source, Video
 PG = os.environ.get("FRAMEWISE_TEST_DATABASE_URL")
 
 
-@pytest.mark.skipif(not PG, reason="no Postgres test URL (Integer is 64-bit on SQLite anyway)")
+@pytest.mark.skipif(not PG, reason="no Postgres test URL (Integer is 64-bit on legacy database anyway)")
 def test_video_size_above_int32_roundtrips_on_postgres():
     # Regression: a >2GB file size (bytes) exceeds Postgres INT4 (~2.15e9). The
     # size column must be BIGINT; before the fix this raised NumericValueOutOfRange.

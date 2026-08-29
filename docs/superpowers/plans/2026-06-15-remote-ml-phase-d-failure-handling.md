@@ -39,7 +39,7 @@ from framewise.jobs import queue as q
 
 
 def _engine(tmp_path):
-    eng = make_engine(f"sqlite:///{tmp_path / 'db.sqlite'}")
+    eng = make_engine(f"retired embedded database:///{tmp_path / 'db.retired embedded database'}")
     Base.metadata.create_all(eng)
     return eng
 
@@ -148,7 +148,7 @@ from framewise.media.handlers import _video_txn
 
 
 def _video(tmp_path):
-    eng = make_engine(f"sqlite:///{tmp_path / 'db.sqlite'}")
+    eng = make_engine(f"retired embedded database:///{tmp_path / 'db.retired embedded database'}")
     Base.metadata.create_all(eng)
     Session = make_session_factory(eng)
     with Session() as s:
@@ -363,7 +363,7 @@ from framewise.worker.registry import HANDLERS
 
 
 def _engine(tmp_path):
-    eng = make_engine(f"sqlite:///{tmp_path / 'db.sqlite'}")
+    eng = make_engine(f"retired embedded database:///{tmp_path / 'db.retired embedded database'}")
     Base.metadata.create_all(eng)
     return eng
 

@@ -725,7 +725,7 @@ Results print as a table and are written to results/keyframe_validation.json.
 """
 import argparse
 import json
-import sqlite3
+import retired embedded database3
 import time
 from pathlib import Path
 
@@ -755,7 +755,7 @@ def within_video_cluster_count(mat: np.ndarray) -> int:
 def _baseline_rows(db: Path, sample: int, seed: int):
     """Return [(video_id, abs_path, duration, baseline_face_count)] for a
     deterministic sample of videos that have at least one baseline face."""
-    con = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+    con = retired embedded database3.connect(f"file:{db}?mode=ro", uri=True)
     try:
         rows = con.execute(
             "SELECT v.id, v.abs_path, v.duration, COUNT(f.id) AS nfaces "
@@ -770,7 +770,7 @@ def _baseline_rows(db: Path, sample: int, seed: int):
 
 
 def _baseline_embeddings(db: Path, video_id: int) -> np.ndarray:
-    con = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+    con = retired embedded database3.connect(f"file:{db}?mode=ro", uri=True)
     try:
         blobs = con.execute(
             "SELECT embedding FROM faces WHERE video_id = ?", (video_id,)).fetchall()

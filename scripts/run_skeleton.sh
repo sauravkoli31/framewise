@@ -4,6 +4,8 @@
 set -euo pipefail
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
+: "${FRAMEWISE_E2E_DATABASE_URL:?Set this to a dedicated PostgreSQL test database URL}"
+export FRAMEWISE_DATABASE_URL="$FRAMEWISE_E2E_DATABASE_URL"
 export FRAMEWISE_DATA_DIR="$REPO/data"
 
 # A free ephemeral port — NEVER a fixed one. A fixed port (e.g. 8000) silently
@@ -27,8 +29,7 @@ echo "==> Running alembic migrations..."
   cd "$REPO/backend"
   # shellcheck disable=SC1091
   . .venv/bin/activate
-  FRAMEWISE_DATA_DIR="$FRAMEWISE_DATA_DIR" \
-    alembic -x "url=sqlite:///$FRAMEWISE_DATA_DIR/framewise.db" upgrade head
+  FRAMEWISE_DATA_DIR="$FRAMEWISE_DATA_DIR" alembic upgrade head
 )
 
 # ── 3. Start the worker ───────────────────────────────────────────────────────

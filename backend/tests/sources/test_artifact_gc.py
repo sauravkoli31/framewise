@@ -242,7 +242,7 @@ def test_cap_respected(tmp_path):
 def test_orphan_query_chunked_over_large_candidate_set(tmp_path):
     """FIX 1: a kind dir with more on-disk shas than one orphan-query batch must be
     swept by CHUNKING the candidate set into per-batch orphan_shas calls (never one
-    giant IN-bind that overflows SQLite's variable limit). The referenced sha (kept
+    giant IN-bind that overflows legacy database's variable limit). The referenced sha (kept
     alive by a surviving Face row) is NEVER returned/unlinked even though it lives in
     a *different* batch from most orphans, and orphans across batches ARE reclaimed.
     """

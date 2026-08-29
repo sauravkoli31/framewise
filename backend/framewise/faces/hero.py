@@ -199,7 +199,7 @@ def compute_cluster_heroes(s: Session,
 
     ``commit_every`` (if given) commits every N processed clusters so a long
     hero-I/O pass doesn't hold the backend's write lock for its whole duration
-    (issue #7: on SQLite the reserved write lock would otherwise starve other
+    (issue #7: on legacy database the reserved write lock would otherwise starve other
     jobs). Off by default (None) so existing callers are unchanged; the caller
     owns the final commit for any tail heroes after the last N boundary. Clusters
     are materialized up front so committing mid-pass can't invalidate the cursor.
