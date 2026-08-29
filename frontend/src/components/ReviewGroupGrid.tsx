@@ -1,5 +1,6 @@
 import { Check } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { ClusterReviewItem } from "../lib/api/models";
 import { CandidateTile } from "./CandidateTile";
@@ -19,6 +20,10 @@ export interface ReviewGroupGridProps {
   selectable?: boolean;
   selectedIds?: Set<number>;
   onToggleSelect?: (clusterId: number) => void;
+  hasMore?: boolean;
+  loadingMore?: boolean;
+  loadError?: boolean;
+  onLoadMore?: () => void;
 }
 
 /**
@@ -45,6 +50,10 @@ export function ReviewGroupGrid({
   selectable,
   selectedIds,
   onToggleSelect,
+  hasMore,
+  loadingMore,
+  loadError,
+  onLoadMore,
 }: ReviewGroupGridProps) {
   return (
     <div data-testid="review-grid">
@@ -55,6 +64,7 @@ export function ReviewGroupGrid({
         aspect={3 / 4}
         gap={12}
         window
+        onEndReached={hasMore && !loadingMore ? onLoadMore : undefined}
         renderItem={(it) => (
           <ReviewGroupTile
             key={it.cluster_id}
@@ -67,6 +77,20 @@ export function ReviewGroupGrid({
           />
         )}
       />
+      {loadingMore && <p role="status">Loading more groups…</p>}
+      {loadError && (
+        <div role="alert">
+          <span>Couldn’t load more groups.</span>{" "}
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={onLoadMore}
+          >
+            Retry
+          </Button>
+        </div>
+      )}
     </div>
   );
 }

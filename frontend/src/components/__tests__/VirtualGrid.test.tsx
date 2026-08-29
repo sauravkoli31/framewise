@@ -1,6 +1,38 @@
-import { render, screen } from "@testing-library/react";
-import { afterEach, beforeEach } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, vi } from "vitest";
+import type { ClusterReviewItem } from "@/lib/api/models";
+import { ReviewGroupGrid } from "../ReviewGroupGrid";
 import { VirtualGrid } from "../VirtualGrid";
+
+const virtualizerState = vi.hoisted(() => ({
+  exposeLastRow: false,
+}));
+
+vi.mock("@tanstack/react-virtual", () => {
+  const virtualizer = ({
+    count,
+    scrollMargin = 0,
+  }: {
+    count: number;
+    scrollMargin?: number;
+  }) => ({
+    getVirtualItems: () =>
+      virtualizerState.exposeLastRow && count > 0
+        ? [{ key: count - 1, index: count - 1, start: (count - 1) * 100 }]
+        : [],
+    getTotalSize: () => count * 100,
+    measure: () => {},
+    options: { scrollMargin },
+  });
+  return {
+    useVirtualizer: virtualizer,
+    useWindowVirtualizer: virtualizer,
+  };
+});
+
+afterEach(() => {
+  virtualizerState.exposeLastRow = false;
+});
 
 test("renders rendered items via renderItem (windowed)", () => {
   const items = Array.from({ length: 50 }, (_, i) => i);
@@ -42,6 +74,73 @@ test("falls back to the columns prop when minColWidth measurement is unavailable
     />,
   );
   expect(screen.getAllByTestId("cell").length).toBeGreaterThan(0);
+});
+
+test("notifies once for each item count when the window range reaches the last row", () => {
+  virtualizerState.exposeLastRow = true;
+  const onEndReached = vi.fn();
+  const items = Array.from({ length: 50 }, (_, i) => i);
+  const renderGrid = (gridItems: number[]) => (
+    <VirtualGrid
+      items={gridItems}
+      columns={1}
+      rowHeight={100}
+      window
+      onEndReached={onEndReached}
+      renderItem={(n) => <div>{n}</div>}
+    />
+  );
+
+  const { rerender } = render(renderGrid(items));
+
+  expect(onEndReached).toHaveBeenCalledTimes(1);
+  rerender(renderGrid(items));
+  expect(onEndReached).toHaveBeenCalledTimes(1);
+  rerender(renderGrid([...items, 51]));
+  expect(onEndReached).toHaveBeenCalledTimes(2);
+});
+
+test("does not notify from the jsdom render-all fallback", () => {
+  const onEndReached = vi.fn();
+  render(
+    <VirtualGrid
+      items={[1, 2, 3, 4]}
+      columns={1}
+      rowHeight={100}
+      window
+      onEndReached={onEndReached}
+      renderItem={(n) => <div>{n}</div>}
+    />,
+  );
+
+  expect(onEndReached).not.toHaveBeenCalled();
+});
+
+test("shows paging status and retries a failed group load", () => {
+  const onLoadMore = vi.fn();
+  const item: ClusterReviewItem = {
+    cluster_id: 1,
+    version: 1,
+    size: 1,
+    status: "unreviewed",
+    sample_crops: [],
+    hero_sha: null,
+    videos: 1,
+  };
+  render(
+    <ReviewGroupGrid
+      items={[item]}
+      onOpen={() => {}}
+      hasMore
+      loadingMore
+      loadError
+      onLoadMore={onLoadMore}
+    />,
+  );
+
+  expect(screen.getByRole("status")).toHaveTextContent(/loading more/i);
+  fireEvent.click(screen.getByRole("button", { name: /retry/i }));
+  expect(onLoadMore).toHaveBeenCalledTimes(1);
 });
 
 // --- Tests for measured-width / window mode --------------------------------
