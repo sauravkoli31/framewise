@@ -26,13 +26,13 @@ import {
 } from "../hooks/queries/review";
 import { useIdentityMutation } from "../hooks/useIdentityMutation";
 import { useTileSize } from "../hooks/useTileSize";
-import { ApiError, bulkAssignClusters } from "../lib/api/client";
-import { pageCount, pageSlice } from "../lib/pagination";
 import {
-  mostLikelySimilar,
+  ApiError,
+  bulkAssignClusters,
   type ReviewSort,
-  sortReviewItems,
-} from "../lib/reviewSort";
+} from "../lib/api/client";
+import { pageCount, pageSlice } from "../lib/pagination";
+import { mostLikelySimilar } from "../lib/reviewSort";
 import { useRecentActions } from "../state/RecentActionsContext";
 
 type ToastState = { message: string; token?: string };
@@ -65,6 +65,8 @@ export function Review() {
   const [selectedGroups, setSelectedGroups] = useState<Set<number>>(new Set());
   /** Landing sort (general review only): biggest groups vs. closest person match. */
   const [reviewSort, setReviewSort] = useState<ReviewSort>("largest");
+  const [selectingAll, setSelectingAll] = useState(false);
+  const [selectAllError, setSelectAllError] = useState(false);
 
   const [searchParams] = useSearchParams();
   const personParam = searchParams.get("person");
@@ -73,31 +75,53 @@ export function Review() {
       ? Number(personParam)
       : undefined;
 
-  // --- Queue: load the WHOLE backlog so the grid shows every untagged group
-  // and prev/next inside the expanded view is a local pointer move.
-  // The person-filtered queue arrives already sorted by match score (server);
-  // the general queue is size-desc and re-sortable client-side by `reviewSort`.
-  const {
-    items: rawItems,
-    total,
-    isLoading: queueLoading,
-  } = useReviewQueue({ person: personId });
-  const items = useMemo(
-    () => (personId != null ? rawItems : sortReviewItems(rawItems, reviewSort)),
-    [rawItems, personId, reviewSort],
-  );
+  // General review keeps separately ordered server queues so each cursor stays
+  // globally ordered. The match queue also supplies the bounded Fast Confirm
+  // lane; a person-filtered queue replaces both while its filter is active.
+  const largestQueue = useReviewQueue({
+    sort: "largest",
+    enabled: personId == null,
+  });
+  const matchQueue = useReviewQueue({
+    sort: "match",
+    enabled: personId == null,
+  });
+  const personQueue = useReviewQueue({
+    person: personId,
+    enabled: personId != null,
+  });
+  const queueIdentity = personId != null ? `person:${personId}` : reviewSort;
+  const activeQueue =
+    personId != null
+      ? personQueue
+      : reviewSort === "match"
+        ? matchQueue
+        : largestQueue;
+  const { items, total, isLoading: queueLoading } = activeQueue;
 
-  // "Most likely similar" band (general review only): the high-confidence
-  // groups are lifted into the band, leaving the rest in the grid below.
+  // Pointer state belongs to one ordered queue. Ordinary sort/person changes
+  // reset it; Fast Confirm updates this ref before switching queues so its
+  // already-loaded match row can open without being reset.
+  const queueIdentityRef = useRef(queueIdentity);
+  if (queueIdentityRef.current !== queueIdentity) {
+    queueIdentityRef.current = queueIdentity;
+    if (pointer !== 0) setPointer(0);
+    if (expanded) setExpanded(false);
+  }
+
+  // Fast Confirm is intentionally bounded to the first globally ranked match
+  // page. Its rows are removed from whichever general queue backs the grid.
   const similarItems = useMemo(
-    () => (personId == null ? mostLikelySimilar(items) : []),
-    [personId, items],
+    () =>
+      personId == null ? mostLikelySimilar(matchQueue.firstPageItems) : [],
+    [personId, matchQueue.firstPageItems],
   );
   const gridItems = useMemo(() => {
+    if (personId != null) return items;
     if (similarItems.length === 0) return items;
     const banded = new Set(similarItems.map((it) => it.cluster_id));
     return items.filter((it) => !banded.has(it.cluster_id));
-  }, [items, similarItems]);
+  }, [personId, items, similarItems]);
 
   // Clamp the pointer whenever the queue shrinks (server actions remove items)
   // — render-phase adjustment, not an effect.
@@ -318,6 +342,7 @@ export function Review() {
   });
 
   const toggleGroup = useCallback((id: number) => {
+    setSelectAllError(false);
     setSelectedGroups((s) => {
       const n = new Set(s);
       if (n.has(id)) n.delete(id);
@@ -325,11 +350,25 @@ export function Review() {
       return n;
     });
   }, []);
-  const clearGroups = useCallback(() => setSelectedGroups(new Set()), []);
-  const selectAllGroups = useCallback(
-    () => setSelectedGroups(new Set(items.map((it) => it.cluster_id))),
-    [items],
-  );
+  const clearGroups = useCallback(() => {
+    setSelectAllError(false);
+    setSelectedGroups(new Set());
+  }, []);
+  const selectAllGroups = useCallback(async () => {
+    const identity = queueIdentity;
+    setSelectingAll(true);
+    setSelectAllError(false);
+    try {
+      const allItems = await activeQueue.loadAll();
+      if (queueIdentityRef.current === identity) {
+        setSelectedGroups(new Set(allItems.map((item) => item.cluster_id)));
+      }
+    } catch {
+      if (queueIdentityRef.current === identity) setSelectAllError(true);
+    } finally {
+      setSelectingAll(false);
+    }
+  }, [activeQueue.loadAll, queueIdentity]);
   const bulkName = useCallback(() => {
     if (personId == null || selectedGroupItems.length === 0) return;
     bulkMut.mutate({
@@ -358,12 +397,10 @@ export function Review() {
     napMut.isPending ||
     undoMut.isPending ||
     bulkMut.isPending ||
-    fastMut.isPending;
+    fastMut.isPending ||
+    selectingAll;
 
-  // --- Navigation (client-side) ---------------------------------------------
-  // prev/next are intentional moves inside the expanded view, so they advance
-  // `cidRef` to the target group — keeping us expanded across the cid change
-  // (the cid-change guard only collapses when the queue removes a group).
+  // --- Navigation over incrementally loaded server pages --------------------
   const goPrev = useCallback(
     () =>
       setPointer((p) => {
@@ -373,21 +410,25 @@ export function Review() {
       }),
     [items],
   );
-  const goNext = useCallback(
-    () =>
-      setPointer((p) => {
-        const next = Math.min(items.length - 1, p + 1);
-        cidRef.current = items[next]?.cluster_id ?? cidRef.current;
-        return next;
-      }),
-    [items],
-  );
+  const advance = useCallback(async () => {
+    const nextIndex = safePointer + 1;
+    let successor = items[nextIndex];
+    if (!successor) {
+      if (!activeQueue.hasNextPage || activeQueue.isFetchingNextPage) return;
+      const loadedItems = await activeQueue.fetchNextPage();
+      successor = loadedItems[nextIndex];
+    }
+    if (!successor) return;
+    cidRef.current = successor.cluster_id;
+    setPointer(nextIndex);
+  }, [activeQueue, items, safePointer]);
+  const goNext = useCallback(() => void advance(), [advance]);
   const skip = useCallback(() => {
     if (!current) return;
     setSkipSet((s) => new Set(s).add(current.cluster_id));
     setExpanded(false);
-    setPointer((p) => Math.min(items.length - 1, p + 1));
-  }, [current, items.length]);
+    void advance();
+  }, [current, advance]);
 
   // Open a tile: point at that cluster and expand. We advance `cidRef` in the
   // same tick so the cid-change guard above (which collapses on cid change)
@@ -407,6 +448,31 @@ export function Review() {
     },
     [items],
   );
+
+  const openFastGroup = useCallback(
+    (clusterId: number) => {
+      const idx = matchQueue.items.findIndex(
+        (item) => item.cluster_id === clusterId,
+      );
+      if (idx < 0) return;
+      setSkipSet((s) => {
+        const next = new Set(s);
+        next.delete(clusterId);
+        return next;
+      });
+      queueIdentityRef.current = "match";
+      cidRef.current = clusterId;
+      setReviewSort("match");
+      setPointer(idx);
+      setExpanded(true);
+    },
+    [matchQueue.items],
+  );
+
+  const loadMore = useCallback(() => {
+    if (!activeQueue.hasNextPage || activeQueue.isFetchingNextPage) return;
+    void activeQueue.fetchNextPage();
+  }, [activeQueue]);
 
   const sameAsLast = useCallback(() => {
     if (!current || !lastNamed) return;
@@ -508,6 +574,9 @@ export function Review() {
     sameAsLast,
   ]);
 
+  const undoToken = toast?.token;
+  const undoToast = undoToken ? () => undoMut.mutate(undoToken) : undefined;
+
   // --- Render ---------------------------------------------------------------
   if (queueLoading) return <div className="opacity-60">Loading…</div>;
 
@@ -524,9 +593,7 @@ export function Review() {
         {toast && (
           <Toast
             message={toast.message}
-            onUndo={
-              toast.token ? () => undoMut.mutate(toast.token!) : undefined
-            }
+            onUndo={undoToast}
             onDismiss={() => setToast(null)}
           />
         )}
@@ -613,7 +680,7 @@ export function Review() {
             <FastMatchLane
               items={similarItems}
               onConfirm={(item) => fastMut.mutateAsync(item)}
-              onOpen={openGroup}
+              onOpen={openFastGroup}
             />
           )}
 
@@ -624,6 +691,10 @@ export function Review() {
             selectable={personId != null}
             selectedIds={selectedGroups}
             onToggleSelect={toggleGroup}
+            hasMore={activeQueue.hasNextPage}
+            loadingMore={activeQueue.isFetchingNextPage}
+            loadError={activeQueue.isFetchNextPageError}
+            onLoadMore={loadMore}
           />
 
           {/* Person-filter bulk-name bar: pick the groups that really are this
@@ -638,11 +709,26 @@ export function Review() {
                   ? `${selectedGroupItems.length} group${selectedGroupItems.length === 1 ? "" : "s"} selected`
                   : `Select the groups that are ${personName ?? "this person"}.`}
               </span>
+              {selectingAll && <span role="status">Loading all groups…</span>}
+              {selectAllError && (
+                <div role="alert" className="text-sm text-destructive">
+                  Couldn’t select all groups.{" "}
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => void selectAllGroups()}
+                    disabled={busy}
+                  >
+                    Retry
+                  </Button>
+                </div>
+              )}
               <div className="ml-auto flex items-center gap-2">
                 <Button
                   variant="ghost"
                   size="sm"
-                  onClick={selectAllGroups}
+                  onClick={() => void selectAllGroups()}
                   disabled={busy}
                 >
                   Select all
@@ -684,14 +770,31 @@ export function Review() {
                 position={safePointer + 1}
                 total={total}
                 canPrev={safePointer > 0}
-                canNext={safePointer < items.length - 1}
+                canNext={
+                  safePointer < items.length - 1 || activeQueue.hasNextPage
+                }
                 onPrev={goPrev}
                 onNext={goNext}
                 skipped={skippedItems}
                 onJump={openGroup}
-                disabled={busy}
+                disabled={busy || activeQueue.isFetchingNextPage}
               />
             </div>
+
+            {activeQueue.isFetchNextPageError && (
+              <div role="alert">
+                <span>Couldn’t load more groups.</span>{" "}
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={goNext}
+                  disabled={activeQueue.isFetchingNextPage}
+                >
+                  Retry
+                </Button>
+              </div>
+            )}
 
             <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_clamp(260px,24vw,340px)]">
               {/* Main column: face grid + "Seen in" videos, each paginated. */}
@@ -793,7 +896,7 @@ export function Review() {
       {toast && (
         <Toast
           message={toast.message}
-          onUndo={toast.token ? () => undoMut.mutate(toast.token!) : undefined}
+          onUndo={undoToast}
           onDismiss={() => setToast(null)}
         />
       )}

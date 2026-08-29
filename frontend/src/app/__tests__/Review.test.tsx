@@ -12,11 +12,55 @@ import {
   MemoryRouter,
   RouterProvider,
 } from "react-router-dom";
+import { afterEach, vi } from "vitest";
 import { Toaster } from "@/components/ui/sonner";
 import { server } from "../../mocks/server";
 import { RecentActionsProvider } from "../../state/RecentActionsContext";
 import { ThemeProvider } from "../../theme/ThemeProvider";
 import { Review } from "../Review";
+
+const virtualizerState = vi.hoisted(() => ({
+  exposeLastRow: false,
+  blockEndRange: false,
+}));
+
+vi.mock("@tanstack/react-virtual", () => {
+  const virtualizer = ({
+    count,
+    scrollMargin = 0,
+  }: {
+    count: number;
+    scrollMargin?: number;
+  }) => ({
+    getVirtualItems: () => {
+      if (virtualizerState.exposeLastRow && count > 0) {
+        return [{ key: count - 1, index: count - 1, start: (count - 1) * 100 }];
+      }
+      // Keep the first row rendered while presenting an end marker below the
+      // valid range. This lets boundary-navigation tests open their sole row
+      // without synthesizing a grid-end request in jsdom.
+      if (virtualizerState.blockEndRange && count > 0) {
+        return [
+          { key: 0, index: 0, start: 0 },
+          { key: -2, index: -2, start: -200 },
+        ];
+      }
+      return [];
+    },
+    getTotalSize: () => count * 100,
+    measure: () => {},
+    options: { scrollMargin },
+  });
+  return {
+    useVirtualizer: virtualizer,
+    useWindowVirtualizer: virtualizer,
+  };
+});
+
+afterEach(() => {
+  virtualizerState.exposeLastRow = false;
+  virtualizerState.blockEndRange = false;
+});
 
 function renderReview(initial = "/") {
   const client = new QueryClient({
@@ -25,7 +69,7 @@ function renderReview(initial = "/") {
   // Toaster must be mounted so sonner's portal is present in the DOM;
   // without it, toast text and Undo buttons are invisible to queries.
   // ThemeProvider is required because Toaster now calls useTheme().
-  return render(
+  const view = () => (
     <MemoryRouter initialEntries={[initial]}>
       <ThemeProvider>
         <QueryClientProvider client={client}>
@@ -35,8 +79,13 @@ function renderReview(initial = "/") {
           </RecentActionsProvider>
         </QueryClientProvider>
       </ThemeProvider>
-    </MemoryRouter>,
+    </MemoryRouter>
   );
+  const result = render(view());
+  return {
+    ...result,
+    rerenderReview: () => result.rerender(view()),
+  };
 }
 
 /** Open the first grid tile to expand into the full review screen. */
@@ -78,6 +127,332 @@ function queueOf(
     }),
   );
 }
+
+function reviewItem(id: number, suggestions: unknown[] = []) {
+  return {
+    cluster_id: id,
+    version: 1,
+    size: 5,
+    faces: 5,
+    status: "unreviewed",
+    sample_crops: [],
+    hero_sha: SHA,
+    videos: 1,
+    suggestions,
+  };
+}
+
+test("landing loads one largest page until the grid reaches its loaded end", async () => {
+  virtualizerState.blockEndRange = true;
+  const largestCursors: Array<string | null> = [];
+  server.use(
+    http.get("/api/clusters/review", ({ request }) => {
+      const url = new URL(request.url);
+      const sort = url.searchParams.get("sort");
+      const cursor = url.searchParams.get("cursor");
+      if (sort === "match") {
+        return HttpResponse.json({
+          ok: true,
+          data: { items: [], next_cursor: null, total: 2 },
+        });
+      }
+      largestCursors.push(cursor);
+      return HttpResponse.json({
+        ok: true,
+        data: {
+          items: [reviewItem(cursor ? 2 : 1)],
+          next_cursor: cursor ? null : "p2",
+          total: 2,
+        },
+      });
+    }),
+  );
+
+  const view = renderReview();
+  await screen.findByTestId("review-grid");
+  await waitFor(() => expect(largestCursors).toEqual([null]));
+
+  virtualizerState.blockEndRange = false;
+  virtualizerState.exposeLastRow = true;
+  view.rerenderReview();
+  await waitFor(() => expect(largestCursors).toEqual([null, "p2"]));
+});
+
+test("general sorts and person filters use isolated server queues", async () => {
+  const urls: URL[] = [];
+  server.use(
+    http.get("/api/clusters/review", ({ request }) => {
+      urls.push(new URL(request.url));
+      return HttpResponse.json({
+        ok: true,
+        data: { items: [reviewItem(1)], next_cursor: null, total: 1 },
+      });
+    }),
+  );
+
+  renderReview();
+  await screen.findByTestId("review-grid");
+  fireEvent.click(screen.getByRole("button", { name: /best match/i }));
+  await waitFor(() =>
+    expect(urls.some((url) => url.searchParams.get("sort") === "match")).toBe(
+      true,
+    ),
+  );
+
+  urls.length = 0;
+  renderReview("/review?person=7");
+  await waitFor(() => expect(urls.length).toBe(1));
+  expect(urls[0].searchParams.get("suggested_person")).toBe("7");
+  expect(urls[0].searchParams.has("sort")).toBe(false);
+});
+
+test("Fast Confirm evidence switches to the loaded match queue without draining largest", async () => {
+  virtualizerState.blockEndRange = true;
+  const largestCursors: Array<string | null> = [];
+  const strong = {
+    person_id: 1,
+    name: "Mom",
+    score: 0.98,
+    confidence: "strong",
+  };
+  server.use(
+    http.get("/api/clusters/review", ({ request }) => {
+      const url = new URL(request.url);
+      const sort = url.searchParams.get("sort");
+      const cursor = url.searchParams.get("cursor");
+      if (sort === "largest") largestCursors.push(cursor);
+      if (sort === "match" || sort == null) {
+        return HttpResponse.json({
+          ok: true,
+          data: {
+            items: [reviewItem(20, [strong])],
+            next_cursor: "match-p2",
+            total: 2,
+          },
+        });
+      }
+      return HttpResponse.json({
+        ok: true,
+        data: {
+          items: [reviewItem(10)],
+          next_cursor: "largest-p2",
+          total: 2,
+        },
+      });
+    }),
+  );
+
+  renderReview();
+  fireEvent.click(
+    await screen.findByRole("button", { name: /review evidence for mom/i }),
+  );
+
+  expect(await screen.findByTestId("face-grid")).toBeInTheDocument();
+  expect(screen.getByTestId("review-nav")).toHaveTextContent("Group 1 of 2");
+  expect(largestCursors).toEqual([null]);
+  fireEvent.click(screen.getByRole("button", { name: /back/i }));
+  expect(
+    await screen.findByRole("button", { name: /best match/i }),
+  ).toHaveAttribute("aria-pressed", "true");
+});
+
+test("Next loads one page at a loaded boundary and advances to its first group", async () => {
+  virtualizerState.blockEndRange = true;
+  const largestCursors: Array<string | null> = [];
+  const faceClusters: number[] = [];
+  server.use(
+    http.get("/api/clusters/review", ({ request }) => {
+      const url = new URL(request.url);
+      if (url.searchParams.get("sort") === "match") {
+        return HttpResponse.json({
+          ok: true,
+          data: { items: [], next_cursor: null, total: 2 },
+        });
+      }
+      const cursor = url.searchParams.get("cursor");
+      largestCursors.push(cursor);
+      return HttpResponse.json({
+        ok: true,
+        data: {
+          items: [reviewItem(cursor ? 2 : 1)],
+          next_cursor: cursor ? null : "p2",
+          total: 2,
+        },
+      });
+    }),
+    http.get("/api/clusters/:cid/faces", ({ params }) => {
+      faceClusters.push(Number(params.cid));
+      return HttpResponse.json({
+        ok: true,
+        data: { faces: [], next_cursor: null },
+      });
+    }),
+  );
+
+  renderReview();
+  await expandReview();
+  fireEvent.click(screen.getByRole("button", { name: /next group/i }));
+
+  await waitFor(() => expect(largestCursors).toEqual([null, "p2"]));
+  await waitFor(() => expect(faceClusters).toContain(2));
+  expect(screen.getByTestId("review-nav")).toHaveTextContent("Group 2 of 2");
+});
+
+test("a failed boundary load leaves the current group and position unchanged", async () => {
+  virtualizerState.blockEndRange = true;
+  let pageTwoRequests = 0;
+  server.use(
+    http.get("/api/clusters/review", ({ request }) => {
+      const url = new URL(request.url);
+      if (url.searchParams.get("sort") === "match") {
+        return HttpResponse.json({
+          ok: true,
+          data: { items: [], next_cursor: null, total: 2 },
+        });
+      }
+      if (url.searchParams.get("cursor") === "p2") {
+        pageTwoRequests += 1;
+        return HttpResponse.json(
+          { ok: false, error: { code: "load_failed", message: "failed" } },
+          { status: 500 },
+        );
+      }
+      return HttpResponse.json({
+        ok: true,
+        data: { items: [reviewItem(1)], next_cursor: "p2", total: 2 },
+      });
+    }),
+  );
+
+  renderReview();
+  await expandReview();
+  fireEvent.click(screen.getByRole("button", { name: /next group/i }));
+
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    /couldn.t load more groups/i,
+  );
+  expect(pageTwoRequests).toBe(1);
+  expect(screen.getByTestId("review-nav")).toHaveTextContent("Group 1 of 2");
+  expect(screen.getByTestId("face-grid")).toBeInTheDocument();
+});
+
+test("person Select all waits for every page and disables partial bulk naming", async () => {
+  virtualizerState.blockEndRange = true;
+  let releasePageTwo: (() => void) | undefined;
+  server.use(
+    http.get("/api/people", () =>
+      HttpResponse.json({
+        ok: true,
+        data: {
+          items: [
+            {
+              id: 7,
+              name: "Avery",
+              cover_face_id: null,
+              cover_crop_sha: null,
+              face_count: 0,
+              video_count: 0,
+            },
+          ],
+        },
+      }),
+    ),
+    http.get("/api/clusters/review", async ({ request }) => {
+      const cursor = new URL(request.url).searchParams.get("cursor");
+      if (cursor)
+        await new Promise<void>((resolve) => (releasePageTwo = resolve));
+      return HttpResponse.json({
+        ok: true,
+        data: {
+          items: [reviewItem(cursor ? 2 : 1)],
+          next_cursor: cursor ? null : "p2",
+          total: 2,
+        },
+      });
+    }),
+  );
+
+  renderReview("/review?person=7");
+  const grid = await screen.findByTestId("review-grid");
+  fireEvent.click(within(grid).getByTestId("review-tile-select"));
+  const partialName = await screen.findByRole("button", {
+    name: /name 1 as avery/i,
+  });
+  fireEvent.click(screen.getByRole("button", { name: /select all/i }));
+
+  expect(
+    await within(screen.getByTestId("bulk-name-bar")).findByRole("status"),
+  ).toHaveTextContent(/loading all groups/i);
+  expect(partialName).toBeDisabled();
+  expect(screen.getByTestId("bulk-name-bar")).toHaveTextContent(
+    "1 group selected",
+  );
+
+  await waitFor(() => expect(releasePageTwo).toBeTypeOf("function"));
+  releasePageTwo?.();
+  expect(
+    await screen.findByRole("button", { name: /name 2 as avery/i }),
+  ).toBeEnabled();
+  expect(screen.getByTestId("bulk-name-bar")).toHaveTextContent(
+    "2 groups selected",
+  );
+});
+
+test("failed Select all keeps loaded selections and offers retry", async () => {
+  virtualizerState.blockEndRange = true;
+  let pageTwoAttempts = 0;
+  server.use(
+    http.get("/api/people", () =>
+      HttpResponse.json({
+        ok: true,
+        data: {
+          items: [
+            {
+              id: 7,
+              name: "Avery",
+              cover_face_id: null,
+              cover_crop_sha: null,
+              face_count: 0,
+              video_count: 0,
+            },
+          ],
+        },
+      }),
+    ),
+    http.get("/api/clusters/review", ({ request }) => {
+      const cursor = new URL(request.url).searchParams.get("cursor");
+      if (cursor && pageTwoAttempts++ === 0) {
+        return HttpResponse.json(
+          { ok: false, error: { code: "load_failed", message: "failed" } },
+          { status: 500 },
+        );
+      }
+      return HttpResponse.json({
+        ok: true,
+        data: {
+          items: [reviewItem(cursor ? 2 : 1)],
+          next_cursor: cursor ? null : "p2",
+          total: 2,
+        },
+      });
+    }),
+  );
+
+  renderReview("/review?person=7");
+  const grid = await screen.findByTestId("review-grid");
+  fireEvent.click(within(grid).getByTestId("review-tile-select"));
+  fireEvent.click(screen.getByRole("button", { name: /select all/i }));
+
+  const bar = screen.getByTestId("bulk-name-bar");
+  expect(await within(bar).findByRole("alert")).toHaveTextContent(
+    /couldn.t select all groups/i,
+  );
+  expect(bar).toHaveTextContent("1 group selected");
+  fireEvent.click(within(bar).getByRole("button", { name: /retry/i }));
+  expect(
+    await screen.findByRole("button", { name: /name 2 as avery/i }),
+  ).toBeEnabled();
+});
 
 test("landing renders a grid of all group tiles and does NOT fetch faces", async () => {
   let facesHit = false;
