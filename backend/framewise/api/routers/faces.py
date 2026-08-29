@@ -1,4 +1,5 @@
 import json
+from typing import Literal
 
 from fastapi import APIRouter, Body
 from fastapi.responses import JSONResponse
@@ -15,6 +16,7 @@ from framewise.faces.review import review_error_response
 
 router = APIRouter()
 PAGE = 50
+ReviewSort = Literal["largest", "match"]
 
 _422 = {422: {"description": "Request validation error"}}
 _400_404_409 = {
@@ -108,31 +110,54 @@ def _top_match_score(sugg: dict, person_id: int, cid: int) -> float | None:
 @router.get("/clusters/review",
             responses={200: {"description": "Paginated list of unreviewed clusters"},
                        **_422})
-def review_list(cursor: str | None = None, suggested_person: int | None = None):
+def review_list(cursor: str | None = None, suggested_person: int | None = None,
+                sort: ReviewSort = "largest"):
     off = safe_decode_cursor(cursor)
     with make_session_factory(get_engine())() as s:
         # Deferred import: cluster_suggestions pulls faces.core -> sklearn, which
         # the base/Docker image lacks. Importing at call time keeps the API
         # booting ml-free (phase0 docker-smoke/egress invariant).
         from framewise.faces.suggest import cluster_suggestions
+        video_counts: dict[int, int] | None = None
         if suggested_person is None:
-            # "Largest" orders by the number the tiles actually display — the
-            # LIVE distinct-video count — not FaceCluster.size, which is a raw
-            # detection count frozen at creation (never decremented on eject).
-            live_videos = (
-                select(func.count(func.distinct(Face.video_id)))
-                .where(Face.cluster_id == FaceCluster.id)
-                .correlate(FaceCluster).scalar_subquery())
-            rows = s.scalars(
-                select(FaceCluster).where(FaceCluster.status == ClusterStatus.UNREVIEWED.value)
-                .order_by(live_videos.desc(), FaceCluster.size.desc(), FaceCluster.id)
-                .offset(off).limit(PAGE + 1)).all()
-            page = rows[:PAGE]
-            sugg = cluster_suggestions(s, [c.id for c in page])
-            has_more = len(rows) > PAGE
-            total = s.scalar(
-                select(func.count()).select_from(FaceCluster)
-                .where(FaceCluster.status == ClusterStatus.UNREVIEWED.value)) or 0
+            if sort == "largest":
+                # "Largest" orders by the number the tiles actually display — the
+                # LIVE distinct-video count — not FaceCluster.size, which is a raw
+                # detection count frozen at creation (never decremented on eject).
+                live_videos = (
+                    select(func.count(func.distinct(Face.video_id)))
+                    .where(Face.cluster_id == FaceCluster.id)
+                    .correlate(FaceCluster).scalar_subquery())
+                rows = s.scalars(
+                    select(FaceCluster).where(FaceCluster.status == ClusterStatus.UNREVIEWED.value)
+                    .order_by(live_videos.desc(), FaceCluster.size.desc(), FaceCluster.id)
+                    .offset(off).limit(PAGE + 1)).all()
+                page = rows[:PAGE]
+                sugg = cluster_suggestions(s, [c.id for c in page])
+                has_more = len(rows) > PAGE
+                total = s.scalar(
+                    select(func.count()).select_from(FaceCluster)
+                    .where(FaceCluster.status == ClusterStatus.UNREVIEWED.value)) or 0
+            else:
+                all_clusters = s.scalars(
+                    select(FaceCluster).where(FaceCluster.status == ClusterStatus.UNREVIEWED.value)
+                    .order_by(FaceCluster.id)).all()
+                sugg = cluster_suggestions(s, [c.id for c in all_clusters])
+                cluster_ids = [c.id for c in all_clusters]
+                video_counts = dict(s.execute(
+                    select(Face.cluster_id, func.count(func.distinct(Face.video_id)))
+                    .where(Face.cluster_id.in_(cluster_ids))
+                    .group_by(Face.cluster_id)).all()) if cluster_ids else {}
+
+                def match_key(cluster: FaceCluster) -> tuple[float, int, int, int]:
+                    top = (sugg.get(cluster.id) or [None])[0]
+                    score = float(top["score"]) if top else -1.0
+                    return (-score, -video_counts.get(cluster.id, 0), -cluster.size, cluster.id)
+
+                all_clusters.sort(key=match_key)
+                total = len(all_clusters)
+                page = all_clusters[off:off + PAGE]
+                has_more = off + PAGE < total
         else:
             # The candidate test (top match is this person at strong/likely) is on
             # a COMPUTED suggestion, not a column, so it can't be expressed in SQL.
@@ -153,10 +178,11 @@ def review_list(cursor: str | None = None, suggested_person: int | None = None):
         # sample-crop lookup per cluster). One grouped COUNT for the whole page,
         # keyed by cluster; clusters with no faces are absent -> default 0.
         page_ids = [c.id for c in page]
-        video_counts = dict(s.execute(
-            select(Face.cluster_id, func.count(func.distinct(Face.video_id)))
-            .where(Face.cluster_id.in_(page_ids))
-            .group_by(Face.cluster_id)).all()) if page_ids else {}
+        if video_counts is None:
+            video_counts = dict(s.execute(
+                select(Face.cluster_id, func.count(func.distinct(Face.video_id)))
+                .where(Face.cluster_id.in_(page_ids))
+                .group_by(Face.cluster_id)).all()) if page_ids else {}
         face_counts = dict(s.execute(
             select(Face.cluster_id, func.count(Face.id))
             .where(Face.cluster_id.in_(page_ids))

@@ -13,6 +13,8 @@ type VirtualGridProps<T> = {
   gap?: number;
   /** Scroll with the page (useWindowVirtualizer) instead of an inner scrollbox. */
   window?: boolean;
+  /** Called once when the virtualized range reaches the final rows. */
+  onEndReached?: () => void;
   renderItem: (item: T, index: number) => ReactNode;
 };
 
@@ -63,6 +65,22 @@ function rowPx(
 }
 
 type RowSlice = { key: Key; index: number; start: number };
+
+/** Notify for each loaded item count once its real virtual range reaches the end. */
+function useEndReached(
+  itemCount: number,
+  rowCount: number,
+  lastVisibleRow: number,
+  callback?: () => void,
+) {
+  const notifiedFor = useRef(-1);
+  useEffect(() => {
+    if (!callback || itemCount === 0 || lastVisibleRow < rowCount - 2) return;
+    if (notifiedFor.current === itemCount) return;
+    notifiedFor.current = itemCount;
+    callback();
+  }, [callback, itemCount, lastVisibleRow, rowCount]);
+}
 
 /** Shared row rendering — `start` is already scrollMargin-relative. */
 function GridRows<T>({
@@ -119,6 +137,7 @@ function ContainerGrid<T>(p: VirtualGridProps<T>) {
     rowHeight,
     aspect,
     gap = 12,
+    onEndReached,
     renderItem,
   } = p;
   const parentRef = useRef<HTMLDivElement>(null);
@@ -137,6 +156,8 @@ function ContainerGrid<T>(p: VirtualGridProps<T>) {
   }, [v, effectiveRowHeight]);
 
   const virtualItems = v.getVirtualItems();
+  const lastVisibleRow = virtualItems.at(-1)?.index ?? -1;
+  useEndReached(items.length, rowCount, lastVisibleRow, onEndReached);
   const rowsToRender: RowSlice[] =
     isTest && virtualItems.length === 0 && rowCount > 0
       ? Array.from({ length: rowCount }, (_, i) => ({
@@ -178,6 +199,7 @@ function WindowGrid<T>(p: VirtualGridProps<T>) {
     rowHeight,
     aspect,
     gap = 12,
+    onEndReached,
     renderItem,
   } = p;
   const parentRef = useRef<HTMLDivElement>(null);
@@ -202,6 +224,8 @@ function WindowGrid<T>(p: VirtualGridProps<T>) {
 
   const scrollMargin = v.options.scrollMargin;
   const virtualItems = v.getVirtualItems();
+  const lastVisibleRow = virtualItems.at(-1)?.index ?? -1;
+  useEndReached(items.length, rowCount, lastVisibleRow, onEndReached);
   const rowsToRender: RowSlice[] =
     isTest && virtualItems.length === 0 && rowCount > 0
       ? Array.from({ length: rowCount }, (_, i) => ({

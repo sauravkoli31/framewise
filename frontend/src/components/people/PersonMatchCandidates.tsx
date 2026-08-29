@@ -17,7 +17,7 @@ export function PersonMatchCandidates({
   personName,
 }: PersonMatchCandidatesProps) {
   const qc = useQueryClient();
-  const q = useReviewQueue(personId);
+  const q = useReviewQueue({ person: personId });
   const candidates: ClusterReviewItem[] = q.items;
 
   const [selected, setSelected] = useState<Set<number>>(new Set());
@@ -88,7 +88,7 @@ export function PersonMatchCandidates({
         <h2 className="text-lg font-semibold">
           Likely matches for {personName}
           <span className="ml-2 text-sm font-normal text-muted-foreground">
-            ({candidates.length})
+            ({q.total})
           </span>
         </h2>
       </div>
@@ -101,6 +101,10 @@ export function PersonMatchCandidates({
         // No detail drawer on this page — a tile-body click toggles selection
         // too (same as the corner checkbox), so the whole tile is a pick target.
         onOpen={toggle}
+        hasMore={q.hasNextPage}
+        loadingMore={q.isFetchingNextPage}
+        loadError={q.isFetchNextPageError}
+        onLoadMore={() => void q.fetchNextPage()}
       />
 
       <div className="flex justify-end pt-2">

@@ -1017,6 +1017,20 @@
               ],
               "title": "Suggested Person"
             }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "default": "largest",
+              "enum": [
+                "largest",
+                "match"
+              ],
+              "title": "Sort",
+              "type": "string"
+            }
           }
         ],
         "responses": {

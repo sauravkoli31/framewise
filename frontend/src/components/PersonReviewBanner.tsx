@@ -7,7 +7,7 @@ import { useReviewQueue } from "../hooks/queries/review";
  *  unreviewed face groups that are likely the same person. Renders nothing
  *  while loading or when there are no candidates. */
 export function PersonReviewBanner({ personId }: { personId: number }) {
-  const { total, isLoading } = useReviewQueue(personId);
+  const { total, isLoading } = useReviewQueue({ person: personId });
   const { data, isLoading: peopleLoading } = usePeople();
   if (isLoading || peopleLoading || total <= 0) return null;
   const name =

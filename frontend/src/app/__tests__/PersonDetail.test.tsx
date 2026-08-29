@@ -1,9 +1,44 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { createMemoryRouter, RouterProvider } from "react-router-dom";
+import { afterEach, vi } from "vitest";
 import { server } from "../../mocks/server";
 import { PersonDetail } from "../PersonDetail";
+
+const virtualizerState = vi.hoisted(() => ({ exposeLastRow: false }));
+
+vi.mock("@tanstack/react-virtual", () => {
+  const virtualizer = ({
+    count,
+    scrollMargin = 0,
+  }: {
+    count: number;
+    scrollMargin?: number;
+  }) => ({
+    getVirtualItems: () =>
+      virtualizerState.exposeLastRow && count > 0
+        ? [{ key: count - 1, index: count - 1, start: (count - 1) * 100 }]
+        : [],
+    getTotalSize: () => count * 100,
+    measure: () => {},
+    options: { scrollMargin },
+  });
+  return {
+    useVirtualizer: virtualizer,
+    useWindowVirtualizer: virtualizer,
+  };
+});
+
+afterEach(() => {
+  virtualizerState.exposeLastRow = false;
+});
 
 const PERSON_WITH_REF = {
   id: 1,
@@ -121,6 +156,72 @@ test("no-reference person shows match-candidates section (no dead-end empty stat
     await screen.findByText(/no likely matches found in your videos yet/i),
   ).toBeInTheDocument();
   expect(screen.queryByText(/no reference photo yet/i)).toBeNull();
+});
+
+test("person candidates load a later page, retry its failure, and select its item", async () => {
+  virtualizerState.exposeLastRow = true;
+  let pageTwoAttempts = 0;
+  let bulkBody: unknown = null;
+  server.use(
+    http.get("/api/clusters/review", ({ request }) => {
+      const cursor = new URL(request.url).searchParams.get("cursor");
+      if (cursor === "p2" && pageTwoAttempts++ === 0) {
+        return HttpResponse.json(
+          { ok: false, error: { code: "load_failed", message: "failed" } },
+          { status: 500 },
+        );
+      }
+      return HttpResponse.json({
+        ok: true,
+        data: {
+          items: [
+            {
+              cluster_id: cursor === "p2" ? 20 : 10,
+              version: cursor === "p2" ? 4 : 3,
+              size: 2,
+              faces: 2,
+              status: "unreviewed",
+              sample_crops: [],
+              hero_sha: null,
+              videos: 1,
+            },
+          ],
+          next_cursor: cursor === "p2" ? null : "p2",
+          total: 2,
+        },
+      });
+    }),
+    http.post("/api/clusters/bulk-assign", async ({ request }) => {
+      bulkBody = await request.json();
+      return HttpResponse.json({ ok: true, data: { undo_token: "bulk-1" } });
+    }),
+  );
+  mockPersonEndpoint(PERSON_NO_REF);
+
+  renderDetail(2);
+
+  expect(
+    await screen.findByRole("heading", { name: /likely matches for dad/i }),
+  ).toHaveTextContent("(2)");
+  const alert = await screen.findByRole("alert");
+  expect(alert).toHaveTextContent(/couldn.t load more groups/i);
+  fireEvent.click(within(alert).getByRole("button", { name: /retry/i }));
+
+  const grid = await screen.findByTestId("review-grid");
+  await waitFor(() =>
+    expect(within(grid).getAllByTestId("review-tile")).toHaveLength(2),
+  );
+  expect(pageTwoAttempts).toBe(2);
+  fireEvent.click(within(grid).getAllByTestId("review-tile-select")[1]);
+  fireEvent.click(screen.getByRole("button", { name: /confirm 1 as dad/i }));
+
+  await waitFor(() =>
+    expect(bulkBody).toEqual({
+      cluster_ids: [20],
+      versions: [4],
+      person_id: 2,
+    }),
+  );
 });
 
 test("shows 404 state when person not found", async () => {

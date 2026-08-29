@@ -1,8 +1,10 @@
 import { Check } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { ClusterReviewItem } from "../lib/api/models";
 import { CandidateTile } from "./CandidateTile";
+import { VirtualGrid } from "./VirtualGrid";
 
 const HINT_LABEL: Record<"strong" | "likely" | "possible", string> = {
   strong: "Very likely",
@@ -18,6 +20,10 @@ export interface ReviewGroupGridProps {
   selectable?: boolean;
   selectedIds?: Set<number>;
   onToggleSelect?: (clusterId: number) => void;
+  hasMore?: boolean;
+  loadingMore?: boolean;
+  loadError?: boolean;
+  onLoadMore?: () => void;
 }
 
 /**
@@ -28,6 +34,14 @@ export interface ReviewGroupGridProps {
  *
  * Heroes use the row's own `hero_sha` when present, else the first
  * `sample_crops` — NEVER a per-tile lazy fetch (that would be N requests).
+ *
+ * Layout is delegated to VirtualGrid (windowed rows via page scroll, mirroring
+ * FaceGrid/People) so a large backlog (thousands of unreviewed groups) only
+ * mounts the tiles currently in the viewport instead of every cluster at
+ * once. `minColWidth`/`gap` reproduce the previous CSS grid's
+ * `auto-fill, minmax(140px, 1fr)` column sizing; `aspect` mirrors
+ * CandidateTile's `aspect-[3/4]` image (the tile's overlays are absolutely
+ * positioned, so the tile's total height is just the image height).
  */
 export function ReviewGroupGrid({
   items,
@@ -36,23 +50,47 @@ export function ReviewGroupGrid({
   selectable,
   selectedIds,
   onToggleSelect,
+  hasMore,
+  loadingMore,
+  loadError,
+  onLoadMore,
 }: ReviewGroupGridProps) {
   return (
-    <div
-      data-testid="review-grid"
-      className="grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(140px,1fr))]"
-    >
-      {items.map((it) => (
-        <ReviewGroupTile
-          key={it.cluster_id}
-          item={it}
-          onOpen={onOpen}
-          disabled={disabled}
-          selectable={selectable}
-          selected={selectedIds?.has(it.cluster_id) ?? false}
-          onToggleSelect={onToggleSelect}
-        />
-      ))}
+    <div data-testid="review-grid">
+      <VirtualGrid
+        items={items}
+        columns={4}
+        minColWidth={140}
+        aspect={3 / 4}
+        gap={12}
+        window
+        onEndReached={hasMore && !loadingMore ? onLoadMore : undefined}
+        renderItem={(it) => (
+          <ReviewGroupTile
+            key={it.cluster_id}
+            item={it}
+            onOpen={onOpen}
+            disabled={disabled}
+            selectable={selectable}
+            selected={selectedIds?.has(it.cluster_id) ?? false}
+            onToggleSelect={onToggleSelect}
+          />
+        )}
+      />
+      {loadingMore && <p role="status">Loading more groups…</p>}
+      {loadError && (
+        <div role="alert">
+          <span>Couldn’t load more groups.</span>{" "}
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={onLoadMore}
+          >
+            Retry
+          </Button>
+        </div>
+      )}
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import type { InfiniteData } from "@tanstack/react-query";
 import {
   useInfiniteQuery,
   useMutation,
@@ -6,7 +7,7 @@ import {
 } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo } from "react";
 import type { NamePick } from "../../components/NameCombobox";
-import type { NameResult } from "../../lib/api/client";
+import type { NameResult, ReviewSort } from "../../lib/api/client";
 import {
   bulkAssignClusters,
   fetchClusterFaces,
@@ -20,6 +21,7 @@ import {
 import type {
   ClusterFace,
   ClusterReviewItem,
+  ReviewQueueResponse,
   VideoCard,
 } from "../../lib/api/models";
 import { invalidateIdentityQueries } from "./identity";
@@ -38,34 +40,74 @@ export const reviewKeys = {
   clusterHero: (cid: number) => ["cluster-hero", cid] as const,
 };
 
-/**
- * Whole-backlog review queue: loads EVERY page via the cursor (the auto-page-all
- * effect lives here) so prev/next/skip stays a local pointer move in the
- * component. Returns the flattened items + the backlog total + isLoading.
- */
-export function useReviewQueue(person?: number): {
+export type ReviewQueueOptions = {
+  person?: number;
+  sort?: ReviewSort;
+  enabled?: boolean;
+};
+
+const flatten = (data: InfiniteData<ReviewQueueResponse> | undefined) =>
+  data?.pages.flatMap((page) => page.items) ?? [];
+
+/** Incrementally loaded review queue. Pages are only fetched through the
+ * explicit helpers, so consumers control when the backlog grows. */
+export function useReviewQueue({
+  person,
+  sort,
+  enabled = true,
+}: ReviewQueueOptions = {}): {
   items: ClusterReviewItem[];
+  firstPageItems: ClusterReviewItem[];
   total: number;
   isLoading: boolean;
+  isError: boolean;
+  hasNextPage: boolean;
+  isFetchingNextPage: boolean;
+  isFetchNextPageError: boolean;
+  refetch: () => Promise<void>;
+  fetchNextPage: () => Promise<ClusterReviewItem[]>;
+  loadAll: () => Promise<ClusterReviewItem[]>;
 } {
   const queueQ = useInfiniteQuery({
-    queryKey:
-      person != null ? [...reviewKeys.queue, { person }] : reviewKeys.queue,
-    queryFn: ({ pageParam }) => fetchReviewQueue(pageParam, person),
+    queryKey: [...reviewKeys.queue, { person, sort }],
+    queryFn: ({ pageParam }) =>
+      fetchReviewQueue({ cursor: pageParam, suggestedPerson: person, sort }),
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.next_cursor,
+    enabled,
   });
-  const { fetchNextPage, hasNextPage, isFetchingNextPage } = queueQ;
-  useEffect(() => {
-    if (hasNextPage && !isFetchingNextPage) void fetchNextPage();
-  }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
-
-  const items: ClusterReviewItem[] = useMemo(
-    () => queueQ.data?.pages.flatMap((p) => p.items) ?? [],
-    [queueQ.data],
-  );
+  const items = useMemo(() => flatten(queueQ.data), [queueQ.data]);
+  const firstPageItems = queueQ.data?.pages[0]?.items ?? [];
   const total = queueQ.data?.pages[0]?.total ?? items.length;
-  return { items, total, isLoading: queueQ.isLoading };
+  const refetch = useCallback(async () => {
+    await queueQ.refetch();
+  }, [queueQ.refetch]);
+  const fetchNextPage = useCallback(async () => {
+    const result = await queueQ.fetchNextPage();
+    return flatten(result.data);
+  }, [queueQ.fetchNextPage]);
+  const loadAll = useCallback(async () => {
+    let result = queueQ.data;
+    while (result?.pages.at(-1)?.next_cursor) {
+      const next = await queueQ.fetchNextPage({ throwOnError: true });
+      result = next.data;
+    }
+    return flatten(result);
+  }, [queueQ.data, queueQ.fetchNextPage]);
+
+  return {
+    items,
+    firstPageItems,
+    total,
+    isLoading: queueQ.isLoading,
+    isError: queueQ.isError && queueQ.data == null,
+    hasNextPage: queueQ.hasNextPage,
+    isFetchingNextPage: queueQ.isFetchingNextPage,
+    isFetchNextPageError: queueQ.isFetchNextPageError,
+    refetch,
+    fetchNextPage,
+    loadAll,
+  };
 }
 
 /**
