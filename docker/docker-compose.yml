@@ -13,12 +13,36 @@ services:
     volumes:
       # Postgres 18+ stores data in a major-version subdir; mount the PARENT
       # (/var/lib/postgresql), NOT /var/lib/postgresql/data, or it refuses to start.
-      - framewise-pgdata:/var/lib/postgresql
+      - type: bind
+        source: "${FRAMEWISE_STORAGE_DIR:-./framewise-storage}/postgres"
+        target: /var/lib/postgresql
+        bind:
+          create_host_path: true
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U framewise -d framewise"]
       interval: 5s
       timeout: 5s
       retries: 10
+
+  storage-init:
+    image: framewise:latest
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    user: "0:0"
+    entrypoint:
+      - /bin/sh
+      - -c
+    command:
+      - chmod 1777 /data
+    volumes:
+      - type: bind
+        source: "${FRAMEWISE_STORAGE_DIR:-./framewise-storage}/artifacts"
+        target: /data
+        bind:
+          create_host_path: true
+    read_only: true
+    restart: "no"
 
   api:
     image: framewise:latest
@@ -41,7 +65,11 @@ services:
       FRAMEWISE_DATABASE_URL: "postgresql+psycopg://framewise:${POSTGRES_PASSWORD}@db:5432/framewise"
     volumes:
       - "${MEDIA_DIR:-./sample-media}:/media:ro"
-      - framewise-data:/data
+      - type: bind
+        source: "${FRAMEWISE_STORAGE_DIR:-./framewise-storage}/artifacts"
+        target: /data
+        bind:
+          create_host_path: true
       # --- Extra video sources (Immich-style external libraries) ---
       # Mount each location into BOTH api and worker, then register the
       # in-container path in Settings -> Sources. Local folder (read-only):
@@ -51,6 +79,8 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      storage-init:
+        condition: service_completed_successfully
     read_only: true
     tmpfs:
       - /tmp
@@ -92,7 +122,11 @@ services:
       FRAMEWISE_DATABASE_URL: "postgresql+psycopg://framewise:${POSTGRES_PASSWORD}@db:5432/framewise"
     volumes:
       - "${MEDIA_DIR:-./sample-media}:/media:ro"
-      - framewise-data:/data
+      - type: bind
+        source: "${FRAMEWISE_STORAGE_DIR:-./framewise-storage}/artifacts"
+        target: /data
+        bind:
+          create_host_path: true
       # --- Extra video sources (Immich-style external libraries) ---
       # Mount each location into BOTH api and worker, then register the
       # in-container path in Settings -> Sources. Local folder (read-only):
@@ -102,6 +136,8 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      storage-init:
+        condition: service_completed_successfully
     read_only: true
     tmpfs:
       - /tmp
@@ -134,12 +170,11 @@ services:
     mem_limit: 2g
     cpus: 2.0
 
-volumes:
-  framewise-data: {}
-  framewise-pgdata: {}
-  # nas-media:
-  #   driver: local
-  #   driver_opts:
-  #     type: cifs
-  #     o: "username=${SMB_USER},password=${SMB_PASS},uid=10001,gid=10001,ro,vers=3.0"
-  #     device: "//nas.local/media"
+# Optional SMB/NAS source volume:
+# volumes:
+#   nas-media:
+#     driver: local
+#     driver_opts:
+#       type: cifs
+#       o: "username=${SMB_USER},password=${SMB_PASS},uid=10001,gid=10001,ro,vers=3.0"
+#       device: "//nas.local/media"

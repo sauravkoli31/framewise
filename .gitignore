@@ -51,6 +51,7 @@ benchmarks/data/
 
 # Local agent/worktree scratch (machine-specific)
 .worktrees/
+docker/framewise-storage/
 .claude/worktrees/
 .claire/
 frontend/temp

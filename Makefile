@@ -1,4 +1,4 @@
-.PHONY: test-backend test-frontend test-e2e golden egress docker-smoke phase0 diagnose-clustering test-benchmarks bench-clustering bench-pipeline bench-models dev api worker web build-web export-openapi
+.PHONY: test-backend test-frontend test-e2e test-docker-config golden egress docker-smoke phase0 diagnose-clustering test-benchmarks bench-clustering bench-pipeline bench-models dev api worker web build-web export-openapi
 
 test-backend:
 	cd backend && . .venv/bin/activate && pytest -q
@@ -11,6 +11,9 @@ test-frontend:
 
 test-e2e:
 	bash scripts/run_skeleton.sh
+
+test-docker-config:
+	python3 scripts/test_docker_storage_config.py
 
 golden:
 	bash scripts/run_golden_path.sh
