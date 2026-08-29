@@ -122,6 +122,7 @@ test("shows paging status and retries a failed group load", () => {
     cluster_id: 1,
     version: 1,
     size: 1,
+    faces: 1,
     status: "unreviewed",
     sample_crops: [],
     hero_sha: null,

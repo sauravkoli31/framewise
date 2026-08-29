@@ -3,8 +3,15 @@ import { renderHook, waitFor } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import type { ReactNode } from "react";
 import { expect, test } from "vitest";
+import type { ClusterReviewItem } from "@/lib/api/models";
 import { server } from "../../../mocks/server";
 import { useReviewQueue } from "../review";
+
+type ReviewPage = {
+  items: ClusterReviewItem[];
+  next_cursor: string | null;
+  total: number;
+};
 
 function wrapper({ children }: { children: ReactNode }) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -37,7 +44,7 @@ test("useReviewQueue fetches another page only when explicitly requested", async
     http.get("*/api/clusters/review", ({ request }) => {
       const cursor = new URL(request.url).searchParams.get("cursor");
       requests.push(cursor);
-      const pages = {
+      const pages: Record<string, ReviewPage> = {
         null: {
           items: [
             {
@@ -96,7 +103,7 @@ test("useReviewQueue loadAll returns every page", async () => {
     http.get("*/api/clusters/review", ({ request }) => {
       const cursor = new URL(request.url).searchParams.get("cursor");
       requests.push(cursor);
-      const pages = {
+      const pages: Record<string, ReviewPage> = {
         null: {
           items: [
             {
