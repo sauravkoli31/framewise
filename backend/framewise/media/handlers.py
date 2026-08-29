@@ -10,7 +10,7 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from framewise.config import get_settings
@@ -25,10 +25,11 @@ from framewise.media import thumbnail as thumb_mod
 from framewise.jobs.logs import log_event
 from framewise.sources import source_ops
 from framewise.sources.rescan import tombstone_missing, upsert_video
-from framewise.sources.walk import discover_videos
+from framewise.sources.walk import WalkErrors, discover_video_entries
 from framewise.jobs.registry import register
 
 DATA_DIR = get_settings().data_dir
+SCAN_WORKERS = get_settings().scan_workers
 
 # How long a SCANNING claim is leased through the source_ops engine. Scanning is
 # bounded (a directory walk + per-file upsert) but a slow NAS walk can take a while,
@@ -120,17 +121,23 @@ def _scan_body(s: Session, source_id: int) -> int:
     if not root.is_dir() or not os.access(root, os.R_OK):
         raise _SourceUnavailable(f"source path unavailable: {root}")
 
-    # Guard 2 — Mass-tombstone: count existing non-deleted videos BEFORE the walk
-    # so we can detect an offline/stale mount that yields 0 files while the library
-    # is already populated.
-    existing = s.scalar(select(func.count(Video.id)).where(
-        Video.source_id == src.id, Video.deleted == False)) or 0  # noqa: E712
+    # Fetch the source's videos once. This replaces one SELECT per discovered
+    # file on rescans; ordering preserves the legacy lowest-id-wins behavior for
+    # tolerated duplicate paths. The same rows drive the availability guard and
+    # tombstoning, avoiding two additional videos queries.
+    existing_videos = list(s.scalars(
+        select(Video).where(Video.source_id == src.id).order_by(Video.id)
+    ))
+    existing_by_path: dict[str, Video] = {}
+    for video in existing_videos:
+        existing_by_path.setdefault(video.abs_path, video)
+    existing = sum(not video.deleted for video in existing_videos)
 
     seen: set[str] = set()  # abs_paths seen in this walk
     n = 0
     found_any = False
-    walk_errors: list[str] = []  # unreadable dirs/entries → the walk is PARTIAL
-    # Out-slot for the wrapper (mutated in place by discover_videos): the warning
+    walk_errors = WalkErrors()  # unreadable dirs/entries → the walk is PARTIAL
+    # Out-slot for the wrapper (mutated in place by discovery): the warning
     # must be logged AFTER the scan commits — log_event on this connection would
     # commit the open scan transaction, and on a second connection it would block
     # on SQLite's single-writer lock.
@@ -138,9 +145,17 @@ def _scan_body(s: Session, source_id: int) -> int:
     last_beat = time.monotonic()
     job_id = getattr(_scan_body, "_job_id", None)  # set by the wrapper for heartbeat
     conn = getattr(_scan_body, "_conn", None)
-    for path in discover_videos(root, errors=walk_errors):
+    for discovered in discover_video_entries(
+        root, errors=walk_errors, workers=SCAN_WORKERS,
+    ):
         found_any = True
-        v, needs = upsert_video(s, src.id, path)
+        v, needs = upsert_video(
+            s,
+            src.id,
+            discovered.path,
+            stat_result=discovered.stat,
+            existing_by_path=existing_by_path,
+        )
         seen.add(v.abs_path)
         n += 1
         # Enqueue processing only for new/changed videos or ones still pending —
@@ -169,7 +184,7 @@ def _scan_body(s: Session, source_id: int) -> int:
             "(likely offline mount)")
 
     if not walk_errors:
-        tombstone_missing(s, src.id, seen)
+        tombstone_missing(s, src.id, seen, existing_videos=existing_videos)
     # else: partial walk (e.g. a transient SMB hiccup on one subdirectory) —
     # videos under the unreadable subtree are "unseen", not deleted; tombstoning
     # would mark live videos deleted. Keep the upserts, skip tombstone_missing;
@@ -320,8 +335,11 @@ def _log_walk_errors(conn, walk_errors: list[str], job_id) -> None:
     """Surface a PARTIAL walk (the scan body skipped tombstoning) in the activity
     log. Called only after the scan session has committed — log_event commits."""
     if walk_errors:
+        total = getattr(walk_errors, "total", len(walk_errors))
+        dropped = getattr(walk_errors, "dropped", 0)
+        dropped_note = f"; {dropped} additional error(s) omitted" if dropped else ""
         log_event(conn, "scan_source",
-                  f"walk had {len(walk_errors)} unreadable dir(s)/entr(ies); "
+                  f"walk had {total} unreadable dir(s)/entr(ies){dropped_note}; "
                   f"skipping tombstone for this scan (first: {walk_errors[0]})",
                   level="warning", job_id=job_id)
 
@@ -338,7 +356,7 @@ def _run_scan_body(s: Session, source_id: int, *, conn, job_id) -> tuple[int, li
     _scan_body._walk_errors = []  # type: ignore[attr-defined]
     try:
         n = _scan_body(s, source_id)
-        return n, list(getattr(_scan_body, "_walk_errors", None) or [])
+        return n, (getattr(_scan_body, "_walk_errors", None) or [])
     finally:
         _scan_body._conn = None  # type: ignore[attr-defined]
         _scan_body._job_id = None  # type: ignore[attr-defined]
