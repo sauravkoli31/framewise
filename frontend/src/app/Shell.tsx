@@ -3,6 +3,7 @@ import { Badge } from "@/components/ui/badge";
 import { Toaster } from "@/components/ui/sonner";
 import { Brandmark } from "../components/Brandmark";
 import { JobsIndicator } from "../components/JobsIndicator";
+import { RecentActionsTray } from "../components/RecentActionsTray";
 import { ThemeToggle } from "../components/ThemeToggle";
 import { useReviewTotal } from "../hooks/queries/review";
 
@@ -69,6 +70,7 @@ export function Shell() {
         <Outlet />
       </main>
       <Toaster position="bottom-center" />
+      <RecentActionsTray />
     </div>
   );
 }

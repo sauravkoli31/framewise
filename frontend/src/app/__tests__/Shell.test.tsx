@@ -3,6 +3,7 @@ import { render, screen, within } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { server } from "../../mocks/server";
+import { RecentActionsProvider } from "../../state/RecentActionsContext";
 import { ThemeProvider } from "../../theme/ThemeProvider";
 import { Shell } from "../Shell";
 
@@ -23,7 +24,9 @@ function renderShell() {
   return render(
     <ThemeProvider>
       <QueryClientProvider client={client}>
-        <RouterProvider router={r} />
+        <RecentActionsProvider>
+          <RouterProvider router={r} />
+        </RecentActionsProvider>
       </QueryClientProvider>
     </ThemeProvider>,
   );
