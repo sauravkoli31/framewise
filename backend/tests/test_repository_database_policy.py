@@ -48,13 +48,17 @@ def test_repository_has_no_legacy_database_traces():
     assert not violations, "Legacy database traces remain:\n" + "\n".join(violations)
 
 
-def test_ci_migrates_postgres_before_running_backend_tests():
-    """CI must enable required extensions via the real baseline migration."""
+def test_ci_enables_extensions_without_migrating_the_public_schema():
+    """CI needs database-wide extensions but no shared application tables."""
     workflow = (ROOT / ".github" / "workflows" / "ci.yml").read_text(
         encoding="utf-8"
     )
-    migration = 'alembic -x url="$FRAMEWISE_TEST_DATABASE_URL" upgrade head'
+    extension_setup = (
+        "CREATE EXTENSION IF NOT EXISTS vector; "
+        "CREATE EXTENSION IF NOT EXISTS pg_trgm;"
+    )
     test_run = "uv run --no-sync pytest"
 
-    assert migration in workflow
-    assert workflow.index(migration) < workflow.index(test_run)
+    assert extension_setup in workflow
+    assert workflow.index(extension_setup) < workflow.index(test_run)
+    assert 'alembic -x url="$FRAMEWISE_TEST_DATABASE_URL" upgrade head' not in workflow
