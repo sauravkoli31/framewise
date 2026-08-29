@@ -14,7 +14,7 @@ services:
       # Postgres 18+ stores data in a major-version subdir; mount the PARENT
       # (/var/lib/postgresql), NOT /var/lib/postgresql/data, or it refuses to start.
       - type: bind
-        source: "${FRAMEWISE_STORAGE_DIR:-./framewise-storage}/postgres"
+        source: "${FRAMEWISE_POSTGRES_DIR:-./framewise-storage/postgres}"
         target: /var/lib/postgresql
         bind:
           create_host_path: true
@@ -37,7 +37,7 @@ services:
       - chmod 1777 /data
     volumes:
       - type: bind
-        source: "${FRAMEWISE_STORAGE_DIR:-./framewise-storage}/artifacts"
+        source: "${FRAMEWISE_ARTIFACTS_DIR:-./framewise-storage/artifacts}"
         target: /data
         bind:
           create_host_path: true
@@ -66,7 +66,7 @@ services:
     volumes:
       - "${MEDIA_DIR:-./sample-media}:/media:ro"
       - type: bind
-        source: "${FRAMEWISE_STORAGE_DIR:-./framewise-storage}/artifacts"
+        source: "${FRAMEWISE_ARTIFACTS_DIR:-./framewise-storage/artifacts}"
         target: /data
         bind:
           create_host_path: true
@@ -123,7 +123,7 @@ services:
     volumes:
       - "${MEDIA_DIR:-./sample-media}:/media:ro"
       - type: bind
-        source: "${FRAMEWISE_STORAGE_DIR:-./framewise-storage}/artifacts"
+        source: "${FRAMEWISE_ARTIFACTS_DIR:-./framewise-storage/artifacts}"
         target: /data
         bind:
           create_host_path: true

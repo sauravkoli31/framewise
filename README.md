@@ -130,27 +130,28 @@ API + worker + Postgres together (migrations run automatically on start):
 
 ```sh
 cp docker/.env.example docker/.env
-# Set MEDIA_DIR and FRAMEWISE_STORAGE_DIR in docker/.env, then:
+# Set MEDIA_DIR, FRAMEWISE_ARTIFACTS_DIR, and FRAMEWISE_POSTGRES_DIR, then:
 docker compose --env-file docker/.env -f docker/docker-compose.yml up --build
 # API at http://127.0.0.1:8000
 ```
 
-`FRAMEWISE_STORAGE_DIR` is the host location for all persistent application
-data created by the Docker deployment. It can be on a different drive from
-the repository or the terminal's current directory. For example, when running
-Docker Desktop on Windows, this stores the data on `F:` even if the command is
-launched from `C:`:
+The artifact and database directories are configured independently. Either can
+be on a different drive from the repository or the terminal's current
+directory. For example, when running Docker Desktop on Windows, this stores
+artifacts on `F:` and PostgreSQL on `G:` even if the command is launched from
+`C:`:
 
 ```dotenv
 MEDIA_DIR=F:/Videos
-FRAMEWISE_STORAGE_DIR=F:/Framewise
+FRAMEWISE_ARTIFACTS_DIR=F:/Framewise/artifacts
+FRAMEWISE_POSTGRES_DIR=G:/Framewise/postgres
 ```
 
-Framewise creates two directories below that root:
+The directories contain:
 
-- `artifacts/` — thumbnails, preview and detection frames, face/hero crops,
+- `FRAMEWISE_ARTIFACTS_DIR` — thumbnails, preview and detection frames, face/hero crops,
   reference images, and generated hover previews.
-- `postgres/` — indexed video metadata, people, embeddings, jobs, settings,
+- `FRAMEWISE_POSTGRES_DIR` — indexed video metadata, people, embeddings, jobs, settings,
   and watch history in PostgreSQL.
 
 Use an absolute path for predictable deployments. Docker Desktop must be
@@ -160,7 +161,7 @@ and worker containers.
 
 Choose the location before the first start. Changing it later selects a new,
 empty installation; it does not move an existing database or artifacts. Stop
-Framewise and migrate or restore both subdirectories together before starting
+Framewise and migrate or restore both directories together before starting
 with a different location.
 
 ML service on a GPU box (requires the NVIDIA container runtime):

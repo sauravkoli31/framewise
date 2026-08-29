@@ -12,14 +12,16 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 COMPOSE_FILE = ROOT / "docker" / "docker-compose.yml"
-STORAGE_ROOT = (Path(tempfile.gettempdir()) / "framewise-storage-contract").resolve()
+ARTIFACTS_DIR = (Path(tempfile.gettempdir()) / "framewise-artifacts-contract").resolve()
+POSTGRES_DIR = (Path(tempfile.gettempdir()) / "framewise-postgres-contract").resolve()
 
 
 def _render_compose() -> dict:
     env = os.environ.copy()
     env.update(
         {
-            "FRAMEWISE_STORAGE_DIR": str(STORAGE_ROOT),
+            "FRAMEWISE_ARTIFACTS_DIR": str(ARTIFACTS_DIR),
+            "FRAMEWISE_POSTGRES_DIR": str(POSTGRES_DIR),
             "MEDIA_DIR": str(ROOT / "fixtures"),
             "POSTGRES_PASSWORD": "storage-contract-test",
         }
@@ -51,7 +53,7 @@ def main() -> None:
     config = _render_compose()
     services = config["services"]
 
-    expected_artifacts = str(STORAGE_ROOT / "artifacts")
+    expected_artifacts = str(ARTIFACTS_DIR)
     for service_name in ("api", "worker"):
         mount = _mount_for(services[service_name], "/data")
         assert mount["type"] == "bind", (service_name, mount)
@@ -67,7 +69,7 @@ def main() -> None:
 
     postgres_mount = _mount_for(services["db"], "/var/lib/postgresql")
     assert postgres_mount["type"] == "bind", postgres_mount
-    assert postgres_mount["source"] == str(STORAGE_ROOT / "postgres"), postgres_mount
+    assert postgres_mount["source"] == str(POSTGRES_DIR), postgres_mount
 
 
 if __name__ == "__main__":
