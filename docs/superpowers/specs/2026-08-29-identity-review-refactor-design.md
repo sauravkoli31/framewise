@@ -76,7 +76,7 @@ Opening **Evidence** presents:
 
 - the complete, paginated face set with all faces selected by default;
 - click/keyboard selection for excluding incorrect faces;
-- the distinct source videos, with timestamps or moments for context;
+- the distinct source videos for context;
 - the best suggested identity and its reference image;
 - short evidence reasons;
 - a single primary confirmation action;
