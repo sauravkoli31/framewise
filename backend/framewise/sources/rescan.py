@@ -1,5 +1,7 @@
 from datetime import datetime, timezone
+import os
 from pathlib import Path
+from collections.abc import Iterable, MutableMapping
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -26,24 +28,38 @@ def _mtime_matches(dt: datetime | None, mtime: float) -> bool:
     return abs(ts - mtime) < 2
 
 
-def upsert_video(session: Session, source_id: int, path: Path) -> tuple[Video, bool]:
-    """Path-based upsert: reads ZERO file bytes (only path.stat()).
+def upsert_video(
+    session: Session,
+    source_id: int,
+    path: Path,
+    *,
+    stat_result: os.stat_result | None = None,
+    existing_by_path: MutableMapping[str, Video] | None = None,
+) -> tuple[Video, bool]:
+    """Path-based upsert that reads zero file bytes.
+
+    ``stat_result`` lets discovery pass through ``DirEntry``'s cached metadata;
+    otherwise this function performs one ``path.stat()`` for compatibility.
 
     Returns (video, needs_processing) where needs_processing=True means the
     video is new or its mtime changed and it should be re-enqueued for PROBE
     and HASH_VIDEO. needs_processing=False means the video is unchanged —
     same row/id, status untouched, real content_hash preserved.
 
-    OSError from stat() propagates: a vanished file mid-scan should fail the
-    job rather than be silently ignored.
+    OSError from a fallback stat propagates: a vanished file mid-scan should
+    fail the job rather than be silently ignored.
     """
-    st = path.stat()  # let OSError propagate — vanished file = job failure
+    st = stat_result if stat_result is not None else path.stat()
+    path_value = str(path)
 
     # `.first()` (not `.scalar()`) so a pre-existing duplicate abs_path can never
     # hard-fail a scan with MultipleResultsFound; lowest id wins deterministically.
-    cur = session.scalars(
-        select(Video).where(Video.abs_path == str(path)).order_by(Video.id)
-    ).first()
+    if existing_by_path is None:
+        cur = session.scalars(
+            select(Video).where(Video.abs_path == path_value).order_by(Video.id)
+        ).first()
+    else:
+        cur = existing_by_path.get(path_value)
     if cur is not None:
         changed = not _mtime_matches(cur.fs_modified, st.st_mtime)
         cur.deleted = False
@@ -60,7 +76,7 @@ def upsert_video(session: Session, source_id: int, path: Path) -> tuple[Video, b
     # New path: create row with path_signature as placeholder hash
     v = Video(
         source_id=source_id,
-        abs_path=str(path),
+        abs_path=path_value,
         filename=path.name,
         status=VideoStatus.PENDING.value,
         size=st.st_size,
@@ -69,19 +85,28 @@ def upsert_video(session: Session, source_id: int, path: Path) -> tuple[Video, b
     )
     session.add(v)
     session.flush()
+    if existing_by_path is not None:
+        existing_by_path[path_value] = v
     return v, True
 
 
 def tombstone_missing(session: Session, source_id: int,
-                      seen_paths: set[str]) -> int:
+                      seen_paths: set[str], *,
+                      existing_videos: Iterable[Video] | None = None) -> int:
     """Mark deleted=True for non-deleted videos of this source whose abs_path
     is NOT in seen_paths. Returns the number tombstoned."""
-    rows = session.scalars(
-        select(Video).where(Video.source_id == source_id, Video.deleted == False)  # noqa: E712
-    ).all()
+    if existing_videos is None:
+        rows = session.scalars(
+            select(Video).where(
+                Video.source_id == source_id,
+                Video.deleted == False,  # noqa: E712
+            )
+        ).all()
+    else:
+        rows = existing_videos
     n = 0
     for v in rows:
-        if v.abs_path not in seen_paths:
+        if not v.deleted and v.abs_path not in seen_paths:
             v.deleted = True
             n += 1
     session.flush()

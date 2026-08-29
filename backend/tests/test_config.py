@@ -37,6 +37,7 @@ _SCATTERED_KNOB_ENVS = (
     "FRAMEWISE_DETECTION_FLOOR_MAX",
     "FRAMEWISE_FFMPEG_HWACCEL",
     "FRAMEWISE_FRAME_WORKERS",
+    "FRAMEWISE_SCAN_WORKERS",
 )
 
 
@@ -51,6 +52,7 @@ def test_scattered_knobs_default_matches_old_hardcoded_defaults(monkeypatch):
     assert s.detection_floor_max == 30
     assert s.ffmpeg_hwaccel == "auto"
     assert s.frame_workers == min(8, os.cpu_count() or 4)
+    assert s.scan_workers == 8
 
 
 def test_scattered_knobs_read_from_their_env_vars(monkeypatch, tmp_path):
@@ -61,6 +63,7 @@ def test_scattered_knobs_read_from_their_env_vars(monkeypatch, tmp_path):
     monkeypatch.setenv("FRAMEWISE_DETECTION_FLOOR_MAX", "9")
     monkeypatch.setenv("FRAMEWISE_FFMPEG_HWACCEL", "cuda")
     monkeypatch.setenv("FRAMEWISE_FRAME_WORKERS", "5")
+    monkeypatch.setenv("FRAMEWISE_SCAN_WORKERS", "6")
     s = Settings()
     assert s.static_dir == str(tmp_path)
     assert s.job_lease_seconds == 42
@@ -69,6 +72,7 @@ def test_scattered_knobs_read_from_their_env_vars(monkeypatch, tmp_path):
     assert s.detection_floor_max == 9
     assert s.ffmpeg_hwaccel == "cuda"
     assert s.frame_workers == 5
+    assert s.scan_workers == 6
 
 
 def test_run_once_and_renew_lease_share_settings_job_lease_seconds(monkeypatch, tmp_path):

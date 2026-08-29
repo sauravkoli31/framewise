@@ -1,6 +1,7 @@
 import json
 
 from fastapi import APIRouter, Body, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from sqlalchemy import select, func
@@ -107,9 +108,13 @@ async def upload_reference(request: Request):
     data_dir = get_settings().data_dir
 
     # Prune-on-write: drop stale unattached references before adding a new one.
-    with make_session_factory(get_engine())() as s:
-        reap_unattached_references(s, data_dir=data_dir)
-        s.commit()
+    # Blocking DB work — offload to the threadpool so it doesn't stall the
+    # event loop (mirrors progress.py's `_snapshot` / run_in_threadpool idiom).
+    def _reap() -> None:
+        with make_session_factory(get_engine())() as s:
+            reap_unattached_references(s, data_dir=data_dir)
+            s.commit()
+    await run_in_threadpool(_reap)
 
     # Stream the body with a hard byte cap (read the constant at call time so the
     # cap is monkeypatchable in tests). Rejections happen before any row exists.
@@ -128,14 +133,19 @@ async def upload_reference(request: Request):
                             status_code=415)
 
     raw = up.content
-    with make_session_factory(get_engine())() as s:
-        ref = PersonReference(status="pending")
-        s.add(ref)
-        s.flush()                     # assign id for the pending temp path
-        reference_store.write_pending(data_dir, ref.id, raw)
-        enqueue(s, JobType.EMBED_REFERENCE, {"reference_id": ref.id})
-        ref_id = ref.id
-        s.commit()
+
+    # Blocking file write + DB write — offload to the threadpool as well.
+    def _persist() -> int:
+        with make_session_factory(get_engine())() as s:
+            ref = PersonReference(status="pending")
+            s.add(ref)
+            s.flush()                     # assign id for the pending temp path
+            reference_store.write_pending(data_dir, ref.id, raw)
+            enqueue(s, JobType.EMBED_REFERENCE, {"reference_id": ref.id})
+            ref_id = ref.id
+            s.commit()
+            return ref_id
+    ref_id = await run_in_threadpool(_persist)
     return ok({"reference_id": ref_id, "status": "pending"})
 
 
@@ -323,13 +333,21 @@ def person_detail(person_id: int):
         video_count = s.scalar(
             select(func.count(func.distinct(Face.video_id)))
             .where(Face.person_id == person_id, Face.ignored == False)) or 0  # noqa: E712
+        face_count = s.scalar(
+            select(func.count(Face.id)).where(
+                Face.person_id == person_id,
+                Face.locked == True,  # noqa: E712
+                Face.ignored == False,  # noqa: E712
+            )
+        ) or 0
         refs = [{"id": r.id, "crop_sha": r.crop_sha, "image_sha": r.image_sha,
                  "status": r.status}
                 for r in s.scalars(
                     select(PersonReference).where(PersonReference.person_id == person_id)
                     .order_by(PersonReference.id))]
         return ok({"id": p.id, "name": p.name, "cover_crop_sha": p.cover_crop_sha,
-                   "references": refs, "video_count": video_count})
+                   "references": refs, "video_count": video_count,
+                   "face_count": face_count})
 
 
 @router.post("/people",

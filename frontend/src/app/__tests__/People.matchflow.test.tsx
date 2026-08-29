@@ -144,7 +144,8 @@ test("full match flow: upload → find videos → banner → review CTA → moda
   await screen.findByText("Mom");
 
   // ── Pick a file in the PhotosPanel ─────────────────────────────────────────
-  // The right-rail panel is in the DOM (hidden lg:block, but still mounted)
+  // The photo workflow is intentionally on demand rather than a permanent rail.
+  fireEvent.click(screen.getByTestId("add-photos-toggle"));
   const inputs = screen.getAllByTestId("photos-input");
   const input = inputs[0];
 

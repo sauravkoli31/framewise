@@ -18,6 +18,7 @@ const PERSON_WITH_REF = {
     },
   ],
   video_count: 3,
+  face_count: 12,
 };
 
 const PERSON_NO_REF = {
@@ -26,6 +27,7 @@ const PERSON_NO_REF = {
   cover_crop_sha: null,
   references: [],
   video_count: 0,
+  face_count: 0,
 };
 
 function mockPersonEndpoint(
@@ -73,24 +75,15 @@ test("videos grid reuses VideoResults and shows video data", async () => {
   });
 });
 
-test("PhotosPanel is mounted and enrich affordance (Add photos toggle) is present", async () => {
+test("reference-photo management opens on demand", async () => {
   mockPersonEndpoint(PERSON_WITH_REF);
   renderDetail(1);
 
   await screen.findByText("Mom");
 
-  // The right-rail PhotosPanel is always in the DOM (hidden via CSS at narrow widths)
-  expect(screen.getByTestId("photos-panel")).toBeInTheDocument();
-
-  // The narrow-viewport "Add photos" toggle button is the entry point for < lg
-  const toggle = screen.getByTestId("add-photos-toggle");
-  expect(toggle).toBeInTheDocument();
-
-  // Clicking toggle reveals a second panel
-  const panelsBefore = screen.queryAllByTestId("photos-panel");
-  fireEvent.click(toggle);
-  const panelsAfter = screen.queryAllByTestId("photos-panel");
-  expect(panelsAfter.length).toBeGreaterThan(panelsBefore.length);
+  expect(screen.queryByTestId("photos-panel")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: /add reference photo/i }));
+  expect(await screen.findByTestId("photos-panel")).toBeInTheDocument();
 });
 
 test("delete reference button calls delete API", async () => {

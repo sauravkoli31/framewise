@@ -125,6 +125,29 @@ def test_new_path_creates_video_with_path_signature(tmp_path):
     assert v.fs_modified.tzinfo is not None  # tz-aware UTC
 
 
+def test_upsert_uses_discovery_stat_without_another_filesystem_call(tmp_path):
+    f = tmp_path / "cached.mp4"
+    f.write_bytes(b"cached metadata")
+    cached_stat = f.stat()
+    Session = _session(tmp_path)
+
+    class NoStatPath:
+        name = f.name
+
+        def __str__(self):
+            return str(f)
+
+        def stat(self):
+            raise AssertionError("upsert issued a second filesystem stat")
+
+    with Session() as s:
+        src = _make_source(s, tmp_path)
+        video, needs = upsert_video(s, src.id, NoStatPath(), stat_result=cached_stat)
+
+    assert needs is True
+    assert video.size == 15
+
+
 # ---------------------------------------------------------------------------
 # (new-idempotent) calling upsert_video again for the same new file is idempotent
 # ---------------------------------------------------------------------------

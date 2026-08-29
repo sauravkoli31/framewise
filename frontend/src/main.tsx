@@ -5,6 +5,7 @@ import { RouterProvider } from "react-router-dom";
 import { router } from "./app/router";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { queryClient } from "./lib/query";
+import { RecentActionsProvider } from "./state/RecentActionsContext";
 import { ThemeProvider } from "./theme/ThemeProvider";
 import "@fontsource-variable/schibsted-grotesk";
 import "@fontsource-variable/hanken-grotesk";
@@ -18,7 +19,9 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
     <ErrorBoundary>
       <ThemeProvider>
         <QueryClientProvider client={queryClient}>
-          <RouterProvider router={router} />
+          <RecentActionsProvider>
+            <RouterProvider router={router} />
+          </RecentActionsProvider>
         </QueryClientProvider>
       </ThemeProvider>
     </ErrorBoundary>

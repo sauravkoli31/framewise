@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router-dom";
+import { RecentActionsProvider } from "../../state/RecentActionsContext";
 import { ThemeProvider } from "../../theme/ThemeProvider";
 import { routes } from "../routes";
 
@@ -12,7 +13,9 @@ function renderAt(path: string) {
   return render(
     <ThemeProvider>
       <QueryClientProvider client={client}>
-        <RouterProvider router={r} />
+        <RecentActionsProvider>
+          <RouterProvider router={r} />
+        </RecentActionsProvider>
       </QueryClientProvider>
     </ThemeProvider>,
   );

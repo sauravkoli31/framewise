@@ -157,11 +157,16 @@ def review_list(cursor: str | None = None, suggested_person: int | None = None):
             select(Face.cluster_id, func.count(func.distinct(Face.video_id)))
             .where(Face.cluster_id.in_(page_ids))
             .group_by(Face.cluster_id)).all()) if page_ids else {}
+        face_counts = dict(s.execute(
+            select(Face.cluster_id, func.count(Face.id))
+            .where(Face.cluster_id.in_(page_ids))
+            .group_by(Face.cluster_id)).all()) if page_ids else {}
         crops = _sample_crops_batch(s, page)
         items = []
         for c in page:
             items.append({"cluster_id": c.id, "version": c.version, "size": c.size,
                           "status": c.status, "hero_sha": c.hero_sha,
+                          "faces": face_counts.get(c.id, 0),
                           "videos": video_counts.get(c.id, 0),
                           "sample_crops": crops.get(c.id, []),
                           "suggestions": sugg.get(c.id, [])})
