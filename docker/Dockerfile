@@ -84,7 +84,8 @@ COPY backend/ backend/
 # (No torch: the production service serves buffalo_l via ONNX, not AdaFace.)
 RUN python3 -m pip install --no-cache-dir --break-system-packages "./backend[ml]" && \
     python3 -m pip uninstall -y --break-system-packages onnxruntime && \
-    python3 -m pip install --no-cache-dir --break-system-packages onnxruntime-gpu
+    python3 -m pip install --no-cache-dir --break-system-packages \
+        "onnxruntime-gpu>=1.26,<1.27"
 
 ENV HF_HUB_OFFLINE=1 \
     TRANSFORMERS_OFFLINE=1 \
