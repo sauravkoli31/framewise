@@ -50,6 +50,9 @@ class Settings(BaseSettings):
     # Parallel ffmpeg frame-grab workers (media/frames.py). Defaults to
     # min(8, cpu count).
     frame_workers: int = Field(default_factory=_default_frame_workers)
+    # Parallel directory/metadata requests during source discovery. Filesystem
+    # calls release the GIL, so a small pool hides SMB/NAS round-trip latency.
+    scan_workers: int = Field(default=8, ge=1, le=64)
 
     @model_validator(mode="after")
     def _default_database_url(self) -> "Settings":
