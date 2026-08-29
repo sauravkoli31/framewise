@@ -57,10 +57,8 @@ def storage_categories(data_dir: Path) -> dict[str, int]:
     """Measure known managed roots and group every unknown root under ``other``."""
     categories = {category: 0 for category in _STORAGE_ROOTS.values()}
     categories["other"] = 0
-    try:
-        roots = list(os.scandir(data_dir))
-    except OSError:
-        return categories
+    with os.scandir(data_dir) as entries:
+        roots = list(entries)
 
     for entry in roots:
         if entry.is_symlink():

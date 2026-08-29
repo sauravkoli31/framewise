@@ -1,3 +1,4 @@
+import pytest
 from fastapi.testclient import TestClient
 
 from framewise.api.app import create_app
@@ -12,6 +13,7 @@ from framewise.db.models import (
     Video,
 )
 from framewise.db.session import make_session_factory
+from framewise.system.storage import storage_categories
 
 
 def _client(monkeypatch, tmp_path):
@@ -30,6 +32,12 @@ def _client(monkeypatch, tmp_path):
         engine,
         data_dir,
     )
+
+
+def test_storage_categories_rejects_an_unavailable_data_directory(tmp_path):
+    """Catches a missing data root being misreported as a successful zero-byte scan."""
+    with pytest.raises(FileNotFoundError):
+        storage_categories(tmp_path / "missing")
 
 
 def test_storage_endpoint_reports_managed_bytes_and_operational_counts(
