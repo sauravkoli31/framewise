@@ -7,16 +7,18 @@ import json
 import time
 
 import numpy as np
-from sqlalchemy import func, select, update
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from framewise.contracts.embeddings import embedding_array
 from framewise.contracts.enums import JobType
+from framewise.config import get_settings
 from framewise.db.models import Face, PersonReference, ReferenceSearch, Video
 from framewise.faces.cluster_config import REF_FLOOR
 from framewise.faces.reference_candidates import load_candidates
 from framewise.faces.reference_match import rank_clusters_for_references
 from framewise.faces.reference_search import best_scores, fold_video_scores, rank_video_matches
+from framewise.faces.vector_search import shortlist_face_ids
 from framewise.jobs import queue as q
 from framewise.jobs.registry import register
 
@@ -55,8 +57,13 @@ def match_reference(payload: dict, ctx: dict) -> None:
             return
 
         with Session(bind=engine) as s:
-            total = s.scalar(select(func.count(Face.id)).where(*_SCAN_FILTER)) or 0
-        write(total=int(total), scanned=0)
+            face_ids, candidate_truncated = shortlist_face_ids(
+                s,
+                query_vecs,
+                candidate_limit=get_settings().reference_candidate_limit,
+                cosine_floor=REF_FLOOR,
+            )
+        write(total=len(face_ids), scanned=0)
 
         # Lease heartbeat (issue #17): a library-wide face scan can outlast
         # FRAMEWISE_JOB_LEASE_SECONDS; without renewal the periodic reclaim_orphans
@@ -69,16 +76,14 @@ def match_reference(payload: dict, ctx: dict) -> None:
         last_beat = time.monotonic()
 
         folded: dict[int, tuple[float, int]] = {}
-        scanned, last_id = 0, 0
-        while True:
+        scanned = 0
+        for start in range(0, len(face_ids), _CHUNK):
+            chunk_ids = face_ids[start:start + _CHUNK]
             with Session(bind=engine) as s:
                 rows = s.execute(
                     select(Face.id, Face.video_id, Face.embedding)
-                    .where(*_SCAN_FILTER, Face.id > last_id)
-                    .order_by(Face.id).limit(_CHUNK)
+                    .where(*_SCAN_FILTER, Face.id.in_(chunk_ids))
                 ).all()
-            if not rows:
-                break
             vecs = np.stack([embedding_array(r[2]) for r in rows]).astype(np.float32)
             vids = np.array([int(r[1]) for r in rows], dtype=np.int64)
             part = fold_video_scores(vids, best_scores(query_vecs, vecs))
@@ -86,7 +91,6 @@ def match_reference(payload: dict, ctx: dict) -> None:
                 prev = folded.get(vid)
                 folded[vid] = (max(prev[0], sc), prev[1] + cnt) if prev else (sc, cnt)
             scanned += len(rows)
-            last_id = rows[-1][0]
             write(scanned=scanned)
             if conn is not None and time.monotonic() - last_beat > _LEASE_HEARTBEAT_SECS:
                 q.renew_lease(conn, job_id)
@@ -107,7 +111,8 @@ def match_reference(payload: dict, ctx: dict) -> None:
             "strong": sum(v["tier"] == "strong" for v in videos_json),
             "likely": sum(v["tier"] == "likely" for v in videos_json),
             "possible": sum(v["tier"] == "possible" for v in videos_json),
-            "videos_truncated": len(rank_video_matches(folded, REF_FLOOR, 10**9)) > _VIDEO_TOP_K,
+            "videos_truncated": candidate_truncated or
+                                len(rank_video_matches(folded, REF_FLOOR, 10**9)) > _VIDEO_TOP_K,
             "clusters_truncated": len(candidates) > _CLUSTER_TOP_K and len(clusters_json) == _CLUSTER_TOP_K,
         }
         result = {"videos": videos_json, "clusters": clusters_json, "counts": counts,

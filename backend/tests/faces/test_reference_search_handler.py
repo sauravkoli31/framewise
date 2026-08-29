@@ -157,7 +157,9 @@ class TestMatchReference:
         with Session(bind=eng) as s2:
             row = s2.get(ReferenceSearch, sid)
             assert row.status == "ready", f"expected ready, got {row.status!r}"
-            assert row.scanned == row.total == 2
+            # The database shortlist excludes the face below the result floor;
+            # progress counts exactly reranked candidates, not the whole library.
+            assert row.scanned == row.total == 1
             result = json.loads(row.result)
 
         # Videos: the video should appear with tier "strong"

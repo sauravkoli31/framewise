@@ -32,6 +32,8 @@ class Settings(BaseSettings):
     ml_remote_token: str = Field(default="", validation_alias="FRAMEWISE_ML_REMOTE_TOKEN")
     database_url: str = Field(validation_alias="FRAMEWISE_DATABASE_URL")
     ref_det_threshold: float = 0.80
+    # Maximum face vectors exactly reranked after pgvector HNSW retrieval.
+    reference_candidate_limit: int = Field(default=50_000, ge=1)
     # Static SPA build dir override (see api/app.py); unset serves
     # frontend/dist next to the repo root.
     static_dir: str | None = None
