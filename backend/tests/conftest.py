@@ -86,6 +86,18 @@ def test_schema_url(monkeypatch):
         if extensions != {"vector", "pg_trgm"}:
             pytest.fail("test database requires vector and pg_trgm extensions")
         connection.execute(text(f'CREATE SCHEMA "{schema_name}"'))
+        connection.execute(
+            text(
+                f'CREATE TABLE "{schema_name}".alembic_version '
+                "(version_num varchar(32) NOT NULL PRIMARY KEY)"
+            )
+        )
+        connection.execute(
+            text(
+                f'INSERT INTO "{schema_name}".alembic_version (version_num) '
+                "VALUES ('20260829_pgvector')"
+            )
+        )
 
     parsed = make_url(base_url)
     query = dict(parsed.query)

@@ -16,6 +16,10 @@ def _config() -> Config:
 
 
 def _upgrade(test_schema_url):
+    engine = make_engine(test_schema_url)
+    with engine.begin() as connection:
+        connection.execute(text("DROP TABLE alembic_version"))
+    engine.dispose()
     command.upgrade(_config(), "head")
     return make_engine(test_schema_url)
 

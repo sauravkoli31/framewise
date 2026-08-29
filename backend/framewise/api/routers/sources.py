@@ -2,6 +2,7 @@ from fastapi import APIRouter, Body
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from sqlalchemy import func, select, text
+from sqlalchemy.exc import DataError
 
 from framewise.api.deps import get_engine
 from framewise.config import get_settings
@@ -115,7 +116,7 @@ def rescan(source_id: int):
         # any lookup that can't resolve to a row as not-found rather than 500.
         try:
             found = s.get(Source, source_id) is not None
-        except (OverflowError, ValueError):
+        except (OverflowError, ValueError, DataError):
             found = False
         if not found:
             return JSONResponse(error("source_not_found", "no such source"),
@@ -141,7 +142,7 @@ def force_clear_source(source_id: int):
         # An id outside the column's integer range can't resolve -> 404, not 500.
         try:
             found = s.get(Source, source_id) is not None
-        except (OverflowError, ValueError):
+        except (OverflowError, ValueError, DataError):
             found = False
         if not found:
             return JSONResponse(error("source_not_found", "no such source"),
@@ -164,7 +165,7 @@ def delete_source(source_id: int):
         # A source id outside the column's integer range can't exist -> 404.
         try:
             found = s.get(Source, source_id) is not None
-        except (OverflowError, ValueError):
+        except (OverflowError, ValueError, DataError):
             found = False
         if not found:
             return JSONResponse(error("source_not_found", "no such source"),
@@ -229,7 +230,7 @@ def _detection_parked_on_ml(s, source_id: int) -> bool:
     if not detecting_ids:
         return False
     id_list = ", ".join(str(int(v)) for v in detecting_ids)  # ints, safe to inline
-    probe = payload_int_match(s.bind.dialect.name, "video_id", f"IN ({id_list})")
+    probe = payload_int_match("video_id", f"IN ({id_list})")
     parked = s.execute(text(
         f"SELECT 1 FROM jobs WHERE type=:t AND status='queued' AND ({probe}) LIMIT 1"),
         {"t": JobType.DETECT_FACES.value}).first()
@@ -250,7 +251,7 @@ def rebuild_progress(source_id: int):
         # An id outside the column's integer range can't resolve -> 404, not 500.
         try:
             src = s.get(Source, source_id)
-        except (OverflowError, ValueError):
+        except (OverflowError, ValueError, DataError):
             src = None
         if src is None:
             return JSONResponse(error("source_not_found", "no such source"),
@@ -320,7 +321,7 @@ def rebuild(source_id: int, body: RebuildBody = Body(default_factory=RebuildBody
         # An id outside the column's integer range can't resolve -> 404, not 500.
         try:
             found = s.get(Source, source_id) is not None
-        except (OverflowError, ValueError):
+        except (OverflowError, ValueError, DataError):
             found = False
         if not found:
             return JSONResponse(error("source_not_found", "no such source"),

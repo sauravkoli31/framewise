@@ -12,6 +12,7 @@ from fastapi import APIRouter
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, JSONResponse
 from sqlalchemy import select
+from sqlalchemy.exc import DataError
 
 from framewise.api.deps import get_engine
 from framewise.config import get_settings
@@ -38,7 +39,7 @@ def _load(video_id: int):
     with make_session_factory(get_engine())() as s:
         try:
             v = s.get(Video, video_id)
-        except (OverflowError, ValueError):
+        except (OverflowError, ValueError, DataError):
             return None, None
         if v is None or v.deleted:
             return None, None

@@ -62,7 +62,7 @@ def build_activity_snapshot(session: Session, after_log_id: int = 0,
                             recent_limit: int = 40, log_limit: int = 200) -> dict:
     """Assemble the monitor payload: totals, running jobs, recent finished/failed
     jobs, and JobLog lines with id > after_log_id (the stream cursor)."""
-    # Clamp to SQLite's signed 8-byte INTEGER range to avoid overflow errors
+    # Clamp to the database's signed 8-byte integer range.
     after_log_id = max(0, min(after_log_id, 2**63 - 1))
     totals = {"queued": 0, "running": 0, "done": 0, "failed": 0}
     for status, n in session.execute(

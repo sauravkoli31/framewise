@@ -96,21 +96,17 @@ def test_on_this_day_matches_monthday_excludes_others_and_null(tmp_path):
         assert miss.id not in ids and nul.id not in ids
 
 
-def test_on_this_day_stmt_compiles_on_both_dialects():
-    """Postgres has no strftime — the statement must swap in to_char there
-    (a verbatim strftime hard-500s the whole home feed under Postgres)."""
-    from sqlalchemy.dialects import postgresql, sqlite
+def test_on_this_day_stmt_uses_postgresql_to_char():
+    from sqlalchemy.dialects import postgresql
     from framewise.discovery.rows import _on_this_day_stmt
     d = datetime(2026, 6, 6, tzinfo=timezone.utc)
-    pg_sql = str(_on_this_day_stmt("postgresql", d, 24).compile(dialect=postgresql.dialect()))
+    pg_sql = str(_on_this_day_stmt(d, 24).compile(dialect=postgresql.dialect()))
     assert "strftime" not in pg_sql
     assert "to_char" in pg_sql
-    lite_sql = str(_on_this_day_stmt("sqlite", d, 24).compile(dialect=sqlite.dialect()))
-    assert "strftime" in lite_sql
 
 
 def test_feed_includes_on_this_day_row(tmp_path):
-    """End-to-end on SQLite: a video whose fs_created shares today's month-day
+    """A video whose fs_created shares today's month-day
     still surfaces in the assembled home feed's on_this_day row."""
     from framewise.discovery.rows import feed
     Session = _setup(tmp_path)

@@ -3,7 +3,7 @@ from pathlib import Path
 from fastapi import APIRouter, Body
 from fastapi.responses import FileResponse, JSONResponse
 from sqlalchemy import select
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import DataError, IntegrityError
 
 from framewise.api.deps import get_engine
 from framewise.config import get_settings
@@ -25,7 +25,7 @@ def stream(video_id: int):
         roots = [Path(src.root_path) for src in s.scalars(select(Source))]
         try:
             path = resolve_video_path(s, video_id, roots)
-        except (StreamError, OverflowError, ValueError):
+        except (StreamError, OverflowError, ValueError, DataError):
             return JSONResponse(error("not_found", "video not available"), status_code=404)
     # FileResponse handles HTTP Range (206 / Content-Range / Accept-Ranges) natively.
     return FileResponse(str(path))
@@ -79,6 +79,6 @@ def watch(video_id: int, position_s: float = Body(...), completed: bool = Body(F
                 s.rollback()
                 _apply_watch(s, video_id, position_s, completed)
                 s.commit()
-    except (OverflowError, ValueError):
+    except (OverflowError, ValueError, DataError):
         return JSONResponse(error("not_found", "video not found"), status_code=404)
     return ok({"saved": True})

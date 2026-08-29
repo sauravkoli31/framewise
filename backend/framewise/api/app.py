@@ -1,13 +1,18 @@
 from pathlib import Path
 from fastapi import FastAPI
+from fastapi.responses import JSONResponse
 from framewise.config import get_settings
 from framewise.api.auth import PasswordGate
+from framewise.api.deps import get_engine
 from framewise.api.security import HostOriginGuard
 from framewise.api.routers import jobs as jobs_router
+from framewise.db.readiness import DatabaseNotReady, check_database_readiness
 
 
 def create_app(serve_spa: bool = True) -> FastAPI:
     settings = get_settings()
+    engine = get_engine()
+    check_database_readiness(engine)
     app = FastAPI(title="Framewise API", version="0.0.0")
     app.add_middleware(
         HostOriginGuard,
@@ -23,6 +28,13 @@ def create_app(serve_spa: bool = True) -> FastAPI:
 
     @app.get("/api/health")
     def health():
+        try:
+            check_database_readiness(engine)
+        except DatabaseNotReady:
+            return JSONResponse(
+                status_code=503,
+                content={"ok": False, "data": {"status": "unavailable"}},
+            )
         return {"ok": True, "data": {"status": "up"}}
 
     app.include_router(jobs_router.router, prefix="/api")

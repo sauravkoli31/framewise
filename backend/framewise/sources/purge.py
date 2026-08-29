@@ -316,7 +316,7 @@ def purge_source_derived(
         ).values(cover_face_id=None))
 
     # 6) the source's video-scoped jobs (set-based, not FK-bound). The video id is
-    #    inside the JSON payload, so we match it with a dialect-portable JSON probe.
+    #    inside the JSON payload, so match it with the PostgreSQL JSON probe.
     result.jobs = _delete_source_jobs(session, video_ids)
     session.commit()
     if on_progress:
@@ -333,13 +333,11 @@ def _delete_source_jobs(session: Session, video_ids: list[int]) -> int:
     single set-based statement (replacing the legacy O(all-jobs) Python scan).
 
     The video id lives inside ``jobs.payload`` (a JSON Text column, no FK), so we
-    extract it with a dialect-appropriate JSON accessor via
-    :func:`framewise.jobs.sql.payload_int_match` (``json_extract`` on SQLite,
-    ``payload::jsonb ->>`` on Postgres). Returns rows deleted."""
+    extract it via :func:`framewise.jobs.sql.payload_int_match`. Returns rows deleted."""
     if not video_ids:
         return 0
     id_list = ", ".join(str(int(v)) for v in video_ids)  # ints, safe to inline
-    cond = payload_int_match(session.bind.dialect.name, "video_id", f"IN ({id_list})")
+    cond = payload_int_match("video_id", f"IN ({id_list})")
     res = session.execute(
         sa_delete(Job).where(text(cond)))
     return res.rowcount or 0
