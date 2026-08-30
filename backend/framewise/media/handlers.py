@@ -388,7 +388,11 @@ def thumbnail_video(payload, ctx):
         ts = (v.duration or 2.0) / 2.0
         v.thumbnail_sha = thumb_mod.make_thumbnail(Path(v.abs_path), ts, DATA_DIR)
         v.status = VideoStatus.SAMPLING.value
-        q.enqueue(s, JobType.SAMPLE_FRAMES, {"video_id": v.id}, priority=30)
+        # Priority 40 > DETECT_FACES' 30: a sampled video's detection outranks
+        # further sampling, so the pipeline runs depth-first per video (GPU
+        # detection overlaps CPU sampling) instead of draining each stage as a
+        # library-wide wave.
+        q.enqueue(s, JobType.SAMPLE_FRAMES, {"video_id": v.id}, priority=40)
 
 
 @register(JobType.SAMPLE_FRAMES)
@@ -421,7 +425,7 @@ def sample_frames_video(payload, ctx):
             s.add(DetectionFrame(video_id=v.id, ts_seconds=ts, image_sha=sha))
         # Frames sampled; hand off to face detection (Plan 2a).
         v.status = VideoStatus.DETECTING.value
-        q.enqueue(s, JobType.DETECT_FACES, {"video_id": v.id}, priority=40)
+        q.enqueue(s, JobType.DETECT_FACES, {"video_id": v.id}, priority=30)  # outranks SAMPLE_FRAMES (40): depth-first
 
 
 @register(JobType.HASH_VIDEO)
