@@ -44,6 +44,22 @@ test("list view renders rows and full-source counts + invalid files", () => {
   expect(screen.queryByTestId("progress-poster")).toBeNull();
 });
 
+test("invalid files render in a bounded scrollable panel with a count", () => {
+  const many: ProgressSource = {
+    ...source,
+    invalid_files: Array.from({ length: 40 }, (_, i) => ({
+      filename: `bad${i}.mkv`,
+      reason: "no video stream",
+    })),
+  };
+  render(<SourceSection source={many} videos={[v(1)]} view="list" />);
+  expect(screen.getByText(/40 invalid files/)).toBeInTheDocument();
+  const list = screen.getByTestId("invalid-files");
+  expect(list.className).toContain("overflow-y-auto");
+  expect(list.className).toContain("max-h-36");
+  expect(list.children).toHaveLength(40);
+});
+
 test("shows 'done' once detection is complete and everything is clustered", () => {
   const finished: ProgressSource = {
     ...source,

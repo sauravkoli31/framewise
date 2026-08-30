@@ -33,13 +33,22 @@ export function SourceSection({
       </div>
 
       {source.invalid_files.length > 0 && (
-        <ul className="text-[13px] text-warning">
-          {source.invalid_files.map((f) => (
-            <li key={f.filename}>
-              ⚠ {f.filename} — {f.reason}
-            </li>
-          ))}
-        </ul>
+        <div className="text-[13px] text-warning">
+          <p className="mb-1">
+            ⚠ {source.invalid_files.length} invalid file
+            {source.invalid_files.length === 1 ? "" : "s"}
+          </p>
+          <ul
+            data-testid="invalid-files"
+            className="max-h-36 space-y-0.5 overflow-y-auto rounded-[10px] border border-border bg-card px-3 py-2"
+          >
+            {source.invalid_files.map((f) => (
+              <li key={f.filename}>
+                {f.filename} — {f.reason}
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
 
       {view === "list" ? (
