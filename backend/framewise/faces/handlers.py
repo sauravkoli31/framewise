@@ -113,9 +113,14 @@ def detect_faces(payload: dict, ctx: dict) -> None:
                     quality_flags=d["flags"], aligned=True))
                 face_count += 1
 
-        # Tail unchanged: online assign, then hand off to the coalesced recluster.
+        # Per-video readiness (F17): assign_online attaches this video's faces
+        # to existing clusters where similar, then the video flips READY in this
+        # same transaction — it never waits on the global recluster. The
+        # coalesced RECLUSTER below is a consolidation/maintenance pass (groups
+        # brand-new identities, auto-merges, recomputes heroes), not a readiness
+        # gate.
         assign_online(s, v.id)
-        v.status = VideoStatus.CLUSTERING.value
+        v.status = VideoStatus.READY.value
         from framewise.jobs import queue as q
         q.enqueue_coalesced(s, JobType.RECLUSTER, {"reason": f"video:{v.id}"}, priority=50)
     log_event(ctx["conn"], "detect_faces", f"detected {face_count} face(s)",
@@ -171,8 +176,10 @@ def recluster_job(payload: dict, ctx: dict) -> None:
             # gets reclaimed mid-pass, and commit_every so it releases the write
             # lock periodically instead of holding it for the whole I/O pass.
             compute_cluster_heroes(s, heartbeat=_beat, commit_every=_HERO_COMMIT_EVERY)
-            # Flip any video still in CLUSTERING to READY. Plan-2b simplification:
-            # single serialized worker makes this safe. Plan 2c makes it per-video-precise.
+            # Safety-net sweep: detect_faces flips its video READY per-video
+            # (F17), so nothing normally sits in CLUSTERING anymore. This
+            # catches legacy rows from before that change and any video left
+            # mid-CLUSTERING by an interrupted deploy.
             s.execute(update(Video).where(Video.status == VS.CLUSTERING.value)
                       .values(status=VS.READY.value))
             s.commit()              # commits the READY flip + any tail heroes

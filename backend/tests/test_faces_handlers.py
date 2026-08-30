@@ -118,6 +118,44 @@ def test_detect_faces_deduplicates_crops_within_video(tmp_path, monkeypatch):
         assert all(f.embedding is not None for f in rows)        # all embeddings preserved
 
 
+def test_video_ready_after_detect_without_recluster(tmp_path, monkeypatch):
+    """F17: a video flips to READY in the DETECT_FACES transaction itself —
+    readiness is per-video and never waits on the global coalesced RECLUSTER,
+    which remains enqueued as a consolidation/maintenance pass."""
+    from framewise.db.models import Job
+    data = tmp_path / "data"
+    monkeypatch.setattr("framewise.media.handlers.DATA_DIR", data)
+    monkeypatch.setattr(FH, "DATA_DIR", data)
+    eng = make_engine(os.environ["FRAMEWISE_DATABASE_URL"])
+    Base.metadata.create_all(eng)
+    Session = make_session_factory(eng)
+    srcdir = tmp_path / "media"; srcdir.mkdir()
+    _face_clip(srcdir / "face.mp4")
+    with Session() as s:
+        src = Source(label="m", root_path=str(srcdir)); s.add(src); s.flush()
+        q.enqueue(s, JobType.SCAN_SOURCE, {"source_id": src.id}); s.commit()
+
+    # Drive the pipeline ONLY until DETECT_FACES completes; do not let the
+    # queued RECLUSTER run.
+    with eng.connect() as conn:
+        for _ in range(50):
+            assert run_once(conn, "w1"), "queue drained before detect completed"
+            with Session() as s:
+                if s.scalar(select(func.count()).select_from(Job).where(
+                        Job.type == JobType.DETECT_FACES.value,
+                        Job.status == "done")) == 1:
+                    break
+        else:
+            raise AssertionError("DETECT_FACES never completed")
+
+    with Session() as s:
+        assert s.scalar(select(Video)).status == VideoStatus.READY.value, (
+            "video should be READY as soon as its own detection finishes")
+        assert s.scalar(select(func.count()).select_from(Job).where(
+            Job.type == JobType.RECLUSTER.value, Job.status == "queued")) == 1, (
+            "global recluster should still be pending as a maintenance pass")
+
+
 def test_detect_faces_idempotent_on_rerun(tmp_path, monkeypatch):
     # re-running DETECT_FACES on a video must clear+re-detect (no duplicate-key
     # IntegrityError on uq_faces_natural, no failure) so a crashed/retried job recovers.

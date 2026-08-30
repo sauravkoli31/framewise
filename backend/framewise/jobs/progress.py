@@ -258,8 +258,9 @@ def build_progress_snapshot(session: Session) -> dict:
         t_pending += counts["pending"]; t_done_steps += done_steps; t_eta += s_eta
         t_detected += counts["detected"]
 
-    # Phase 2 is "active" while the single coalesced global recluster is running;
-    # otherwise videos sit in CLUSTERING waiting behind the detection backlog.
+    # Phase 2 is "active" while the single coalesced global recluster is running.
+    # Videos flip READY per-video at detect time (F17), so CLUSTERING is only a
+    # transient/legacy state; the flag still surfaces the maintenance pass.
     clustering_active = session.execute(
         select(Job.id).where(Job.type == JobType.RECLUSTER.value,
                              Job.status == JobStatus.RUNNING.value).limit(1)).first() is not None
