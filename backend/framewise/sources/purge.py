@@ -68,6 +68,55 @@ HOLDERS: dict[ArtifactKind, list] = {
 }
 
 
+def source_artifact_candidates(
+    session: Session, source_id: int,
+) -> dict[ArtifactKind, set[str]]:
+    """Snapshot content-addressed artifacts derived from one source.
+
+    The snapshot is taken before the source rows are purged.  It is only a bounded
+    list of candidates: callers must still run :func:`orphan_shas` after the row
+    purge so a SHA shared with another source is never unlinked.
+    """
+    video_ids = select(Video.id).where(Video.source_id == source_id)
+
+    def _values(column, criterion) -> set[str]:
+        return {
+            value
+            for (value,) in session.execute(
+                select(distinct(column)).where(criterion, column.is_not(None))
+            ).all()
+            if value
+        }
+
+    candidates = {
+        ArtifactKind.THUMB: _values(
+            Video.thumbnail_sha, Video.source_id == source_id
+        ),
+        ArtifactKind.PREVIEW: _values(
+            PreviewFrame.image_sha, PreviewFrame.video_id.in_(video_ids)
+        ),
+        ArtifactKind.DETECTION: _values(
+            DetectionFrame.image_sha, DetectionFrame.video_id.in_(video_ids)
+        ),
+        ArtifactKind.CROP: _values(
+            Face.crop_sha, Face.video_id.in_(video_ids)
+        ),
+        ArtifactKind.HERO: {
+            value
+            for (value,) in session.execute(
+                select(distinct(FaceCluster.hero_sha))
+                .join(Face, Face.cluster_id == FaceCluster.id)
+                .where(
+                    Face.video_id.in_(video_ids),
+                    FaceCluster.hero_sha.is_not(None),
+                )
+            ).all()
+            if value
+        },
+    }
+    return {kind: shas for kind, shas in candidates.items() if shas}
+
+
 def orphan_shas(session: Session, kind: ArtifactKind,
                 candidate_shas: set[str]) -> set[str]:
     """Return the subset of ``candidate_shas`` referenced by NO surviving row,

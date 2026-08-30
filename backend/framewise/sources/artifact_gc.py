@@ -78,6 +78,60 @@ def _any_source_busy(session: Session) -> bool:
     return row is not None
 
 
+def reclaim_artifact_candidates(
+    session: Session,
+    data_dir,
+    candidates: dict[ArtifactKind, set[str]],
+    *,
+    batch_size: int = _ORPHAN_BATCH,
+) -> dict:
+    """Immediately reclaim artifacts explicitly derived from a deleted source.
+
+    Unlike the periodic whole-directory sweep, this path needs neither a grace
+    window nor a mass-delete alarm: every candidate was snapshotted from the
+    source immediately before its relational purge.  It still checks orphan-hood
+    library-wide in bounded batches, so shared content survives.
+
+    A SHARE lock freezes source operation states and artifact holder tables while
+    references are checked and files are unlinked.  If another source was already
+    busy, cleanup is deferred to the periodic sweeper instead of racing its
+    uncommitted artifact writes.
+    """
+    if batch_size < 1:
+        raise ValueError("batch_size must be positive")
+    if not candidates:
+        return {"unlinked": 0, "by_kind": {}}
+
+    session.execute(text(
+        "LOCK TABLE sources, videos, preview_frames, detection_frames, faces, "
+        "face_clusters, person_references IN SHARE MODE"
+    ))
+    if _any_source_busy(session):
+        return {"unlinked": 0, "by_kind": {}, "skipped": "source_busy"}
+
+    data_dir = Path(data_dir)
+    by_kind: dict[str, int] = {}
+    total = 0
+    failed = 0
+    for kind, kind_candidates in candidates.items():
+        shas = list(kind_candidates)
+        unlinked = 0
+        for i in range(0, len(shas), batch_size):
+            orphans = orphan_shas(session, kind, set(shas[i:i + batch_size]))
+            for sha in orphans:
+                try:
+                    artifact_path(data_dir, kind, sha).unlink()
+                    unlinked += 1
+                except FileNotFoundError:
+                    pass
+                except (OSError, ValueError):
+                    failed += 1
+        if unlinked:
+            by_kind[kind.value] = unlinked
+            total += unlinked
+    return {"unlinked": total, "by_kind": by_kind, "failed": failed}
+
+
 def _disk_shas(kind_dir: Path, kind: ArtifactKind, data_dir: Path) -> list[str]:
     """The valid artifact shas present on disk in ``kind_dir``.
 

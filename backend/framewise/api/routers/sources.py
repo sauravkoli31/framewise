@@ -1,3 +1,5 @@
+import logging
+
 from fastapi import APIRouter, Body
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
@@ -13,10 +15,15 @@ from framewise.db.session import make_session_factory
 from framewise.jobs import queue as q
 from framewise.jobs.sql import payload_int_match
 from framewise.sources import source_ops
-from framewise.sources.purge import purge_source_derived
+from framewise.sources.artifact_gc import reclaim_artifact_candidates
+from framewise.sources.purge import (
+    purge_source_derived,
+    source_artifact_candidates,
+)
 from framewise.sources.service import SourceError, add_source, list_sources
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
 
 # Lease for the synchronous DELETE's DELETING claim. The delete runs to completion
 # in the request, but the lease lets the stale-op reclaim free a source whose
@@ -193,6 +200,7 @@ def delete_source(source_id: int):
     # frees the source mid-purge unless this request actually died.
     with Session() as s:
         try:
+            artifact_candidates = source_artifact_candidates(s, source_id)
             purge_source_derived(
                 s, source_id,
                 on_chunk=lambda: _renew_deleting_or_abort(s, source_id, worker_id))
@@ -200,6 +208,19 @@ def delete_source(source_id: int):
             _renew_deleting_or_abort(s, source_id, worker_id)
             s.execute(Source.__table__.delete().where(Source.id == source_id))
             s.commit()
+            try:
+                cleanup = reclaim_artifact_candidates(
+                    s, get_settings().data_dir, artifact_candidates
+                )
+                s.commit()
+            except Exception:  # noqa: BLE001 — row deletion succeeded; GC retries
+                s.rollback()
+                logger.exception(
+                    "source %s deleted but immediate artifact cleanup failed; "
+                    "periodic GC will retry", source_id
+                )
+                cleanup = {"unlinked": 0, "failed": 0,
+                           "skipped": "cleanup_error"}
         except _DeleteClaimLost:
             # Lost the op mid-purge (reclaimed/force-cleared). The committed
             # prefix is consistent; whoever owns the source now is the writer.
@@ -208,7 +229,13 @@ def delete_source(source_id: int):
                       "delete lost its claim mid-purge (op reclaimed or "
                       "force-cleared); no further rows were deleted — retry"),
                 status_code=409)
-    return ok({"deleted": True})
+    return ok({
+        "deleted": True,
+        "artifacts_reclaimed": cleanup["unlinked"],
+        "artifact_cleanup_deferred": (
+            cleanup.get("skipped") is not None or cleanup.get("failed", 0) > 0
+        ),
+    })
 
 
 def _detection_parked_on_ml(s, source_id: int) -> bool:
