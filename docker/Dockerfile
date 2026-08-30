@@ -67,12 +67,14 @@ CMD ["uvicorn", "framewise.api.app:create_app", "--factory", "--host", "0.0.0.0"
 # Stage: gpu — stateless remote ML service on a CUDA box (framewise.mlservice)
 # Built/run only on an NVIDIA host; the CPU `app` target above is unaffected.
 # ---------------------------------------------------------------------------
-FROM nvidia/cuda:12.6.3-cudnn-runtime-ubuntu24.04 AS gpu
+FROM nvidia/cuda:13.0.3-cudnn-runtime-ubuntu24.04 AS gpu
+
+ARG ONNXRUNTIME_GPU_VERSION=1.29.0
 
 # Ubuntu 24.04 ships Python 3.12 (framewise requires >=3.12).
 RUN apt-get update && \
     apt-get install -y --no-install-recommends \
-        python3 python3-pip ffmpeg curl ca-certificates && \
+        python3 python3-pip ffmpeg curl ca-certificates zlib1g && \
     rm -rf /var/lib/apt/lists/*
 
 RUN groupadd --gid 10001 mluser && \
@@ -85,7 +87,8 @@ COPY backend/ backend/
 RUN python3 -m pip install --no-cache-dir --break-system-packages "./backend[ml]" && \
     python3 -m pip uninstall -y --break-system-packages onnxruntime && \
     python3 -m pip install --no-cache-dir --break-system-packages \
-        "onnxruntime-gpu>=1.26,<1.27"
+        "onnxruntime-gpu==${ONNXRUNTIME_GPU_VERSION}" && \
+    python3 -c "import importlib.metadata as m, onnxruntime as ort; expected='${ONNXRUNTIME_GPU_VERSION}'; assert m.version('onnxruntime-gpu') == expected; assert ort.__version__ == expected; assert 'CUDAExecutionProvider' in ort.get_available_providers()"
 
 ENV HF_HUB_OFFLINE=1 \
     TRANSFORMERS_OFFLINE=1 \

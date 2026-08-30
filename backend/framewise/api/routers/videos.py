@@ -1,4 +1,4 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, Query
 from fastapi.responses import JSONResponse
 from sqlalchemy import select, func, distinct, union_all, case, or_, String
 from sqlalchemy.exc import DataError
@@ -14,6 +14,8 @@ from framewise.faces.identity import confirmed_person_ids_subq
 router = APIRouter()
 PAGE = 60
 _INT64_MAX = 2**63 - 1
+_INT32_MIN = -(2**31)
+_INT32_MAX = 2**31 - 1
 _SORTS = {"newest", "oldest", "longest", "recent_watch", "largest"}
 
 
@@ -40,9 +42,11 @@ def _clamp_size(raw: int | None) -> int | None:
 
 
 def _parse_ids(raw: str) -> list[int]:
-    """Parse a comma-separated id list into clamped, deduped ints. Drops blanks,
-    non-numeric tokens, and out-of-(signed-64)-range values so they can never
-    reach the legacy database bind layer (which would 500). Order-preserving + deduped."""
+    """Parse comma-separated PostgreSQL INTEGER ids into deduped Python ints.
+
+    Blanks, non-numeric tokens, and values outside signed int32 are dropped so
+    they never reach the database bind layer (which would otherwise return 500).
+    """
     out: list[int] = []
     for tok in raw.split(","):
         tok = tok.strip()
@@ -52,7 +56,7 @@ def _parse_ids(raw: str) -> list[int]:
             n = int(tok)
         except ValueError:
             continue
-        if -_INT64_MAX - 1 <= n <= _INT64_MAX:
+        if _INT32_MIN <= n <= _INT32_MAX:
             out.append(n)
     return list(dict.fromkeys(out))
 
@@ -62,8 +66,9 @@ def _parse_ids(raw: str) -> list[int]:
                        422: {"description": "Request validation error"}})
 def list_videos(people: str | None = None, match: str = "AND",
                 ids: str | None = None, cursor: str | None = None,
-                q: str | None = None, clusters: str | None = None,
-                filetype: str | None = None,
+                q: str | None = Query(None, pattern=r"^[^\x00]*$"),
+                clusters: str | None = None,
+                filetype: str | None = Query(None, pattern=r"^[^\x00]*$"),
                 size_min: int | None = None, size_max: int | None = None,
                 sort: str = "newest", include_people: bool = False,
                 page: int | None = None):

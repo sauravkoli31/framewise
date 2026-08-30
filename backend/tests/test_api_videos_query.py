@@ -133,6 +133,20 @@ def test_clusters_filter(monkeypatch, tmp_path):
         get_engine.cache_clear()
 
 
+def test_out_of_range_cluster_id_is_ignored(monkeypatch, tmp_path):
+    """PostgreSQL INTEGER ids outside int32 must not reach the bind layer."""
+    client, eng = _client(monkeypatch, tmp_path)
+    try:
+        seeded = _seed(eng)
+        response = client.get(f"/api/videos?clusters={2**31}")
+        assert response.status_code == 200, response.text
+        assert set(_ids(response)) == {
+            seeded["v1"], seeded["v2"], seeded["v3"], seeded["v4"]
+        }
+    finally:
+        get_engine.cache_clear()
+
+
 # --- union match (people + clusters) -----------------------------------------
 
 def test_mixed_people_and_clusters_AND(monkeypatch, tmp_path):
@@ -193,6 +207,17 @@ def test_filetype_matches_ffprobe_multi_container(monkeypatch, tmp_path):
         assert set(_ids(client.get("/api/videos?filetype=mp4"))) == {vid_id}
         assert set(_ids(client.get("/api/videos?filetype=mov"))) == {vid_id}
         assert _ids(client.get("/api/videos?filetype=mkv")) == []
+    finally:
+        get_engine.cache_clear()
+
+
+def test_search_text_rejects_nul_before_database(monkeypatch, tmp_path):
+    """PostgreSQL text binds cannot contain NUL, so reject it at the API edge."""
+    client, _eng = _client(monkeypatch, tmp_path)
+    try:
+        for parameter in ("filetype", "q"):
+            response = client.get("/api/videos", params={parameter: "\x00"})
+            assert response.status_code == 422, (parameter, response.text)
     finally:
         get_engine.cache_clear()
 
