@@ -48,6 +48,11 @@ DATA_DIR: Path = get_settings().data_dir
 @register(JobType.DETECT_FACES)
 def detect_faces(payload: dict, ctx: dict) -> None:
     with _video_txn(ctx, payload["video_id"]) as (s, v):
+        # A crash after this handler commits but before q.complete can replay the
+        # same job. READY proves the committed detection already succeeded; keep
+        # its face/cluster ids stable (and preserve any review performed since).
+        if v.status == VideoStatus.READY.value:
+            return
         # Idempotent under retry: clear any partial faces first.
         s.execute(delete(Face).where(Face.video_id == v.id))
         frames = list(s.scalars(
@@ -80,8 +85,13 @@ def detect_faces(payload: dict, ctx: dict) -> None:
                 close_backend()
 
         # 2. Group within-video into distinct faces; pick one rep per group.
-        from framewise.faces.cluster import select_video_face_reps, assign_online
+        from framewise.faces.cluster import (
+            assign_online,
+            cluster_video_unassigned,
+            select_video_face_reps,
+        )
         face_count = 0
+        inserted_faces: list[tuple[Face, int]] = []
         if dets:
             labels, reps = select_video_face_reps(
                 [d["embedding"] for d in dets],
@@ -105,12 +115,14 @@ def detect_faces(payload: dict, ctx: dict) -> None:
                 sha = rep_sha.get(labels[i])
                 if sha is None:        # rep crop failed to encode (rare) — skip the group
                     continue
-                s.add(Face(
+                face = Face(
                     video_id=v.id, frame_id=d["frame_id"], det_index=d["det_index"],
                     bbox=[float(x) for x in d["bbox"]],
                     det_score=d["det_score"], crop_sha=sha,
                     embedding=embedding_vector(d["embedding"]),
-                    quality_flags=d["flags"], aligned=True))
+                    quality_flags=d["flags"], aligned=True)
+                s.add(face)
+                inserted_faces.append((face, int(labels[i])))
                 face_count += 1
 
         # Per-video readiness (F17): assign_online attaches this video's faces
@@ -119,7 +131,13 @@ def detect_faces(payload: dict, ctx: dict) -> None:
         # coalesced RECLUSTER below is a consolidation/maintenance pass (groups
         # brand-new identities, auto-merges, recomputes heroes), not a readiness
         # gate.
+        s.flush()
         assign_online(s, v.id)
+        cluster_video_unassigned(
+            s,
+            v.id,
+            {face.id: label for face, label in inserted_faces},
+        )
         v.status = VideoStatus.READY.value
         from framewise.jobs import queue as q
         q.enqueue_coalesced(s, JobType.RECLUSTER, {"reason": f"video:{v.id}"}, priority=50)

@@ -7,9 +7,9 @@ import numpy as np
 import pytest
 from sqlalchemy import func, select
 
-from framewise.contracts.enums import JobType, VideoStatus
+from framewise.contracts.enums import ClusterStatus, JobType, VideoStatus
 from framewise.contracts.paths import ArtifactKind, artifact_path
-from framewise.db.models import Base, Face, Source, Video
+from framewise.db.models import Base, Face, FaceCluster, Person, Source, Video
 from framewise.db.session import make_engine, make_session_factory
 from framewise.jobs import queue as q
 from framewise.worker.loop import run_once
@@ -130,7 +130,7 @@ def test_video_ready_after_detect_without_recluster(tmp_path, monkeypatch):
     Base.metadata.create_all(eng)
     Session = make_session_factory(eng)
     srcdir = tmp_path / "media"; srcdir.mkdir()
-    _face_clip(srcdir / "face.mp4")
+    _face_clip_long(srcdir / "face.mp4")
     with Session() as s:
         src = Source(label="m", root_path=str(srcdir)); s.add(src); s.flush()
         q.enqueue(s, JobType.SCAN_SOURCE, {"source_id": src.id}); s.commit()
@@ -151,6 +151,10 @@ def test_video_ready_after_detect_without_recluster(tmp_path, monkeypatch):
     with Session() as s:
         assert s.scalar(select(Video)).status == VideoStatus.READY.value, (
             "video should be READY as soon as its own detection finishes")
+        cluster = s.scalar(select(FaceCluster))
+        assert cluster is not None, (
+            "the video's qualifying face group should be reviewable before recluster")
+        assert cluster.status == ClusterStatus.UNREVIEWED.value
         assert s.scalar(select(func.count()).select_from(Job).where(
             Job.type == JobType.RECLUSTER.value, Job.status == "queued")) == 1, (
             "global recluster should still be pending as a maintenance pass")
@@ -167,7 +171,7 @@ def test_detect_faces_idempotent_on_rerun(tmp_path, monkeypatch):
     Base.metadata.create_all(eng)
     Session = make_session_factory(eng)
     srcdir = tmp_path / "media"; srcdir.mkdir()
-    _face_clip(srcdir / "face.mp4")
+    _face_clip_long(srcdir / "face.mp4")
     with Session() as s:
         src = Source(label="m", root_path=str(srcdir)); s.add(src); s.flush()
         q.enqueue(s, JobType.SCAN_SOURCE, {"source_id": src.id}); s.commit()
@@ -175,12 +179,19 @@ def test_detect_faces_idempotent_on_rerun(tmp_path, monkeypatch):
     with Session() as s:
         vid = s.scalar(select(Video)).id
         n1 = s.scalar(select(func.count()).select_from(Face))
+        face_ids = set(s.scalars(select(Face.id)))
+        cluster_ids = set(s.scalars(select(FaceCluster.id)))
+        person_ids = set(s.scalars(select(Person.id)))
     assert n1 >= 1
+    assert cluster_ids
     with Session() as s:
         q.enqueue(s, JobType.DETECT_FACES, {"video_id": vid}); s.commit()
     _drain(eng)
     with Session() as s:
         n2 = s.scalar(select(func.count()).select_from(Face))
-        assert n2 == n1  # cleared + re-detected => identical count, no duplicates
+        assert n2 == n1
+        assert set(s.scalars(select(Face.id))) == face_ids
+        assert set(s.scalars(select(FaceCluster.id))) == cluster_ids
+        assert set(s.scalars(select(Person.id))) == person_ids
         assert s.scalar(select(Video)).status == VideoStatus.READY.value
         assert s.scalar(select(func.count()).select_from(Job).where(Job.status == "failed")) == 0

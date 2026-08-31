@@ -97,6 +97,59 @@ def assign_online(session: Session, video_id: int,
     return assigned
 
 
+def cluster_video_unassigned(
+    session: Session,
+    video_id: int,
+    group_labels: dict[int, int],
+    min_cluster_size: int = cfg.HDBSCAN_MIN_CLUSTER_SIZE,
+) -> int:
+    """Create provisional review clusters for one video's unmatched groups."""
+    if not group_labels:
+        return 0
+    faces = session.scalars(
+        select(Face).where(
+            Face.id.in_(group_labels),
+            Face.video_id == video_id,
+            Face.person_id.is_(None),
+            Face.embedding.is_not(None),
+            Face.quality_flags == 0,
+            Face.ignored == False,  # noqa: E712
+        )
+    ).all()
+    groups: dict[int, list[Face]] = defaultdict(list)
+    for face in faces:
+        groups[group_labels[face.id]].append(face)
+
+    created = 0
+    for label in sorted(groups):
+        members = groups[label]
+        if len(members) < min_cluster_size:
+            continue
+        rows = np.stack([embedding_array(face.embedding) for face in members])
+        centroid = l2_normalize(np.mean(rows, axis=0))
+        medoid_face = members[int(np.argmax(rows @ centroid))]
+        person = Person(name=f"Person {label + 1}")
+        session.add(person)
+        session.flush()
+        cluster = FaceCluster(
+            person_id=person.id,
+            size=len(members),
+            status=ClusterStatus.UNREVIEWED.value,
+            centroid=embedding_vector(centroid),
+            medoid_face_ids=json.dumps([medoid_face.id]),
+            version=1,
+        )
+        session.add(cluster)
+        session.flush()
+        person.cover_face_id = medoid_face.id
+        for face in members:
+            face.person_id = person.id
+            face.cluster_id = cluster.id
+        created += 1
+    session.flush()
+    return created
+
+
 def recluster(session: Session, *,
               min_cluster_size: int = cfg.HDBSCAN_MIN_CLUSTER_SIZE,
               threshold: float = cfg.CLUSTER_COS,
