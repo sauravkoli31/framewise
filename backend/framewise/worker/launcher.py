@@ -17,6 +17,7 @@ from multiprocessing import Process
 from framewise.config import get_settings
 from framewise.db.session import make_engine
 from framewise.worker.loop import run_forever
+from framewise.worker.roles import filters_for_role
 from framewise.worker import handlers  # noqa: F401 (registers NOOP handler)
 from framewise.media import handlers as media_handlers  # noqa: F401 (media pipeline)
 from framewise.faces import handlers as faces_handlers  # noqa: F401 (DETECT_FACES)
@@ -35,7 +36,13 @@ def run_one() -> None:
     # inherited across a fork/spawn boundary.
     s = get_settings()
     s.data_dir.mkdir(parents=True, exist_ok=True)
-    run_forever(make_engine(s.database_url), worker_id=worker_id())
+    include_types, exclude_types = filters_for_role(s.worker_role)
+    run_forever(
+        make_engine(s.database_url),
+        worker_id=worker_id(),
+        include_types=include_types,
+        exclude_types=exclude_types,
+    )
 
 
 def run(concurrency: int) -> None:

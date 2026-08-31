@@ -12,7 +12,8 @@ from framewise.jobs.registry import HANDLERS
 
 def run_once(conn: Connection, worker_id: str,
              lease_seconds: int | None = None,
-             exclude_types: set | None = None, health=None) -> bool:
+             exclude_types: set[JobType] | None = None, health=None,
+             include_types: set[JobType] | None = None) -> bool:
     # None -> settings.job_lease_seconds. A job's lease must comfortably
     # exceed the longest single job so a LIVE job is never reclaimed as an
     # orphan. Jobs are bounded (frame steps cap at ~600 frames regardless of
@@ -21,7 +22,7 @@ def run_once(conn: Connection, worker_id: str,
     if lease_seconds is None:
         lease_seconds = get_settings().job_lease_seconds
     job = q.claim_next(conn, worker_id=worker_id, lease_seconds=lease_seconds,
-                       exclude_types=exclude_types)
+                       exclude_types=exclude_types, include_types=include_types)
     if job is None:
         return False
     vid = job["payload"].get("video_id") if isinstance(job["payload"], dict) else None
@@ -55,7 +56,9 @@ def run_once(conn: Connection, worker_id: str,
 
 
 def worker_tick(engine, worker_id: str, health,
-                lease_seconds: int | None = None) -> bool:
+                lease_seconds: int | None = None,
+                include_types: set[JobType] | None = None,
+                exclude_types: set[JobType] | None = None) -> bool:
     """One worker iteration: resolve ML config, refresh remote health on its TTL,
     exclude DETECT_FACES while a remote is down, then claim+run one job."""
     import time
@@ -69,16 +72,20 @@ def worker_tick(engine, worker_id: str, health,
         cfg = resolve_ml_config(Session(bind=conn))
     if cfg.mode == "remote":
         refresh_if_due(cfg, health, now=time.monotonic())
-    exclude = exclude_for(cfg, health)
+    dynamic_exclude = exclude_for(cfg, health)
+    effective_exclude = set(exclude_types or ()) | dynamic_exclude
     with engine.connect() as conn:
         return run_once(conn, worker_id=worker_id, lease_seconds=lease_seconds,
-                        exclude_types=exclude, health=health)
+                        exclude_types=effective_exclude or None, health=health,
+                        include_types=include_types)
 
 
 def run_forever(engine, worker_id: str, idle_sleep: float = 0.5,
                 reclaim_interval: float = 60.0,
                 reap_interval: float = 3600.0,
-                gc_interval: float = 3600.0) -> None:
+                gc_interval: float = 3600.0,
+                include_types: set[JobType] | None = None,
+                exclude_types: set[JobType] | None = None) -> None:
     from sqlalchemy.orm import Session
 
     from framewise.config import get_settings
@@ -137,5 +144,7 @@ def run_forever(engine, worker_id: str, idle_sleep: float = 0.5,
             except Exception:  # noqa: BLE001 - GC must not stop the worker
                 pass
             last_gc = time.monotonic()
-        if not worker_tick(engine, worker_id, health):
+        if not worker_tick(engine, worker_id, health,
+                           include_types=include_types,
+                           exclude_types=exclude_types):
             time.sleep(idle_sleep)
