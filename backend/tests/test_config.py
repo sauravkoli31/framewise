@@ -1,5 +1,9 @@
 import os
 from pathlib import Path
+
+import pytest
+from pydantic import ValidationError
+
 from framewise.config import Settings
 
 
@@ -60,6 +64,7 @@ _SCATTERED_KNOB_ENVS = (
     "FRAMEWISE_STATIC_DIR",
     "FRAMEWISE_JOB_LEASE_SECONDS",
     "FRAMEWISE_WORKER_CONCURRENCY",
+    "FRAMEWISE_WORKER_ROLE",
     "FRAMEWISE_DETECTION_FLOOR_STEP",
     "FRAMEWISE_DETECTION_FLOOR_MAX",
     "FRAMEWISE_FFMPEG_HWACCEL",
@@ -75,6 +80,7 @@ def test_scattered_knobs_default_matches_old_hardcoded_defaults(monkeypatch):
     assert s.static_dir is None
     assert s.job_lease_seconds == 1200
     assert s.worker_concurrency == 1
+    assert s.worker_role == "all"
     assert s.detection_floor_step == 4.0
     assert s.detection_floor_max == 30
     assert s.ffmpeg_hwaccel == "auto"
@@ -86,6 +92,7 @@ def test_scattered_knobs_read_from_their_env_vars(monkeypatch, tmp_path):
     monkeypatch.setenv("FRAMEWISE_STATIC_DIR", str(tmp_path))
     monkeypatch.setenv("FRAMEWISE_JOB_LEASE_SECONDS", "42")
     monkeypatch.setenv("FRAMEWISE_WORKER_CONCURRENCY", "3")
+    monkeypatch.setenv("FRAMEWISE_WORKER_ROLE", "general")
     monkeypatch.setenv("FRAMEWISE_DETECTION_FLOOR_STEP", "2.5")
     monkeypatch.setenv("FRAMEWISE_DETECTION_FLOOR_MAX", "9")
     monkeypatch.setenv("FRAMEWISE_FFMPEG_HWACCEL", "cuda")
@@ -95,11 +102,19 @@ def test_scattered_knobs_read_from_their_env_vars(monkeypatch, tmp_path):
     assert s.static_dir == str(tmp_path)
     assert s.job_lease_seconds == 42
     assert s.worker_concurrency == 3
+    assert s.worker_role == "general"
     assert s.detection_floor_step == 2.5
     assert s.detection_floor_max == 9
     assert s.ffmpeg_hwaccel == "cuda"
     assert s.frame_workers == 5
     assert s.scan_workers == 6
+
+
+def test_worker_role_rejects_unknown_value(monkeypatch):
+    monkeypatch.setenv("FRAMEWISE_WORKER_ROLE", "unknown")
+
+    with pytest.raises(ValidationError):
+        Settings()
 
 
 def test_run_once_and_renew_lease_share_settings_job_lease_seconds(monkeypatch, tmp_path):

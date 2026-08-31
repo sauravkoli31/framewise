@@ -1,6 +1,7 @@
 import os
 from functools import cached_property
 from pathlib import Path
+from typing import Literal
 
 from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -44,6 +45,9 @@ class Settings(BaseSettings):
     job_lease_seconds: int = 1200
     # Worker processes to spawn (worker/__main__.py, worker/launcher.py).
     worker_concurrency: int = 1
+    # Queue lane assigned to this worker. ``all`` preserves the legacy single-
+    # worker behavior; Compose uses separate general and detection lanes.
+    worker_role: Literal["all", "general", "detect"] = "all"
     # Detection-frame coverage floor for sparse-keyframe/short videos: aim for
     # >= 1 frame every `detection_floor_step` seconds, but never demand more
     # than `detection_floor_max` (media/keyframes.py).
