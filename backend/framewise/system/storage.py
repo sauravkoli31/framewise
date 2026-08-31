@@ -1,7 +1,12 @@
-"""On-demand storage and database metrics for the System settings page."""
+"""Storage and database metrics for the System settings page."""
 
+import json
 import os
+import threading
+from collections.abc import Callable
+from datetime import datetime, timezone
 from pathlib import Path
+from typing import Any
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -28,6 +33,122 @@ _STORAGE_ROOTS = {
     "reference": "reference_images",
     "pending_refs": "pending_uploads",
 }
+
+_CACHE_FILENAME = ".storage-snapshot-v1.json"
+_CACHE_VERSION = 1
+
+
+class StorageSnapshotCache:
+    """Persist and refresh an expensive storage snapshot off the request path."""
+
+    def __init__(self, data_dir: Path, *, max_age_seconds: float = 3_600) -> None:
+        self._cache_path = data_dir / _CACHE_FILENAME
+        self._max_age_seconds = max_age_seconds
+        self._lock = threading.Lock()
+        self._loaded = False
+        self._refreshing = False
+        self._snapshot: dict[str, Any] | None = None
+        self._refreshed_at: datetime | None = None
+
+    def get(
+        self,
+        measure: Callable[[], dict[str, Any]],
+        *,
+        force_refresh: bool = False,
+    ) -> dict[str, Any]:
+        """Return current state immediately and schedule at most one refresh."""
+        with self._lock:
+            if not self._loaded:
+                self._load()
+                self._loaded = True
+
+            stale = (
+                self._refreshed_at is None
+                or (datetime.now(timezone.utc) - self._refreshed_at).total_seconds()
+                >= self._max_age_seconds
+            )
+            if (force_refresh or stale) and not self._refreshing:
+                self._refreshing = True
+                threading.Thread(
+                    target=self._refresh,
+                    args=(measure,),
+                    name="storage-snapshot-refresh",
+                    daemon=True,
+                ).start()
+
+            return {
+                "status": "refreshing" if self._refreshing else "ready",
+                "refreshed_at": (
+                    self._refreshed_at.isoformat()
+                    if self._refreshed_at is not None
+                    else None
+                ),
+                "snapshot": self._snapshot,
+            }
+
+    def _load(self) -> None:
+        try:
+            payload = json.loads(self._cache_path.read_text(encoding="utf-8"))
+            if payload.get("version") != _CACHE_VERSION:
+                return
+            refreshed_at = datetime.fromisoformat(payload["refreshed_at"])
+            if refreshed_at.tzinfo is None:
+                refreshed_at = refreshed_at.replace(tzinfo=timezone.utc)
+            snapshot = payload["snapshot"]
+            if not isinstance(snapshot, dict):
+                return
+        except (OSError, ValueError, KeyError, TypeError, json.JSONDecodeError):
+            return
+        self._refreshed_at = refreshed_at
+        self._snapshot = snapshot
+
+    def _refresh(self, measure: Callable[[], dict[str, Any]]) -> None:
+        try:
+            snapshot = measure()
+            refreshed_at = datetime.now(timezone.utc)
+            self._persist(snapshot, refreshed_at)
+        except Exception:  # noqa: BLE001 - a failed refresh must not kill request handling
+            with self._lock:
+                self._refreshing = False
+            return
+
+        with self._lock:
+            self._snapshot = snapshot
+            self._refreshed_at = refreshed_at
+            self._refreshing = False
+
+    def _persist(self, snapshot: dict[str, Any], refreshed_at: datetime) -> None:
+        payload = {
+            "version": _CACHE_VERSION,
+            "refreshed_at": refreshed_at.isoformat(),
+            "snapshot": snapshot,
+        }
+        temporary = self._cache_path.with_name(
+            f"{_CACHE_FILENAME}.{os.getpid()}.{threading.get_ident()}.tmp"
+        )
+        try:
+            temporary.write_text(json.dumps(payload), encoding="utf-8")
+            os.replace(temporary, self._cache_path)
+        finally:
+            try:
+                temporary.unlink(missing_ok=True)
+            except OSError:
+                pass
+
+
+_snapshot_caches: dict[Path, StorageSnapshotCache] = {}
+_snapshot_caches_lock = threading.Lock()
+
+
+def get_storage_snapshot_cache(data_dir: Path) -> StorageSnapshotCache:
+    """Return the process cache associated with a resolved data directory."""
+    key = data_dir.resolve()
+    with _snapshot_caches_lock:
+        cache = _snapshot_caches.get(key)
+        if cache is None:
+            cache = StorageSnapshotCache(key)
+            _snapshot_caches[key] = cache
+        return cache
 
 
 def _tree_size(path: Path) -> int:
@@ -61,6 +182,10 @@ def storage_categories(data_dir: Path) -> dict[str, int]:
         roots = list(entries)
 
     for entry in roots:
+        if entry.name == _CACHE_FILENAME or entry.name.startswith(
+            f"{_CACHE_FILENAME}."
+        ):
+            continue
         if entry.is_symlink():
             continue
         category = _STORAGE_ROOTS.get(entry.name, "other")

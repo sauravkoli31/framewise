@@ -38,9 +38,9 @@ function CountMetric({
 }
 
 export function StorageStatus() {
-  const { data, isLoading, isError, isFetching, refetch } = useSystemStorage();
+  const { data, isLoading, isError, isFetching, refresh } = useSystemStorage();
 
-  if (isLoading) {
+  if (isLoading || (data?.status === "refreshing" && !data.snapshot)) {
     return (
       <p className="text-sm text-muted-foreground" aria-live="polite">
         Measuring storage…
@@ -48,7 +48,7 @@ export function StorageStatus() {
     );
   }
 
-  if (isError || !data) {
+  if (isError || !data?.snapshot) {
     return (
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-muted-foreground">
@@ -57,7 +57,7 @@ export function StorageStatus() {
         <Button
           variant="outline"
           size="sm"
-          onClick={() => refetch()}
+          onClick={() => refresh()}
           disabled={isFetching}
           aria-label="Refresh storage metrics"
         >
@@ -68,7 +68,7 @@ export function StorageStatus() {
     );
   }
 
-  const { storage, library, jobs } = data;
+  const { storage, library, jobs } = data.snapshot;
   const categories = Object.entries(categoryLabels) as Array<
     [keyof typeof categoryLabels, string]
   >;
@@ -86,12 +86,18 @@ export function StorageStatus() {
         <Button
           variant="outline"
           size="sm"
-          onClick={() => refetch()}
+          onClick={() => refresh()}
           disabled={isFetching}
           aria-label="Refresh storage metrics"
         >
-          <RefreshCw className={isFetching ? "animate-spin" : undefined} />
-          Refresh
+          <RefreshCw
+            className={
+              isFetching || data.status === "refreshing"
+                ? "animate-spin"
+                : undefined
+            }
+          />
+          {data.status === "refreshing" ? "Updating…" : "Refresh"}
         </Button>
       </div>
 

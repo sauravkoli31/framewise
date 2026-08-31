@@ -17,7 +17,7 @@ import type {
   ReviewQueueResponse,
   SearchStatus,
   SortMode,
-  StorageSnapshot,
+  StorageSnapshotState,
   VideoCard,
   VideoDetail,
   VideoGroup,
@@ -411,8 +411,10 @@ export function fetchHardware() {
   return apiGet<HardwareStatus>("/system/hardware");
 }
 
-export function fetchSystemStorage() {
-  return apiGet<StorageSnapshot>("/system/storage");
+export function fetchSystemStorage(refresh = false) {
+  return apiGet<StorageSnapshotState>(
+    `/system/storage${refresh ? "?refresh=true" : ""}`,
+  );
 }
 
 export function fetchProgress() {

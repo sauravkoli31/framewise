@@ -39,6 +39,12 @@ const snapshot = {
   jobs: { queued: 5, running: 2, failed: 1 },
 };
 
+const readySnapshot = {
+  status: "ready" as const,
+  refreshed_at: "2026-09-01T12:00:00+00:00",
+  snapshot,
+};
+
 function renderPage() {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
@@ -53,7 +59,7 @@ function renderPage() {
 test("shows storage footprint, artifact breakdown, and operational counts", async () => {
   server.use(
     http.get("/api/system/storage", () =>
-      HttpResponse.json({ ok: true, data: snapshot }),
+      HttpResponse.json({ ok: true, data: readySnapshot }),
     ),
   );
 
@@ -76,15 +82,21 @@ test("shows storage footprint, artifact breakdown, and operational counts", asyn
 test("refreshes the snapshot only when requested", async () => {
   let requests = 0;
   server.use(
-    http.get("/api/system/storage", () => {
+    http.get("/api/system/storage", ({ request }) => {
       requests += 1;
+      if (requests === 2) {
+        expect(new URL(request.url).searchParams.get("refresh")).toBe("true");
+      }
       return HttpResponse.json({
         ok: true,
         data: {
-          ...snapshot,
-          library: {
-            ...snapshot.library,
-            named_people: requests === 1 ? 38 : 39,
+          ...readySnapshot,
+          snapshot: {
+            ...snapshot,
+            library: {
+              ...snapshot.library,
+              named_people: requests === 1 ? 38 : 39,
+            },
           },
         },
       });
@@ -98,6 +110,30 @@ test("refreshes the snapshot only when requested", async () => {
   );
 
   expect(await screen.findByText("39")).toBeInTheDocument();
+  expect(requests).toBe(2);
+});
+
+test("polls while the first snapshot is measured in the background", async () => {
+  let requests = 0;
+  server.use(
+    http.get("/api/system/storage", () => {
+      requests += 1;
+      return HttpResponse.json({
+        ok: true,
+        data:
+          requests === 1
+            ? { status: "refreshing", refreshed_at: null, snapshot: null }
+            : readySnapshot,
+      });
+    }),
+  );
+
+  renderPage();
+
+  expect(await screen.findByText("Measuring storage…")).toBeInTheDocument();
+  expect(
+    await screen.findByText("5 GB", {}, { timeout: 2_000 }),
+  ).toBeInTheDocument();
   expect(requests).toBe(2);
 });
 

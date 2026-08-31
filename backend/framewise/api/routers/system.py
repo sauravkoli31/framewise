@@ -1,23 +1,34 @@
 """Read-only System settings endpoints for storage and hardware status."""
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 
 from framewise.contracts.envelope import ok
 from framewise.config import get_settings
 from framewise.faces.model import provider_info
 from framewise.system.metrics import hardware_metrics
-from framewise.system.storage import storage_snapshot
+from framewise.system.storage import get_storage_snapshot_cache, storage_snapshot
 
 router = APIRouter()
 
 
 @router.get("/system/storage")
-def system_storage() -> dict:
+def system_storage(refresh: bool = False) -> dict:
     from framewise.api.deps import get_engine
     from framewise.db.session import make_session_factory
 
-    with make_session_factory(get_engine())() as session:
-        snapshot = storage_snapshot(session, get_settings().data_dir)
-    return ok(snapshot)
+    data_dir = get_settings().data_dir
+    if not data_dir.is_dir():
+        raise HTTPException(status_code=503, detail="Storage metrics unavailable")
+
+    session_factory = make_session_factory(get_engine())
+
+    def measure() -> dict:
+        with session_factory() as session:
+            return storage_snapshot(session, data_dir)
+
+    result = get_storage_snapshot_cache(data_dir).get(
+        measure, force_refresh=refresh
+    )
+    return ok(result)
 
 
 @router.get("/system/hardware")

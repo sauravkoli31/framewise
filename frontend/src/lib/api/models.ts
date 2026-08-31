@@ -315,6 +315,12 @@ export interface StorageSnapshot {
   };
 }
 
+export interface StorageSnapshotState {
+  status: "refreshing" | "ready";
+  refreshed_at: string | null;
+  snapshot: StorageSnapshot | null;
+}
+
 export interface MlConfig {
   mode: "local" | "remote";
   remote_uri: string;

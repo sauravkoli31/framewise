@@ -1,3 +1,5 @@
+import time
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -114,10 +116,20 @@ def test_storage_endpoint_reports_managed_bytes_and_operational_counts(
         )
         session.commit()
 
+    started_at = time.monotonic()
     response = client.get("/api/system/storage")
-
+    assert time.monotonic() - started_at < 0.9
     assert response.status_code == 200
-    data = response.json()["data"]
+
+    result = response.json()["data"]
+    deadline = time.monotonic() + 5
+    while result["status"] == "refreshing" and time.monotonic() < deadline:
+        time.sleep(0.01)
+        result = client.get("/api/system/storage").json()["data"]
+
+    assert result["status"] == "ready"
+    assert result["refreshed_at"] is not None
+    data = result["snapshot"]
     categories = data["storage"]["categories"]
     assert categories == {
         "thumbnails": 5,
