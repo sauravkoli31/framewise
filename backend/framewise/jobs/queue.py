@@ -87,9 +87,21 @@ def enqueue_unless_pending(session: Session, job_type: JobType, payload: dict,
 
 
 def claim_next(conn: Connection, worker_id: str, lease_seconds: int,
-               exclude_types: set | None = None) -> dict | None:
+               exclude_types: set[JobType] | None = None,
+               include_types: set[JobType] | None = None) -> dict | None:
+    # An explicitly empty allow-list means this lane is disabled. Treat it
+    # differently from None, which means unrestricted.
+    if include_types == set():
+        return None
+
     lease_until = (_utcnow() + timedelta(seconds=lease_seconds)).isoformat()
     params = {"wid": worker_id, "lease": lease_until, "now": _utcnow().isoformat()}
+    include_sql = ""
+    if include_types:
+        names = [t.value for t in include_types]
+        placeholders = ",".join(f":in{i}" for i in range(len(names)))
+        include_sql = f" AND type IN ({placeholders})"
+        params.update({f"in{i}": n for i, n in enumerate(names)})
     exclude_sql = ""
     if exclude_types:
         names = [t.value for t in exclude_types]
@@ -101,7 +113,8 @@ def claim_next(conn: Connection, worker_id: str, lease_seconds: int,
         SET status='running', worker_id=:wid, lease_until=:lease,
             lease_epoch=lease_epoch+1, attempts=attempts+1, started_at=:now
         WHERE id = (SELECT id FROM jobs
-                    WHERE status='queued' AND attempts < max_attempts{exclude_sql}
+                    WHERE status='queued' AND attempts < max_attempts
+                    {include_sql}{exclude_sql}
                     ORDER BY priority, id LIMIT 1 FOR UPDATE SKIP LOCKED)
         RETURNING id, type, payload, attempts, lease_epoch
     """), params).fetchone()

@@ -156,3 +156,56 @@ def test_renew_lease_noop_when_job_id_none(tmp_db_url):
     eng, Session = _setup(tmp_db_url)
     with eng.connect() as conn:
         q.renew_lease(conn, None)  # must not raise
+
+
+def test_include_types_claims_only_matching_jobs(tmp_db_url):
+    eng, Session = _setup(tmp_db_url)
+    with Session() as s:
+        q.enqueue(s, JobType.SAMPLE_FRAMES, {"video_id": 1}, priority=1)
+        q.enqueue(s, JobType.DETECT_FACES, {"video_id": 2}, priority=2)
+        s.commit()
+
+    with eng.connect() as conn:
+        job = q.claim_next(
+            conn,
+            worker_id="detect",
+            lease_seconds=60,
+            include_types={JobType.DETECT_FACES},
+        )
+        assert job is not None and job["type"] == JobType.DETECT_FACES.value
+
+        remaining = conn.execute(
+            text("SELECT type FROM jobs WHERE status='queued'")
+        ).scalar_one()
+        assert remaining == JobType.SAMPLE_FRAMES.value
+
+
+def test_combined_include_and_exclude_can_match_nothing(tmp_db_url):
+    eng, Session = _setup(tmp_db_url)
+    with Session() as s:
+        q.enqueue(s, JobType.DETECT_FACES, {"video_id": 1})
+        s.commit()
+
+    with eng.connect() as conn:
+        assert q.claim_next(
+            conn,
+            worker_id="none",
+            lease_seconds=60,
+            include_types={JobType.DETECT_FACES},
+            exclude_types={JobType.DETECT_FACES},
+        ) is None
+
+
+def test_empty_include_types_claims_nothing(tmp_db_url):
+    eng, Session = _setup(tmp_db_url)
+    with Session() as s:
+        q.enqueue(s, JobType.NOOP, {})
+        s.commit()
+
+    with eng.connect() as conn:
+        assert q.claim_next(
+            conn,
+            worker_id="none",
+            lease_seconds=60,
+            include_types=set(),
+        ) is None
