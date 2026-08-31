@@ -1,3 +1,4 @@
+import json
 import os
 import shutil
 import subprocess
@@ -9,7 +10,7 @@ from sqlalchemy import func, select
 
 from framewise.contracts.enums import ClusterStatus, JobType, VideoStatus
 from framewise.contracts.paths import ArtifactKind, artifact_path
-from framewise.db.models import Base, Face, FaceCluster, Person, Source, Video
+from framewise.db.models import Base, Face, FaceCluster, Job, Person, Source, Video
 from framewise.db.session import make_engine, make_session_factory
 from framewise.jobs import queue as q
 from framewise.worker.loop import run_once
@@ -195,3 +196,51 @@ def test_detect_faces_idempotent_on_rerun(tmp_path, monkeypatch):
         assert set(s.scalars(select(Person.id))) == person_ids
         assert s.scalar(select(Video)).status == VideoStatus.READY.value
         assert s.scalar(select(func.count()).select_from(Job).where(Job.status == "failed")) == 0
+
+
+def test_first_video_finishes_while_second_probe_is_still_queued(
+    tmp_path,
+    monkeypatch,
+):
+    data = tmp_path / "data"
+    monkeypatch.setattr("framewise.media.handlers.DATA_DIR", data)
+    monkeypatch.setattr(FH, "DATA_DIR", data)
+    eng = make_engine(os.environ["FRAMEWISE_DATABASE_URL"])
+    Base.metadata.create_all(eng)
+    Session = make_session_factory(eng)
+    srcdir = tmp_path / "media"
+    srcdir.mkdir()
+    _face_clip(srcdir / "a.mp4")
+    _face_clip(srcdir / "b.mp4")
+    with Session() as s:
+        src = Source(label="depth-first", root_path=str(srcdir))
+        s.add(src)
+        s.flush()
+        q.enqueue(s, JobType.SCAN_SOURCE, {"source_id": src.id})
+        s.commit()
+
+    with eng.connect() as conn:
+        for _ in range(20):
+            assert run_once(conn, "w-depth-first")
+            with Session() as s:
+                ready = s.scalar(
+                    select(Video).where(Video.status == VideoStatus.READY.value)
+                )
+                if ready is not None:
+                    break
+        else:
+            raise AssertionError("no video reached READY")
+
+    with Session() as s:
+        queued_probe_video_ids = {
+            json.loads(payload)["video_id"]
+            for payload in s.scalars(
+                select(Job.payload).where(
+                    Job.type == JobType.PROBE.value,
+                    Job.status == "queued",
+                )
+            )
+        }
+        assert queued_probe_video_ids, (
+            "the first video should be reviewable before the probe backlog drains")
+        assert ready.id not in queued_probe_video_ids

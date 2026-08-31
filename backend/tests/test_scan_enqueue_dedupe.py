@@ -81,7 +81,7 @@ def test_second_scan_before_probe_drains_does_not_double_enqueue(tmp_path):
         run_once(conn, "w-test")
 
     # Second scan enqueued at scan priority (5) — claimed BEFORE the queued
-    # PROBE (10), exactly the race from the bug. The video is still PENDING.
+    # PROBE (40), exactly the race from the bug. The video is still PENDING.
     with Session() as s:
         q.enqueue(s, JobType.SCAN_SOURCE, {"source_id": src_id}, priority=5)
         s.commit()
@@ -91,3 +91,6 @@ def test_second_scan_before_probe_drains_does_not_double_enqueue(tmp_path):
     with Session() as s:
         assert _job_count(s, JobType.PROBE) == 1, "second scan must not enqueue a 2nd PROBE"
         assert _job_count(s, JobType.HASH_VIDEO) == 1, "second scan must not enqueue a 2nd HASH_VIDEO"
+        probe = s.scalar(select(Job).where(Job.type == JobType.PROBE.value))
+        assert probe.priority == 40, (
+            "probe backlog must yield to the first video's downstream stages")

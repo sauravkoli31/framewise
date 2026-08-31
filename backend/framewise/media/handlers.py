@@ -165,7 +165,7 @@ def _scan_body(s: Session, source_id: int) -> int:
         # status≠pending) are left alone — their real content_hash is preserved;
         # they must NOT be re-hashed/re-probed.
         if needs or v.status == VideoStatus.PENDING.value:
-            q.enqueue_unless_pending(s, JobType.PROBE, {"video_id": v.id}, priority=10)
+            q.enqueue_unless_pending(s, JobType.PROBE, {"video_id": v.id}, priority=40)
             q.enqueue_unless_pending(s, JobType.HASH_VIDEO, {"video_id": v.id}, priority=200)
         if conn is not None and time.monotonic() - last_beat > 60:
             # Heartbeat the job lease (on the raw connection) so a long scan is not
@@ -379,7 +379,7 @@ def probe_video(payload, ctx):
         v.duration, v.width, v.height, v.fps = meta.duration, meta.width, meta.height, meta.fps
         v.size, v.playable = meta.size, meta.playable
         v.status = VideoStatus.THUMBNAILING.value
-        q.enqueue(s, JobType.THUMBNAIL, {"video_id": v.id}, priority=20)
+        q.enqueue(s, JobType.THUMBNAIL, {"video_id": v.id}, priority=30)
 
 
 @register(JobType.THUMBNAIL)
@@ -388,11 +388,10 @@ def thumbnail_video(payload, ctx):
         ts = (v.duration or 2.0) / 2.0
         v.thumbnail_sha = thumb_mod.make_thumbnail(Path(v.abs_path), ts, DATA_DIR)
         v.status = VideoStatus.SAMPLING.value
-        # Priority 40 > DETECT_FACES' 30: a sampled video's detection outranks
-        # further sampling, so the pipeline runs depth-first per video (GPU
-        # detection overlaps CPU sampling) instead of draining each stage as a
-        # library-wide wave.
-        q.enqueue(s, JobType.SAMPLE_FRAMES, {"video_id": v.id}, priority=40)
+        # Lower numbers are claimed first. A sampled video's downstream work
+        # therefore preempts the remaining PROBE/THUMBNAIL backlog, completing
+        # one video at a time instead of draining library-wide stage waves.
+        q.enqueue(s, JobType.SAMPLE_FRAMES, {"video_id": v.id}, priority=20)
 
 
 @register(JobType.SAMPLE_FRAMES)
@@ -425,7 +424,7 @@ def sample_frames_video(payload, ctx):
             s.add(DetectionFrame(video_id=v.id, ts_seconds=ts, image_sha=sha))
         # Frames sampled; hand off to face detection (Plan 2a).
         v.status = VideoStatus.DETECTING.value
-        q.enqueue(s, JobType.DETECT_FACES, {"video_id": v.id}, priority=30)  # outranks SAMPLE_FRAMES (40): depth-first
+        q.enqueue(s, JobType.DETECT_FACES, {"video_id": v.id}, priority=10)
 
 
 @register(JobType.HASH_VIDEO)
