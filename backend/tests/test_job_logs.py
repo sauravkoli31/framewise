@@ -1,6 +1,8 @@
 import os
+from datetime import datetime, timezone
+
 from framewise.db.session import make_engine, make_session_factory
-from framewise.db.models import Base, Source, Video, Job
+from framewise.db.models import Base, Source, Video, Job, JobLog
 from framewise.jobs.logs import log_event, build_activity_snapshot
 
 
@@ -30,6 +32,23 @@ def test_log_event_writes_and_snapshot_cursors(tmp_path):
         cursor = snap["last_log_id"]
         # cursoring returns only new logs
         assert build_activity_snapshot(s, after_log_id=cursor)["logs"] == []
+
+
+def test_activity_snapshot_marks_database_timestamps_as_utc(tmp_path):
+    eng, Session = _setup(tmp_path)
+    utc_time = datetime(2026, 8, 31, 12, 34, 56, tzinfo=timezone.utc)
+    with Session() as s:
+        s.add(Job(type="probe", payload="{}", status="running",
+                  created_at=utc_time, started_at=utc_time))
+        s.add(JobLog(kind="probe", message="started", created_at=utc_time))
+        s.commit()
+
+    with Session() as s:
+        snapshot = build_activity_snapshot(s)
+
+    assert snapshot["running"][0]["created_at"] == "2026-08-31T12:34:56+00:00"
+    assert snapshot["running"][0]["started_at"] == "2026-08-31T12:34:56+00:00"
+    assert snapshot["logs"][0]["created_at"] == "2026-08-31T12:34:56+00:00"
 
 
 def test_fail_stamps_finished_at_only_when_terminal(tmp_path):

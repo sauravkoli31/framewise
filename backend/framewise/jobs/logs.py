@@ -29,6 +29,17 @@ _RUNNING_JOB_COLS = (Job.id, Job.type, Job.payload, Job.status, Job.attempts,
                      Job.error, Job.created_at, Job.started_at, Job.finished_at)
 
 
+def _iso_utc(value: datetime | None) -> str | None:
+    """Serialize PostgreSQL's timezone-naive UTC values unambiguously."""
+    if value is None:
+        return None
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=timezone.utc)
+    else:
+        value = value.astimezone(timezone.utc)
+    return value.isoformat()
+
+
 def _job_dict(row, filenames: dict[int, str]) -> dict:
     try:
         payload = json.loads(row.payload or "{}")
@@ -38,9 +49,9 @@ def _job_dict(row, filenames: dict[int, str]) -> dict:
     return {"id": row.id, "type": row.type, "status": row.status,
             "attempts": row.attempts, "error": row.error,
             "video_id": vid, "filename": filenames.get(vid),
-            "created_at": row.created_at.isoformat() if row.created_at else None,
-            "started_at": row.started_at.isoformat() if row.started_at else None,
-            "finished_at": row.finished_at.isoformat() if row.finished_at else None}
+            "created_at": _iso_utc(row.created_at),
+            "started_at": _iso_utc(row.started_at),
+            "finished_at": _iso_utc(row.finished_at)}
 
 
 def _resolve_filenames(session: Session, jobs) -> dict[int, str]:
@@ -89,7 +100,7 @@ def build_activity_snapshot(session: Session, after_log_id: int = 0,
         "recent": [_job_dict(r, fns) for r in recent],
         "logs": [{"id": g.id, "job_id": g.job_id, "video_id": g.video_id,
                   "kind": g.kind, "level": g.level, "message": g.message,
-                  "created_at": g.created_at.isoformat() if g.created_at else None}
+                  "created_at": _iso_utc(g.created_at)}
                  for g in logs],
         "last_log_id": last_id,
     }
