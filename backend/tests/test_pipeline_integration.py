@@ -44,9 +44,8 @@ def test_two_clip_folder_indexes_to_ready(tmp_path, video_clip, monkeypatch):
 
 
 def test_detect_claims_before_remaining_sample_frames(tmp_path, video_clip, monkeypatch):
-    """Depth-first pipelining: once a video's frames are sampled, its
-    DETECT_FACES job outranks the other videos' still-queued SAMPLE_FRAMES,
-    so detection overlaps sampling instead of running as a final stage wave."""
+    """Depth-first pipelining completes one video's detection before advancing
+    the next video's lower-priority pipeline work."""
     from framewise.db.models import Job
 
     data = tmp_path / "data"
@@ -79,11 +78,11 @@ def test_detect_claims_before_remaining_sample_frames(tmp_path, video_clip, monk
             raise AssertionError("first SAMPLE_FRAMES never completed")
 
         # The decisive claim: the sampled video's DETECT_FACES must win over
-        # the other video's still-queued SAMPLE_FRAMES.
+        # the other video's still-queued pipeline work.
         assert run_once(conn, "w1")
 
     with Session() as s:
         assert count(s, JobType.DETECT_FACES, "done") == 1, (
             "next claim after a sample completes should be that video's DETECT_FACES")
-        assert count(s, JobType.SAMPLE_FRAMES, "queued") == 1, (
-            "the second video's SAMPLE_FRAMES should still be queued")
+        assert count(s, JobType.PROBE, "queued") == 1, (
+            "the second video's PROBE should still be queued")

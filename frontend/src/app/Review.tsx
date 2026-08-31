@@ -34,6 +34,7 @@ import {
 } from "../lib/api/client";
 import { pageCount, pageSlice } from "../lib/pagination";
 import { mostLikelySimilar } from "../lib/reviewSort";
+import { useLiveIdentity } from "../state/LiveIdentityContext";
 import { useRecentActions } from "../state/RecentActionsContext";
 
 type ToastState = { message: string; token?: string };
@@ -46,6 +47,7 @@ const VIDEOS_PER_PAGE = 12;
 
 export function Review() {
   const { addAction } = useRecentActions();
+  const { active: processingActive, detectedRevision } = useLiveIdentity();
   const [toast, setToast] = useState<ToastState | null>(null);
   const [selected, setSelected] = useState<Set<number>>(new Set());
   /** Grid (landing) ⇄ expanded toggle for the current group. */
@@ -99,6 +101,34 @@ export function Review() {
         ? matchQueue
         : largestQueue;
   const { items, total, isLoading: queueLoading } = activeQueue;
+  const refreshLiveQueues = useCallback(async () => {
+    if (personId != null) {
+      await personQueue.refetch();
+      return;
+    }
+    await Promise.all([largestQueue.refetch(), matchQueue.refetch()]);
+  }, [personId, personQueue.refetch, largestQueue.refetch, matchQueue.refetch]);
+  const seenLiveRevisionRef = useRef(detectedRevision);
+  const pendingLiveRefreshRef = useRef(false);
+
+  // The live signal comes from the shared EventSource. Refresh immediately on
+  // the landing grid, but never replace/reorder a group while it is open. A
+  // deferred edge is applied as soon as the reviewer returns to the grid.
+  useEffect(() => {
+    if (detectedRevision !== seenLiveRevisionRef.current) {
+      seenLiveRevisionRef.current = detectedRevision;
+      if (expanded) {
+        pendingLiveRefreshRef.current = true;
+        return;
+      }
+      void refreshLiveQueues();
+      return;
+    }
+    if (!expanded && pendingLiveRefreshRef.current) {
+      pendingLiveRefreshRef.current = false;
+      void refreshLiveQueues();
+    }
+  }, [detectedRevision, expanded, refreshLiveQueues]);
   const pageFetchRef = useRef<{
     identity: string;
     promise: Promise<(typeof items)[number][]>;
@@ -675,7 +705,11 @@ export function Review() {
         )}
         <EmptyState
           title="All caught up"
-          hint="No face groups left to review."
+          hint={
+            processingActive
+              ? "New face groups will appear as videos finish."
+              : "No face groups left to review."
+          }
         />
         {toast && (
           <Toast

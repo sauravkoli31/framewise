@@ -67,6 +67,27 @@ test("empty state when no people", async () => {
   expect(await screen.findByTestId("empty-state")).toBeInTheDocument();
 });
 
+test("shows unreviewed groups as ready even when no people are named", async () => {
+  server.use(
+    http.get("/api/people", () =>
+      HttpResponse.json({ ok: true, data: { items: [] } }),
+    ),
+    http.get("/api/clusters/review", () =>
+      HttpResponse.json({
+        ok: true,
+        data: { items: [], next_cursor: null, total: 3 },
+      }),
+    ),
+  );
+  renderPeople();
+
+  const link = await screen.findByRole("link", {
+    name: /3 face groups ready to review/i,
+  });
+  expect(link).toHaveAttribute("href", "/review");
+  expect(screen.getByTestId("empty-state")).toBeInTheDocument();
+});
+
 test("needs-attention lane links to a focused person review", async () => {
   renderPeople();
   const link = await screen.findByRole("link", {

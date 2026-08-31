@@ -9,6 +9,7 @@ import { ImageSizeSlider } from "../components/ImageSizeSlider";
 import { CreatePersonFromPhotos } from "../components/people/CreatePersonFromPhotos";
 import { IdentityAttentionSection } from "../components/people/IdentityAttentionSection";
 import { MatchProgressBanner } from "../components/photos/MatchProgressBanner";
+import { ReadyToReviewBanner } from "../components/ReadyToReviewBanner";
 import { VirtualGrid } from "../components/VirtualGrid";
 import { usePeople, useRenamePerson } from "../hooks/queries/people";
 import { useTileSize } from "../hooks/useTileSize";
@@ -137,6 +138,7 @@ function PeopleInner() {
           </div>
           <CreatePersonFromPhotos />
         </header>
+        <ReadyToReviewBanner />
         <IdentityAttentionSection />
         <MatchProgressBanner />
         <div className="mb-4">
@@ -165,6 +167,7 @@ function PeopleInner() {
           <CreatePersonFromPhotos />
         </div>
       </header>
+      <ReadyToReviewBanner />
       <IdentityAttentionSection />
       <MatchProgressBanner />
       <div className="mb-4">

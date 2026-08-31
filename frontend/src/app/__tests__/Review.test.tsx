@@ -16,6 +16,10 @@ import {
 import { afterEach, vi } from "vitest";
 import { Toaster } from "@/components/ui/sonner";
 import { server } from "../../mocks/server";
+import {
+  type LiveIdentityState,
+  LiveIdentityTestContext,
+} from "../../state/LiveIdentityContext";
 import { RecentActionsProvider } from "../../state/RecentActionsContext";
 import { ThemeProvider } from "../../theme/ThemeProvider";
 import { Review } from "../Review";
@@ -63,10 +67,14 @@ afterEach(() => {
   virtualizerState.blockEndRange = false;
 });
 
-function renderReview(initial = "/") {
+function renderReview(
+  initial = "/",
+  initialLive: LiveIdentityState = { active: false, detectedRevision: 0 },
+) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
+  let live = initialLive;
   // Toaster must be mounted so sonner's portal is present in the DOM;
   // without it, toast text and Undo buttons are invisible to queries.
   // ThemeProvider is required because Toaster now calls useTheme().
@@ -76,7 +84,9 @@ function renderReview(initial = "/") {
         <QueryClientProvider client={client}>
           <RecentActionsProvider>
             <Toaster />
-            <Review />
+            <LiveIdentityTestContext.Provider value={live}>
+              <Review />
+            </LiveIdentityTestContext.Provider>
           </RecentActionsProvider>
         </QueryClientProvider>
       </ThemeProvider>
@@ -87,6 +97,10 @@ function renderReview(initial = "/") {
     ...result,
     client,
     rerenderReview: () => result.rerender(view()),
+    setLive: (next: LiveIdentityState) => {
+      live = next;
+      result.rerender(view());
+    },
   };
 }
 
@@ -96,6 +110,52 @@ async function expandReview() {
   fireEvent.click(within(grid).getAllByTestId("review-tile")[0]);
   return screen.findByTestId("face-grid");
 }
+
+test("explains that an empty queue can receive groups while scanning", async () => {
+  server.use(queueOf());
+  renderReview("/", { active: true, detectedRevision: 0 });
+  expect(
+    await screen.findByText(/new face groups will appear as videos finish/i),
+  ).toBeInTheDocument();
+});
+
+test("defers live queue refresh until the expanded group is closed", async () => {
+  let queueReads = 0;
+  server.use(
+    http.get("/api/clusters/review", () => {
+      queueReads += 1;
+      return HttpResponse.json({
+        ok: true,
+        data: {
+          items: [
+            {
+              cluster_id: 91,
+              version: 1,
+              size: 5,
+              faces: 5,
+              status: "unreviewed",
+              sample_crops: [SHA],
+              hero_sha: SHA,
+              videos: 1,
+            },
+          ],
+          next_cursor: null,
+          total: 1,
+        },
+      });
+    }),
+  );
+  const view = renderReview("/", { active: true, detectedRevision: 0 });
+  await expandReview();
+  await waitFor(() => expect(queueReads).toBe(2));
+
+  view.setLive({ active: true, detectedRevision: 1 });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(queueReads).toBe(2);
+
+  fireEvent.click(screen.getByRole("button", { name: /back/i }));
+  await waitFor(() => expect(queueReads).toBe(4));
+});
 
 /** A queue with N clusters (single page). `hero` defaults to a real sha so the
  *  tile thumbnail renders; pass `hero: null` to exercise the sample-crop path. */

@@ -6,6 +6,7 @@ import { JobsIndicator } from "../components/JobsIndicator";
 import { RecentActionsTray } from "../components/RecentActionsTray";
 import { ThemeToggle } from "../components/ThemeToggle";
 import { useReviewTotal } from "../hooks/queries/review";
+import { LiveIdentityProvider } from "../state/LiveIdentityContext";
 
 // active underline sits on the header's bottom border: py-4 (16px) + 1px border + 2px
 const link = ({ isActive }: { isActive: boolean }) =>
@@ -16,6 +17,14 @@ const link = ({ isActive }: { isActive: boolean }) =>
   }`;
 
 export function Shell() {
+  return (
+    <LiveIdentityProvider>
+      <ShellContent />
+    </LiveIdentityProvider>
+  );
+}
+
+function ShellContent() {
   const reviewTotal = useReviewTotal();
   return (
     <div className="relative min-h-screen bg-background text-foreground">

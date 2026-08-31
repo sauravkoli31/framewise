@@ -19,8 +19,8 @@ export const progressKeys = { snapshot: ["system", "progress"] as const };
  *   capture the final "all done" snapshot.
  *
  * `data = streamed ?? oneshot` so the page shows pushed frames while live and
- * the last fetched snapshot when idle. Return shape matches the old
- * `useProgress()` (`{ data, isLoading }`).
+ * the last fetched snapshot when idle. `active` is exposed so app-wide live
+ * identity consumers share the same processing gate and EventSource.
  */
 export function useProgressStream() {
   const summary = useJobsSummary();
@@ -64,6 +64,7 @@ export function useProgressStream() {
   }, [active, qc]);
 
   return {
+    active,
     data: streamed ?? oneshot.data,
     isLoading: oneshot.isLoading && !streamed,
   };
