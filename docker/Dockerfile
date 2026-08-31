@@ -5,10 +5,10 @@
 # ---------------------------------------------------------------------------
 FROM node:20-slim AS web
 WORKDIR /web
-COPY frontend/package*.json ./
-RUN npm ci --legacy-peer-deps
+COPY frontend/package.json frontend/pnpm-lock.yaml ./
+RUN corepack enable && pnpm install --frozen-lockfile
 COPY frontend/ ./
-RUN npm run build
+RUN pnpm run build
 
 # ---------------------------------------------------------------------------
 # Stage: app — production image
@@ -43,6 +43,7 @@ COPY --from=web /web/dist /usr/local/lib/python3.12/frontend/dist
 
 # Runtime environment
 ENV FRAMEWISE_DATA_DIR=/data \
+    FRAMEWISE_STATIC_DIR=/usr/local/lib/python3.12/frontend/dist \
     HF_HUB_OFFLINE=1 \
     TRANSFORMERS_OFFLINE=1 \
     TMPDIR=/tmp \
