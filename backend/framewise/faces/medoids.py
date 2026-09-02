@@ -1,11 +1,18 @@
 import numpy as np
-from sqlalchemy import select
+from sqlalchemy import select, true
 from sqlalchemy.orm import Session
 
 from framewise.contracts.embeddings import l2_normalize, embedding_array
 from framewise.db.models import Face, PersonReference
 from framewise.faces import cluster_config as cfg
 from framewise.faces.core import representatives
+
+
+# KMeans and pgvector decoding both scale with the number of input faces. A
+# person can occur in tens of thousands of frames, while three display
+# representatives do not benefit from loading that entire history. Recent
+# quality-passing faces provide a deterministic, index-backed bounded sample.
+MAX_REPRESENTATIVE_FACE_INPUTS = 256
 
 
 def person_medoids(session: Session) -> dict[int, np.ndarray]:
@@ -39,12 +46,24 @@ def person_representatives(session: Session, k: int = cfg.REP_K,
     reps. References bypass min_support deliberately (explicit user input), but
     ONLY when this flag is True. This flag MUST remain False (the default) for
     auto-assign and auto-merge paths — references must never poison those paths."""
-    q = (select(Face.person_id, Face.embedding)
-         .where(Face.person_id.is_not(None), Face.embedding.is_not(None),
-                Face.quality_flags == 0))
+    eligible = (Face.person_id.is_not(None), Face.embedding.is_not(None),
+                Face.quality_flags == 0)
+    person_q = select(Face.person_id.label("person_id")).where(*eligible).distinct()
     if person_ids is not None:
-        q = q.where(Face.person_id.in_(person_ids))
-    rows = session.execute(q.order_by(Face.id)).all()
+        person_q = person_q.where(Face.person_id.in_(person_ids))
+    eligible_people = person_q.subquery()
+    limited_faces = (
+        select(Face.embedding.label("embedding"))
+        .where(Face.person_id == eligible_people.c.person_id,
+               Face.embedding.is_not(None), Face.quality_flags == 0)
+        .order_by(Face.id.desc())
+        .limit(MAX_REPRESENTATIVE_FACE_INPUTS)
+        .lateral("limited_representative_faces")
+    )
+    q = (select(eligible_people.c.person_id, limited_faces.c.embedding)
+         .select_from(eligible_people).join(limited_faces, true())
+         .order_by(eligible_people.c.person_id))
+    rows = session.execute(q).all()
     acc: dict[int, list[np.ndarray]] = {}
     for pid, blob in rows:
         acc.setdefault(pid, []).append(embedding_array(blob))

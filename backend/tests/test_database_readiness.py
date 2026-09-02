@@ -12,6 +12,10 @@ from framewise.db.session import make_engine
 def test_readiness_accepts_current_schema_and_extensions(test_schema_url):
     engine = make_engine(test_schema_url)
     Base.metadata.create_all(engine)
+    with engine.begin() as connection:
+        connection.execute(text(
+            "UPDATE alembic_version SET version_num = '20260903_review_perf'"
+        ))
     check_database_readiness(engine)
 
 

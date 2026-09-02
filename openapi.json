@@ -1034,6 +1034,16 @@
               "title": "Sort",
               "type": "string"
             }
+          },
+          {
+            "in": "query",
+            "name": "include_suggestions",
+            "required": false,
+            "schema": {
+              "default": true,
+              "title": "Include Suggestions",
+              "type": "boolean"
+            }
           }
         ],
         "responses": {

@@ -178,6 +178,14 @@ export function fetchReviewQueue(params: ReviewQueueParams = {}) {
   );
 }
 
+/** Lightweight first-page data for global badges/strips. Suggestions are
+ * intentionally omitted because this query is refreshed after each video. */
+export function fetchReviewSummary() {
+  return apiGet<ReviewQueueResponse>(
+    "/clusters/review?include_suggestions=false",
+  );
+}
+
 export function fetchIdentityAttention() {
   return apiGet<IdentityAttention>("/identity/attention");
 }

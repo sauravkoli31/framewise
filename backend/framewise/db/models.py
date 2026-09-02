@@ -222,6 +222,13 @@ class Face(Base):
 
     __table_args__ = (
         Index("ix_faces_person_video", "person_id", "video_id"),
+        Index("ix_faces_cluster_video", "cluster_id", "video_id"),
+        Index("ix_faces_cluster_score", "cluster_id", det_score.desc(), "id",
+              postgresql_include=["crop_sha"]),
+        Index("ix_faces_person_rep_input", "person_id", id.desc(),
+              postgresql_where=text(
+                  "person_id IS NOT NULL AND embedding IS NOT NULL AND quality_flags = 0"
+              )),
         Index("uq_faces_natural", "video_id", "frame_id", "det_index", unique=True),
         Index("ix_faces_ignored", "ignored"),
         Index("ix_faces_match_scan", "quality_flags", "ignored"),

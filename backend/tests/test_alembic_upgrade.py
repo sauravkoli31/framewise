@@ -44,7 +44,7 @@ def test_single_baseline_creates_complete_schema(test_schema_url):
         "alembic_version",
     } <= tables
     with engine.connect() as connection:
-        assert connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "20260829_pgvector"
+        assert connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "20260903_review_perf"
 
 
 def test_baseline_creates_extensions_and_native_types(test_schema_url):
@@ -70,6 +70,24 @@ def test_baseline_creates_extensions_and_native_types(test_schema_url):
     assert extensions == {"vector", "pg_trgm"}
     assert face_embedding == "vector(512)"
     assert face_bbox == "real[]"
+
+
+def test_review_performance_migration_adds_observability_and_indexes(test_schema_url):
+    engine = _upgrade(test_schema_url)
+    with engine.connect() as connection:
+        extensions = set(connection.execute(text(
+            "SELECT extname FROM pg_extension WHERE extname = 'pg_stat_statements'"
+        )).scalars())
+        indexes = set(connection.execute(text(
+            "SELECT indexname FROM pg_indexes WHERE schemaname = current_schema() "
+            "AND tablename = 'faces'"
+        )).scalars())
+    assert extensions == {"pg_stat_statements"}
+    assert {
+        "ix_faces_cluster_video",
+        "ix_faces_cluster_score",
+        "ix_faces_person_rep_input",
+    } <= indexes
 
 
 def test_baseline_downgrade_removes_application_tables(test_schema_url):

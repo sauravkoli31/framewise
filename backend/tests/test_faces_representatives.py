@@ -5,6 +5,7 @@ from framewise.db.session import make_engine, make_session_factory
 from framewise.db.models import Base, Source, Video, DetectionFrame, Face, Person
 from framewise.contracts.embeddings import embedding_vector, l2_normalize
 from framewise.faces.medoids import person_representatives
+import framewise.faces.medoids as medoids_module
 
 
 def _axis(i):
@@ -61,3 +62,20 @@ def test_reps_deterministic(tmp_path):
     p = _seed(s, v.id, fr.id, [0, 0, 1, 2, 3]); s.commit()
     assert np.array_equal(person_representatives(s, k=3)[p.id],
                           person_representatives(s, k=3)[p.id])
+
+
+def test_representative_input_is_bounded_per_person(monkeypatch, tmp_path):
+    """A heavily tagged person must not load their entire embedding history."""
+    s, v, fr = _env(tmp_path)
+    p = _seed(s, v.id, fr.id, list(range(12))); s.commit()
+    monkeypatch.setattr(medoids_module, "MAX_REPRESENTATIVE_FACE_INPUTS", 4,
+                        raising=False)
+
+    real_representatives = medoids_module.representatives
+
+    def reject_unbounded_input(mat, k, min_support):
+        assert len(mat) <= 4
+        return real_representatives(mat, k, min_support)
+
+    monkeypatch.setattr(medoids_module, "representatives", reject_unbounded_input)
+    assert p.id in person_representatives(s, k=3)

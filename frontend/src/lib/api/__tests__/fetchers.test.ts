@@ -2,7 +2,13 @@ import { HttpResponse, http } from "msw";
 import { describe, expect, test } from "vitest";
 import { server } from "../../../mocks/server";
 import { artifactUrl, formatDuration } from "../../format";
-import { fetchFeed, fetchReviewQueue, fetchVideos, saveWatch } from "../client";
+import {
+  fetchFeed,
+  fetchReviewQueue,
+  fetchReviewSummary,
+  fetchVideos,
+  saveWatch,
+} from "../client";
 
 describe("fetchers", () => {
   test("fetchVideos builds people+match+cursor query and unwraps envelope", async () => {
@@ -74,6 +80,21 @@ describe("fetchers", () => {
     expect(seen?.searchParams.get("cursor")).toBe("c2");
     expect(seen?.searchParams.get("suggested_person")).toBe("7");
     expect(seen?.searchParams.get("sort")).toBe("match");
+  });
+
+  test("fetchReviewSummary explicitly disables suggestion generation", async () => {
+    let seen: URL | undefined;
+    server.use(
+      http.get("/api/clusters/review", ({ request }) => {
+        seen = new URL(request.url);
+        return HttpResponse.json({
+          ok: true,
+          data: { items: [], next_cursor: null, total: 0 },
+        });
+      }),
+    );
+    await fetchReviewSummary();
+    expect(seen?.searchParams.get("include_suggestions")).toBe("false");
   });
 });
 

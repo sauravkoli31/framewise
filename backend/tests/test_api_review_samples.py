@@ -121,6 +121,31 @@ def test_review_list_query_count_is_bounded(monkeypatch, tmp_path):
         get_engine.cache_clear()
 
 
+def test_review_summary_skips_expensive_suggestion_generation(monkeypatch, tmp_path):
+    """Global badges may refresh after every video without rebuilding face reps."""
+    client, eng = _client(monkeypatch, tmp_path)
+    try:
+        _seed_multi_cluster(eng)
+
+        def suggestions_must_not_run(*_args, **_kwargs):
+            raise AssertionError("summary refresh generated suggestions")
+
+        monkeypatch.setattr(
+            "framewise.faces.suggest.cluster_suggestions",
+            suggestions_must_not_run,
+        )
+        response = client.get(
+            "/api/clusters/review", params={"include_suggestions": "false"}
+        )
+        assert response.status_code == 200
+        data = response.json()["data"]
+        assert data["total"] == 3
+        assert data["items"]
+        assert all(item["suggestions"] == [] for item in data["items"])
+    finally:
+        get_engine.cache_clear()
+
+
 def test_review_list_includes_sample_crops(monkeypatch, tmp_path):
     client, eng = _client(monkeypatch, tmp_path)
     try:

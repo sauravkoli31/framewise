@@ -2,7 +2,7 @@ from sqlalchemy import text
 from sqlalchemy.engine import Engine
 from sqlalchemy.exc import SQLAlchemyError
 
-EXPECTED_REVISION = "20260829_pgvector"
+EXPECTED_REVISION = "20260903_review_perf"
 REQUIRED_EXTENSIONS = frozenset({"vector", "pg_trgm"})
 
 

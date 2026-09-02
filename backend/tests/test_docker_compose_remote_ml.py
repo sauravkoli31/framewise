@@ -48,3 +48,19 @@ def test_compose_passes_remote_ml_config_to_api_and_worker() -> None:
         service_env = services[service_name]["environment"]
         assert service_env["FRAMEWISE_ML_REMOTE_URI"] == remote_uri
         assert service_env["FRAMEWISE_ML_REMOTE_TOKEN"] == remote_token
+
+
+@pytest.mark.skipif(shutil.which("docker") is None, reason="Docker CLI unavailable")
+def test_postgres_preloads_query_observability_modules() -> None:
+    env = {**os.environ, "POSTGRES_PASSWORD": "compose-contract-password"}
+    result = subprocess.run(
+        ["docker", "compose", "-f", os.fspath(COMPOSE_FILE), "config", "--format", "json"],
+        check=True,
+        capture_output=True,
+        env=env,
+        text=True,
+    )
+    db = json.loads(result.stdout)["services"]["db"]
+    command = " ".join(db["command"])
+    assert "shared_preload_libraries=pg_stat_statements,auto_explain" in command
+    assert "auto_explain.log_min_duration=500ms" in command

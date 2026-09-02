@@ -14,6 +14,7 @@ import {
   fetchClusterHero,
   fetchClusterVideos,
   fetchReviewQueue,
+  fetchReviewSummary,
   nameCluster,
   notAPerson,
   undoAction,
@@ -192,7 +193,7 @@ export function useReviewSummary(): {
 } {
   const { data, isLoading, isError } = useQuery({
     queryKey: reviewKeys.summary,
-    queryFn: () => fetchReviewQueue(),
+    queryFn: fetchReviewSummary,
   });
   return {
     items: data?.items ?? [],

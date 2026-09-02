@@ -100,7 +100,7 @@ def test_schema_url(monkeypatch, request):
         connection.execute(
             text(
                 f'INSERT INTO "{schema_name}".alembic_version (version_num) '
-                "VALUES ('20260829_pgvector')"
+                "VALUES ('20260903_review_perf')"
             )
         )
 

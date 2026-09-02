@@ -79,7 +79,7 @@ def contract_schema(tmp_path_factory):
         ))
         connection.execute(text(
             f'INSERT INTO "{schema_name}".alembic_version (version_num) '
-            "VALUES ('20260829_pgvector')"
+            "VALUES ('20260903_review_perf')"
         ))
     parsed = make_url(base_url)
     query = dict(parsed.query)

@@ -112,13 +112,14 @@ def _top_match_score(sugg: dict, person_id: int, cid: int) -> float | None:
             responses={200: {"description": "Paginated list of unreviewed clusters"},
                        **_422})
 def review_list(cursor: str | None = None, suggested_person: int | None = None,
-                sort: ReviewSort = "largest"):
+                sort: ReviewSort = "largest", include_suggestions: bool = True):
     off = safe_decode_cursor(cursor)
     with make_session_factory(get_engine())() as s:
-        # Deferred import: cluster_suggestions pulls faces.core -> sklearn, which
-        # the base/Docker image lacks. Importing at call time keeps the API
-        # booting ml-free (phase0 docker-smoke/egress invariant).
-        from framewise.faces.suggest import cluster_suggestions
+        # Summary refreshes intentionally avoid importing/scoring the ML-heavy
+        # suggestion path. Match/person queues always require it.
+        cluster_suggestions = None
+        if include_suggestions or sort == "match" or suggested_person is not None:
+            from framewise.faces.suggest import cluster_suggestions
         video_counts: dict[int, int] | None = None
         if suggested_person is None:
             if sort == "largest":
@@ -126,15 +127,25 @@ def review_list(cursor: str | None = None, suggested_person: int | None = None,
                 # LIVE distinct-video count — not FaceCluster.size, which is a raw
                 # detection count frozen at creation (never decremented on eject).
                 live_videos = (
-                    select(func.count(func.distinct(Face.video_id)))
-                    .where(Face.cluster_id == FaceCluster.id)
-                    .correlate(FaceCluster).scalar_subquery())
+                    select(
+                        Face.cluster_id.label("cluster_id"),
+                        func.count(func.distinct(Face.video_id)).label("video_count"),
+                    )
+                    .join(FaceCluster, FaceCluster.id == Face.cluster_id)
+                    .where(FaceCluster.status == ClusterStatus.UNREVIEWED.value)
+                    .group_by(Face.cluster_id)
+                    .subquery()
+                )
                 rows = s.scalars(
-                    select(FaceCluster).where(FaceCluster.status == ClusterStatus.UNREVIEWED.value)
-                    .order_by(live_videos.desc(), FaceCluster.size.desc(), FaceCluster.id)
+                    select(FaceCluster)
+                    .outerjoin(live_videos, live_videos.c.cluster_id == FaceCluster.id)
+                    .where(FaceCluster.status == ClusterStatus.UNREVIEWED.value)
+                    .order_by(func.coalesce(live_videos.c.video_count, 0).desc(),
+                              FaceCluster.size.desc(), FaceCluster.id)
                     .offset(off).limit(PAGE + 1)).all()
                 page = rows[:PAGE]
-                sugg = cluster_suggestions(s, [c.id for c in page])
+                sugg = (cluster_suggestions(s, [c.id for c in page])
+                        if include_suggestions else {})
                 has_more = len(rows) > PAGE
                 total = s.scalar(
                     select(func.count()).select_from(FaceCluster)
