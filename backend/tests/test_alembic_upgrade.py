@@ -44,7 +44,7 @@ def test_single_baseline_creates_complete_schema(test_schema_url):
         "alembic_version",
     } <= tables
     with engine.connect() as connection:
-        assert connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "20260903_review_perf"
+        assert connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "20260905_face_debug"
 
 
 def test_baseline_creates_extensions_and_native_types(test_schema_url):
@@ -87,6 +87,7 @@ def test_review_performance_migration_adds_observability_and_indexes(test_schema
         "ix_faces_cluster_video",
         "ix_faces_cluster_score",
         "ix_faces_person_rep_input",
+        "ix_faces_det_score_id",
     } <= indexes
 
 

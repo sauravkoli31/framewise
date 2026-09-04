@@ -14,7 +14,7 @@ def test_readiness_accepts_current_schema_and_extensions(test_schema_url):
     Base.metadata.create_all(engine)
     with engine.begin() as connection:
         connection.execute(text(
-            "UPDATE alembic_version SET version_num = '20260903_review_perf'"
+            "UPDATE alembic_version SET version_num = '20260905_face_debug'"
         ))
     check_database_readiness(engine)
 

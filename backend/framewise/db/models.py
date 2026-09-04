@@ -225,6 +225,11 @@ class Face(Base):
         Index("ix_faces_cluster_video", "cluster_id", "video_id"),
         Index("ix_faces_cluster_score", "cluster_id", det_score.desc(), "id",
               postgresql_include=["crop_sha"]),
+        # Global low-to-high confidence browsing for the internal face-debug
+        # page. Included columns keep each 50-row page index-only until the
+        # active-video check joins through videos.
+        Index("ix_faces_det_score_id", "det_score", "id",
+              postgresql_include=["crop_sha", "video_id"]),
         Index("ix_faces_person_rep_input", "person_id", id.desc(),
               postgresql_where=text(
                   "person_id IS NOT NULL AND embedding IS NOT NULL AND quality_flags = 0"

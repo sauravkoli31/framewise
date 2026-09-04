@@ -1334,6 +1334,90 @@
         "summary": "Discovery Feed"
       }
     },
+    "/api/faces/debug": {
+      "get": {
+        "operationId": "face_debug_api_faces_debug_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "min_confidence",
+            "required": false,
+            "schema": {
+              "default": 0.0,
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "title": "Min Confidence",
+              "type": "number"
+            }
+          },
+          {
+            "in": "query",
+            "name": "max_confidence",
+            "required": false,
+            "schema": {
+              "default": 1.0,
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "title": "Max Confidence",
+              "type": "number"
+            }
+          },
+          {
+            "in": "query",
+            "name": "min_exclusive",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Min Exclusive",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "max_exclusive",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Max Exclusive",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Face crops in ascending detection-confidence order"
+          },
+          "400": {
+            "description": "Invalid confidence range"
+          },
+          "422": {
+            "description": "Request validation error"
+          }
+        },
+        "summary": "Face Debug"
+      }
+    },
     "/api/health": {
       "get": {
         "operationId": "health_api_health_get",

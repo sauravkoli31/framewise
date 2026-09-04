@@ -1,9 +1,10 @@
+import base64
 import json
 from typing import Literal
 
-from fastapi import APIRouter, Body
+from fastapi import APIRouter, Body, Query
 from fastapi.responses import JSONResponse
-from sqlalchemy import func, select
+from sqlalchemy import func, select, tuple_
 from sqlalchemy.exc import DataError
 
 from framewise.api.deps import get_engine
@@ -26,6 +27,90 @@ _400_404_409 = {
     409: {"description": "Stale cluster version (cluster_superseded)"},
 }
 _400_404_409_422 = {**_400_404_409, **_422}
+
+
+def _encode_face_debug_cursor(score: float, face_id: int) -> str:
+    payload = json.dumps([score, face_id], separators=(",", ":")).encode()
+    return base64.urlsafe_b64encode(payload).decode()
+
+
+def _decode_face_debug_cursor(cursor: str | None) -> tuple[float, int] | None:
+    if cursor is None:
+        return None
+    try:
+        value = json.loads(base64.urlsafe_b64decode(cursor.encode()).decode())
+        if (
+            not isinstance(value, list)
+            or len(value) != 2
+            or isinstance(value[0], bool)
+            or not isinstance(value[0], (int, float))
+            or isinstance(value[1], bool)
+            or not isinstance(value[1], int)
+            or value[1] < 0
+        ):
+            return None
+        return float(value[0]), value[1]
+    except Exception:
+        return None
+
+
+@router.get(
+    "/faces/debug",
+    responses={
+        200: {"description": "Face crops in ascending detection-confidence order"},
+        400: {"description": "Invalid confidence range"},
+        **_422,
+    },
+)
+def face_debug(
+    min_confidence: float = Query(0.0, ge=0.0, le=1.0),
+    max_confidence: float = Query(1.0, ge=0.0, le=1.0),
+    min_exclusive: bool = False,
+    max_exclusive: bool = False,
+    cursor: str | None = None,
+):
+    if min_confidence > max_confidence:
+        return JSONResponse(
+            error(
+                "invalid_range",
+                "minimum confidence cannot exceed maximum confidence",
+            ),
+            status_code=400,
+        )
+
+    lower = (
+        Face.det_score > min_confidence
+        if min_exclusive
+        else Face.det_score >= min_confidence
+    )
+    upper = (
+        Face.det_score < max_confidence
+        if max_exclusive
+        else Face.det_score <= max_confidence
+    )
+    query = (
+        select(Face.id, Face.crop_sha, Face.det_score)
+        .join(Video, Video.id == Face.video_id)
+        .where(Video.deleted.is_(False), lower, upper)
+        .order_by(Face.det_score, Face.id)
+    )
+    if after := _decode_face_debug_cursor(cursor):
+        query = query.where(tuple_(Face.det_score, Face.id) > tuple_(after[0], after[1]))
+
+    with make_session_factory(get_engine())() as session:
+        rows = session.execute(query.limit(PAGE + 1)).all()
+
+    page = rows[:PAGE]
+    items = [
+        {"id": row.id, "crop_sha": row.crop_sha, "det_score": row.det_score}
+        for row in page
+    ]
+    next_cursor = (
+        _encode_face_debug_cursor(page[-1].det_score, page[-1].id)
+        if len(rows) > PAGE
+        else None
+    )
+    return ok({"items": items, "next_cursor": next_cursor})
 
 
 def _sample_crops_batch(s, clusters, limit: int = 4) -> dict[int, list[str]]:

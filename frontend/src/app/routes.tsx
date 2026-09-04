@@ -9,6 +9,7 @@ import Processing from "./Processing";
 import { Review } from "./Review";
 import { Shell } from "./Shell";
 import { AppearanceSettings } from "./settings/AppearanceSettings";
+import { FaceDebug } from "./settings/FaceDebug";
 import { ProcessingSettings } from "./settings/ProcessingSettings";
 import { SettingsLayout } from "./settings/SettingsLayout";
 import { SourcesSettings } from "./settings/SourcesSettings";
@@ -78,6 +79,11 @@ export const routes = [
           {
             path: "system",
             element: <SystemSettings />,
+            errorElement: <RouteErrorBoundary />,
+          },
+          {
+            path: "face-debug",
+            element: <FaceDebug />,
             errorElement: <RouteErrorBoundary />,
           },
         ],

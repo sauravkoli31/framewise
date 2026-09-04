@@ -1,4 +1,4 @@
-import { Activity, Cpu, FolderOpen, Palette } from "lucide-react";
+import { Activity, Cpu, FolderOpen, Palette, ScanFace } from "lucide-react";
 import { NavLink, Outlet } from "react-router-dom";
 
 const CATEGORIES = [
@@ -6,6 +6,7 @@ const CATEGORIES = [
   { to: "sources", label: "Sources", icon: FolderOpen },
   { to: "processing", label: "Processing", icon: Cpu },
   { to: "system", label: "System", icon: Activity },
+  { to: "face-debug", label: "Face debug", icon: ScanFace },
 ] as const;
 
 const navLink = ({ isActive }: { isActive: boolean }) =>

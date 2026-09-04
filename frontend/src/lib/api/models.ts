@@ -115,6 +115,11 @@ export interface ClusterFace {
   det_score: number;
 }
 
+export interface FaceDebugPage {
+  items: ClusterFace[];
+  next_cursor: string | null;
+}
+
 /**
  * A face group present in one video (VideoDetail people strip). Either a
  * confirmed person (`kind: "person"`, has `person_id`/`name`) or a not-yet-named

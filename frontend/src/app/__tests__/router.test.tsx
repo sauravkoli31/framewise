@@ -46,3 +46,12 @@ test("/review renders inside Shell without a query-key shape clash", async () =>
   renderAt("/review");
   expect(await screen.findByTestId("review")).toBeInTheDocument();
 });
+
+test("/settings/face-debug renders the face confidence inspector", async () => {
+  renderAt("/settings/face-debug");
+  expect(await screen.findByTestId("face-debug")).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Face debug" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+});

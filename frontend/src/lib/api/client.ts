@@ -3,6 +3,7 @@ import type {
   ClusterFace,
   ClusteringQuality,
   ContinueItem,
+  FaceDebugPage,
   FeedRow,
   HardwareStatus,
   IdentityAttention,
@@ -195,6 +196,23 @@ export function fetchClusterFaces(cid: number, cursor?: string | null) {
   return apiGet<{ faces: ClusterFace[]; next_cursor: string | null }>(
     `/clusters/${cid}/faces${q}`,
   );
+}
+
+export function fetchFaceDebug(params: {
+  minConfidence: number;
+  maxConfidence: number;
+  minExclusive?: boolean;
+  maxExclusive?: boolean;
+  cursor?: string | null;
+}) {
+  const query = new URLSearchParams({
+    min_confidence: String(params.minConfidence),
+    max_confidence: String(params.maxConfidence),
+  });
+  if (params.minExclusive) query.set("min_exclusive", "true");
+  if (params.maxExclusive) query.set("max_exclusive", "true");
+  if (params.cursor) query.set("cursor", params.cursor);
+  return apiGet<FaceDebugPage>(`/faces/debug?${query}`);
 }
 
 export function fetchClusterHero(cid: number) {
